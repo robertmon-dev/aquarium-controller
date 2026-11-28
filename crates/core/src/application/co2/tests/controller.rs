@@ -103,6 +103,25 @@ async fn a_refused_open_closes_the_valve_reports_an_output_error_and_retries() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_refused_open_stops_being_a_fault_once_the_valve_should_stay_closed() {
+    let (mut controller, valve, service) = subject();
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+    valve.refuse_open(true);
+    controller.tick(Some(NOON_IN_JUNE), Instant::now());
+    controller.tick(Some(NOON_IN_JUNE), Instant::now());
+    assert_eq!(service.status().fault, Some(Co2Fault::OutputError));
+
+    assert!(controller.tick(Some(NIGHT_IN_JUNE), Instant::now()));
+
+    assert_eq!(valve.writes(), vec![true, false, true, false]);
+    let status = service.status();
+    assert!(!status.open);
+    assert_eq!(status.reason, Some(Co2Reason::OutsideWindow));
+    assert_eq!(status.fault, None);
+    assert!(!controller.tick(Some(NIGHT_IN_JUNE), Instant::now()));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_refused_close_reports_the_valve_possibly_open_and_retries_every_tick() {
     let (mut controller, valve, service) = subject();
     service.observe_fresh(HEALTHY, Instant::now(), None);

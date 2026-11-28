@@ -47,6 +47,7 @@ impl<V: Co2Valve, P: Co2Persistence> Co2Controller<V, P> {
 
     fn drive(&mut self, open: bool) {
         if self.primed && !self.uncertain && open == self.level {
+            self.fault = None;
             return;
         }
 
