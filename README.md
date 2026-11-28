@@ -1,6 +1,6 @@
 # aquarium-controller
 
-**aquarium-controller** is ESP32-S3 firmware for a reef/planted tank controller, written in Rust on top of ESP-IDF. It samples the tank (DS18B20 temperature probes, XKC-Y25 non-contact water-level sensors behind an MCP23017 I2C expander, analog pH and TDS probes behind an ADS1115), drives heaters, pumps, barrel relays and PWM lighting, publishes a single telemetry snapshot over HTTP and SSE, and optionally streams the same snapshots to InfluxDB. The code is split into a hardware-free `aquarium-core` crate — domain, protocols, ports and the HTTP layer, all testable on the host — and a thin firmware crate that wires real peripherals into those ports.
+**aquarium-controller** is ESP32-S3 firmware for a reef/planted tank controller, written in Rust on top of ESP-IDF. It samples the tank (DS18B20 temperature probes, XKC-Y25 non-contact water-level sensors behind an MCP23017 I2C expander, analog pH and TDS probes behind an ADS1115), drives heaters, pumps, barrel relays, the CO2 solenoid and PWM lighting, publishes a single telemetry snapshot over HTTP and SSE, and optionally streams the same snapshots to InfluxDB. The code is split into a hardware-free `aquarium-core` crate — domain, protocols, ports and the HTTP layer, all testable on the host — and a thin firmware crate that wires real peripherals into those ports.
 
 ## Hardware
 
@@ -164,6 +164,41 @@ supply ─┬─ RO valve (GPIO40) ─ booster (GPIO41) ─ RO membrane ─┐
 
 `RunMode::RelayProbe` exercises the pump module first. On module 2 it opens RO, starts the booster two seconds later, stops the booster, closes RO, then cycles the tap valve and mixer individually. Verify GPIO40/41/42/47 through reset and the bootloader before connecting the loads.
 
+### CO2 solenoid relay
+
+A single-channel relay module switches the 24 V DC coil of the normally closed CO2 solenoid. Supply and jumper it like the [pump relay module](#pump-relay-module-4-channel-5-v-optocoupled): 5 V, trigger set to **High**. Unlike the pump module, its input needs a 10 kΩ pull-down.
+
+```text
+ESP32-S3                               Relay (CO2)                   Load side (24 V DC)
+
+5 V    ──────────────────────────────  VCC
+GND    ──────────────┬───────────────  GND
+                     │
+                 [10 kΩ]
+                     │
+GPIO2  ──────────────┴───────────────  IN    COM ── 24 V rail after the Relpol sump-min relay
+                                             NO  ── CO2 solenoid (NC) ── 0 V
+```
+
+The relay's `COM` sits on the 24 V rail switched by the Relpol relay of the sump-min float, in parallel with the other loads fed from that rail:
+
+```text
+24 V DC ── Relpol sump-min contact ──┬── COM, CO2 relay ── NO ── CO2 solenoid (NC) ── 0 V
+                                     ├── COM, next relay on the rail
+                                     └── COM, next relay on the rail
+```
+
+Notes:
+* The solenoid is normally closed and sits on the relay's **NO** contact, so a reset, a dead ESP32 or a missing supply leaves CO2 closed. `co2.contact` in `crates/firmware/src/settings.rs` (default `NormallyOpen`) tells the firmware which contact the valve is on, so `open` always means gas flows.
+* The relay is on `GPIO2` because its input must not be pulled up after a reset. `GPIO39` (`MTCK`) comes out of reset with an internal pull-up of about 45 kΩ, which would pull the relay input up during startup, after a failed start and while firmware is being flashed. `GPIO2` is a plain input with no pull-up after reset, and it is not a strapping (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`), USB (`GPIO19`/`GPIO20`) or octal-PSRAM (`GPIO33`–`GPIO37`) pin.
+* Fit a 10 kΩ resistor from the relay module's `IN` to ground. It holds the input at 0 V until the firmware takes over the pin.
+* The firmware opens the output as the first step of `main()`, before logging, the async runtime and the run-mode dispatch: it drives the pin low and then commands the valve closed for the configured `co2.contact`. This happens in every run mode, the diagnostic ones included, and whatever `components.co2` is set to.
+* The Relpol contact is in series with the valve: a low sump closes CO2 together with every other load on the rail, also while the ESP32 hangs. The firmware cannot see this float. When it cuts the return pump, telemetry still shows `return` as on, so the `return_off` rule would not catch it. Size the Relpol contact for the sum of the inductive currents of every load on the rail. The sump-max, reservoir-min and reservoir-max floats have no effect on CO2.
+* Recommended: a flyback diode across the valve coil (for example a 1N4007, cathode to the positive terminal), unless the valve has one built in.
+* Before connecting the valve, verify that the relay stays released through reset, the bootloader and a firmware flash.
+* Enable control with `components.co2` in `crates/firmware/src/settings.rs`. The loop also needs `components.telemetry` running. Otherwise the valve is only held closed: the firmware logs `CO2 valve held closed but not controlled` at start (after `CO2 control needs running telemetry, the solenoid stays closed` when only telemetry is missing) and telemetry reports `co2.available: false`.
+* What opens and closes the valve is described under [CO2 control](#co2-control).
+
 ### MOSFET outputs (D4184 modules)
 
 D4184 40 V / 50 A MOSFET modules with a PC817 optocoupler on each input switch the 24 V loads. Four channels dim the RGBW main lighting, one switches the sump light, and two are reserved for the lid fans and a spare output.
@@ -274,6 +309,7 @@ Notes:
 | Barrel relay IN2 — booster | `GPIO41` | active-high output, NO contact |
 | Barrel relay IN3 — tap valve | `GPIO42` | active-high output, NO contact |
 | Barrel relay IN4 — mixer | `GPIO47` | active-high output, NO contact |
+| CO2 solenoid relay IN | `GPIO2` | push-pull output, driven low as the first step of startup in every run mode, external 10 kΩ pull-down, NO contact feeding a normally closed valve |
 
 Board configuration lives in `sdkconfig.defaults`: 240 MHz, 8 MiB flash, octal PSRAM at 80 MHz, and a 128 KiB main-task stack (one `picoserve` connection costs roughly 78 KiB of stack on that task).
 
@@ -305,13 +341,14 @@ The panel refuses to capture a point while the reading is still moving. That gat
 * **Water level with fault detection:** eight XKC-Y25 inputs read through an MCP23017 expander and sampled at 10 Hz, debounced over a sample window, with flap detection that marks a chattering sensor faulty instead of acting on it.
 * **pH and TDS on one external ADC:** an ADS1115 over I2C serves both probes; 16 averaged samples per reading at 16-bit resolution. pH goes through a two-point calibration with a nominal Nernst slope and sump-temperature compensation; TDS through DFRobot's polynomial with a hand-entered compensation temperature and a correction factor.
 * **Calibration over the API, persisted in NVS:** buffer points, the top-up tank temperature and the TDS factor are set from the apps and survive a reboot. The write goes to flash before the value takes effect, so a calibration that cannot be stored is refused rather than silently lost at the next power cycle.
-* **HTTP API + SSE:** a bearer-token-guarded `picoserve` router serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, and pump control.
+* **HTTP API + SSE:** a bearer-token-guarded `picoserve` router serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, CO2 control, and pump control.
 * **Lighting:** an RGBW main light follows a seasonal schedule whose sunrise, daylight, sunset and moonlight colours live in NVS and are set over the API. Overrides take a profile (`off`, `sunrise`, `daylight`, `sunset`, `moonlight`) or explicit RGBW percentages, optionally time-boxed, and reach the outputs and telemetry immediately.
 * **Sump light:** a 24 V light in the sump chamber, switched over the API with an optional auto-off time, independent of the main lighting schedule. The apps disable switching it on while its control reports `available: false`; switching it off stays possible.
+* **CO2:** a normally closed solenoid on a relay opens for a daily window tied to the lighting schedule's sunrise and sunset, and closes on a pH latch, a manual lock, a leak, missing pH, flood-probe or telemetry data, unsupervised pump control, a stopped return pump, an overflowing tank, starved circulation or moving water. The pH latch and the manual lock live in NVS and survive a reboot; timed overrides last up to 4 h.
 * **Makeup barrel.** The second relay module fills the barrel with RO or mixes RO and tap water to a target TDS. Telemetry includes the barrel state. InfluxDB receives snapshots in `aquarium_reservoir` and fill records in `aquarium_reservoir_fill`.
 * **Pumps, UV, top-off and water changes:** four relay channels (return pump, UV lamp, makeup pump, drain pump) with water-level interlocks, cron-scheduled or on-demand top-offs and water changes, OFF overrides, runtime counters, and checkpoints in NVS so an interrupted operation resumes after a restart.
 * **InfluxDB 2.x export:** optional, compile-time gated on the `INFLUX_*` variables being present. Snapshots are buffered and batched, with bounded retry backoff, on a dedicated worker.
-* **Component modes:** every subsystem (WiFi, HTTP, telemetry, temperature, water level, pH, TDS, Influx, heaters, pumps, flood, reservoir, lighting, sump light, health) is independently `Off` / `Initialized` / `Running`, so peripherals can be brought up without being wired into the runtime — useful when bisecting a hardware fault.
+* **Component modes:** every subsystem (WiFi, HTTP, telemetry, temperature, water level, pH, TDS, Influx, heaters, pumps, flood, reservoir, lighting, sump light, CO2, health) is independently `Off` / `Initialized` / `Running`, so peripherals can be brought up without being wired into the runtime — useful when bisecting a hardware fault.
 * **Secrets that do not leak:** credentials and the API token are wrapped in a `Secret` newtype whose `Debug`/`Display` redact the value.
 
 ## Installation
@@ -380,9 +417,11 @@ Everything that is not a secret is a `const` in `crates/firmware/src/settings.rs
 
 `lighting.pwm_freq_hz` (default 1 kHz) sets the RGBW PWM frequency and `lighting.update_interval` (default 30 s) how often the lighting loop re-evaluates the schedule. The palette defaults in `LightingPalette::DEFAULT` apply only while NVS holds no palette.
 
+`co2.contact` (default `NormallyOpen`) names the relay contact the CO2 valve is wired to. `co2.snapshot_stale` and `co2.ph_stale` (both 10 s) set how old the last telemetry snapshot and the last pH measurement may get before CO2 closes, and `co2.stale_check` (1 s) how often the CO2 loop re-checks them; it also keeps the loop's watchdog heartbeat moving, so it has to stay below the watchdog's 2 s check, which a compile-time assertion enforces. `co2.defaults` (`Co2Settings::DEFAULT`) applies only while NVS holds no CO2 settings.
+
 Calibration is the exception: `sensors.calibration` holds only the **defaults used when NVS is empty**. Once a calibration has been written over the API it comes from flash, and editing the constants no longer changes what the device uses. `make erase` wipes NVS — and with it both the calibration and the stored WiFi credentials.
 
-The firmware never erases NVS on its own. If the partition cannot be opened (for example `ESP_ERR_NVS_NO_FREE_PAGES` or `ESP_ERR_NVS_NEW_VERSION_FOUND` after a firmware change), it leaves the data untouched, logs the error code on the serial console every 30 s, and boots in a degraded mode: heaters regulate on the `settings.rs` defaults, calibration uses its defaults, settings writes fail (`503` for the barrel), and pump and barrel automation stay stopped with their relays released. To recover, read out anything worth keeping, then run `make erase-nvs` (or `espflash erase-parts --partition-table crates/firmware/partitions.csv nvs`) and reflash or restart; settings, calibration, pump schedules and WiFi data start from scratch.
+The firmware never erases NVS on its own. If the partition cannot be opened (for example `ESP_ERR_NVS_NO_FREE_PAGES` or `ESP_ERR_NVS_NEW_VERSION_FOUND` after a firmware change), it leaves the data untouched, logs the error code on the serial console every 30 s, and boots in a degraded mode: heaters regulate on the `settings.rs` defaults, calibration uses its defaults, settings writes fail (`503` for the barrel), pump and barrel automation stay stopped with their relays released, and CO2 starts with the manual lock on, which cannot be lifted until NVS works again, so the valve stays closed. To recover, read out anything worth keeping, then run `make erase-nvs` (or `espflash erase-parts --partition-table crates/firmware/partitions.csv nvs`) and reflash or restart; settings, calibration, pump schedules and WiFi data start from scratch.
 
 Barrel control is opt-in. Set `components.reservoir`, `water_level`, `tds` and `telemetry` to `Running` and keep NVS available. In `Initialized` the barrel relays stay LOW. A running barrel controller also requires active watchdog supervision to energize an output.
 
@@ -411,6 +450,13 @@ All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`.
 | `PATCH` | `/api/heaters/settings` | Partial update, merged and validated as a whole; `400` on values the device rejects, `500` when it cannot write them to NVS |
 | `PUT` | `/api/heaters/{tank\|sump}/override` | Force a heater `on` or `off`; `on` needs `duration_s` of 1–3600, `off` without one lasts until cleared; `400` otherwise, `404` on an unknown heater |
 | `DELETE` | `/api/heaters/{tank\|sump}/override` | Return the heater to the thermostat (`204`) |
+| `GET` | `/api/co2` | CO2 status: `open`, `reason`, `mode`, `override_expires_in_s`, `manual_lock`, `ph_latch`, today's `window`, `fault` |
+| `GET` | `/api/co2/settings` | Stored CO2 settings: `open_before_sunrise_min`, `close_before_sunset_min`, `ph_floor`, `ph_trip_s` |
+| `PATCH` | `/api/co2/settings` | Partial update, merged and validated as a whole; returns the stored settings. `400` on values the device rejects, `500` when it cannot write them to NVS |
+| `PUT` | `/api/co2/override` | `{"state":"on"\|"off","duration_s":…}` with 1–14400 s; `400` on a missing or out-of-range duration, `409` with the blocker's name when `on` is blocked |
+| `DELETE` | `/api/co2/override` | Return the valve to the daily cycle (`204`) |
+| `PUT` | `/api/co2/lock` | `{"locked":true}` or `{"locked":false}`; the manual lock, stored in NVS. `500` when it cannot be written |
+| `DELETE` | `/api/co2/ph-latch` | Clear the pH latch and return the status; `409` with `ph_low` or `ph_unavailable`, `500` when NVS cannot be written |
 | `GET` | `/api/pumps` | Status of the four channels, the current operation, the last top-off and water change, and the last skipped window |
 | `GET` | `/api/pumps/settings` | Stored pump settings: top-off and water-change cron windows, flow rates, resume window, refill-stop sensor, minimum gap between water changes, usable reservoir volume |
 | `PATCH` | `/api/pumps/settings` | Partial update, merged and validated as a whole; `400` on values the device rejects, `500` when it cannot write them to NVS |
@@ -464,6 +510,18 @@ curl -X PATCH http://192.168.1.50/api/heaters/settings \
   -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
   -d '{"sump":{"target_celsius":26.5,"hysteresis_celsius":0.3}}'
 
+curl -X PUT http://192.168.1.50/api/co2/override \
+  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"state":"on","duration_s":1800}'
+
+curl -X PATCH http://192.168.1.50/api/co2/settings \
+  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"open_before_sunrise_min":90,"ph_floor":6.3}'
+
+curl -X PUT http://192.168.1.50/api/co2/lock \
+  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"locked":true}'
+
 curl -X POST http://192.168.1.50/api/water-change \
   -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
   -d '{"drain_s":300,"settle_s":30,"refill_s":420}'
@@ -502,10 +560,61 @@ Cron schedules are evaluated in local time (`Settings.timezone`), and need an SN
 
 > **Avoid pump windows between 02:00 and 02:59 local time.** With the default `CET-1CEST` zone that hour does not exist on the last Sunday of March, so a window there (for example `30 2 * * *` or `30 2 * * sun`) silently does not run that day, with no `last_skipped` record.
 
-A snapshot covers `system_mode`, `system_health` (uptime, RSSI, free heap), `temperature` (tank and sump readings, sensor health), `heaters` (per heater: `active`, `mode` — `auto`, `manual_on` or `manual_off` — `fault` — `sensor_fault`, `over_temperature`, `unavailable` or `null` — `override_expires_in_s` and `target_celsius`), `filtration`, `co2` (including the current pH and electrode health), `tds` (parts per million and conductivity), `ato`, `pumps` (per channel on/off state plus the running operation's kind and state), `lighting` (`profile`, `channels` with `red_pct`/`green_pct`/`blue_pct`/`white_pct`, `override_active`, `available` — false while the lighting loop is not running), `sump_light` (`on`, `expires_in_s` — reported only while the light is on — `available`), `water_level` (wet/faulty flags for `sump_mechanical`, `sump_biological`, `sump_pump`, `main_tank`, `sump_reserve`, `sump_return_level`, `reservoir_ready` and `reservoir_full`, plus `sensors_healthy`, exported to InfluxDB as `aquarium_water_level,sensor=<name>`) and `leak_detected` (at least one current floor alarm). The `flood` section adds `probes.reservoir`, `probes.sump` and the persistent `latched` lockout. Before sampling, `probes` is null. Clearing a restored lockout requires running flood monitoring and a dry reading from both probes. InfluxDB records these as `flood_reservoir`, `flood_sump` and `flood_latched` on `aquarium_health`. Raw probe voltages are deliberately **not** part of the snapshot — they are diagnostics for the calibration screen, served by `/api/probe`, and are not exported to InfluxDB. InfluxDB records lighting as `aquarium_lighting` with `profile`, `red_pct`, `green_pct`, `blue_pct`, `white_pct` and `override` only while the lighting loop has published (`lighting.available`), and `sump_light` only while the sump light control is available; with neither, no `aquarium_lighting` line is written. Every `expires_in_s` value (lighting override, heaters, sump light) rounds up to whole seconds.
+A snapshot covers `system_mode`, `system_health` (uptime, RSSI, free heap), `temperature` (tank and sump readings, sensor health), `heaters` (per heater: `active`, `mode` — `auto`, `manual_on` or `manual_off` — `fault` — `sensor_fault`, `over_temperature`, `unavailable` or `null` — `override_expires_in_s` and `target_celsius`), `filtration`, `co2` (`solenoid_open`, `current_ph`, `ph_electrode_health`, `reason` — the rule keeping the valve closed, or `null` while it is open — `mode` — `auto`, `manual_on` or `manual_off` — `manual_lock`, `ph_latched`, `fault` — `output_error` or `null` — and `available` — false while the CO2 loop is not running; `reason`, `mode`, `manual_lock`, `ph_latched`, `fault` and `available` are optional and missing in snapshots from firmware older than the CO2 loop; the former `drop_checker_ph_target` field is gone), `tds` (parts per million and conductivity), `ato`, `pumps` (per channel on/off state plus the running operation's kind and state), `lighting` (`profile`, `channels` with `red_pct`/`green_pct`/`blue_pct`/`white_pct`, `override_active`, `available` — false while the lighting loop is not running), `sump_light` (`on`, `expires_in_s` — reported only while the light is on — `available`), `water_level` (wet/faulty flags for `sump_mechanical`, `sump_biological`, `sump_pump`, `main_tank`, `sump_reserve`, `sump_return_level`, `reservoir_ready` and `reservoir_full`, plus `sensors_healthy`, exported to InfluxDB as `aquarium_water_level,sensor=<name>`) and `leak_detected` (at least one current floor alarm). The `flood` section adds `probes.reservoir`, `probes.sump` and the persistent `latched` lockout. Before sampling, `probes` is null. Clearing a restored lockout requires running flood monitoring and a dry reading from both probes. InfluxDB records these as `flood_reservoir`, `flood_sump` and `flood_latched` on `aquarium_health`. Raw probe voltages are deliberately **not** part of the snapshot — they are diagnostics for the calibration screen, served by `/api/probe`, and are not exported to InfluxDB. InfluxDB records lighting as `aquarium_lighting` with `profile`, `red_pct`, `green_pct`, `blue_pct`, `white_pct` and `override` only while the lighting loop has published (`lighting.available`), and `sump_light` only while the sump light control is available; with neither, no `aquarium_lighting` line is written. InfluxDB records CO2 as `aquarium_co2` with `ph` and `electrode_health`, plus the booleans `solenoid_open`, `manual_lock`, `ph_latched` and `fault` (true while the valve reports an output error) only while the CO2 loop runs (`co2.available`); the `ph_target` field is no longer written. The web and mobile apps accept a `co2` block without the new fields: they show CO2 as not running and never call `/api/co2`, while the rest of the dashboard keeps working. The CO2 card takes the valve state, the reason, the mode, the manual lock, the latch flag and the output fault from the live SSE snapshot; `GET /api/co2` only adds the details (the pH and time of the latch, today's window, the remaining override time), so a failed refresh never leaves a stale valve state on screen. Every `expires_in_s` value (lighting override, heaters, sump light, CO2 override) rounds up to whole seconds.
 
 The same contract is available to TypeScript clients as `packages/api-client`,
 generated from these Rust types — see [The HTTP contract](#the-http-contract).
+
+### CO2 control
+
+The CO2 loop opens the solenoid for a daily window tied to the lighting schedule and closes it whenever a safety rule blocks it. It re-evaluates on every telemetry snapshot, every pH sample, every API change, when an override expires, when the snapshot or the pH reading goes stale, and at least once a second (`co2.stale_check`). It drives the relay only when its decision changes or the previous write failed, and the first pass after boot always sets it.
+
+* **Window:** the valve opens `open_before_sunrise_min` before the sunrise and closes `close_before_sunset_min` before the sunset of the lighting schedule for the current month (`LightingSchedule::solar_bounds`). Both default to 60 min (range 0–180). The window is half-open: open from `opens_at` up to, but not including, `closes_at`. With the defaults it runs 03:30–19:50 in June and 06:35–15:00 in December. `window` in the status shows today's window in minutes of the local day.
+* **Rules**, checked in this order; the first that applies decides, and when it closes the valve its name is the `reason`. Rules 1–11 are the blockers: an `on` override never gets past them.
+  1. `manual_lock` — the manual lock is on
+  2. `ph_low` — the pH latch has tripped
+  3. `leak` — a floor alarm, current or latched
+  4. `snapshot_stale` — no telemetry snapshot received within `co2.snapshot_stale` (10 s)
+  5. `flood_unavailable` — telemetry carries no flood probe reading (`flood.probes` is `null`), so a dry floor cannot be confirmed
+  6. `ph_unavailable` — no plausible pH measurement younger than `co2.ph_stale` (10 s); a republished snapshot carrying an old reading does not count, and a failed read or a value that is not finite or lies outside 0–14 counts as no measurement
+  7. `pumps_unsupervised` — `pumps.supervision` in telemetry is not `active`, so the reported pump states cannot be trusted
+  8. `return_off` — the return pump is off
+  9. `tank_overflow` — the `main_tank` sensor is wet or faulty; missing level data does not block CO2
+  10. `circulation_starved` — the pumps report starved circulation
+  11. `water_moving` — a top-off or water change in any phase, including `suspended` and `resuming`, or the drain or makeup pump running
+  12. `manual_off` — an `off` override is running
+  13. an `on` override is running: the valve opens (`reason` is `null`)
+  14. `time_unavailable` — no synchronised local time, or a clock reporting a month outside 1–12
+  15. the current minute is inside today's window: the valve opens (`reason` is `null`)
+  16. `outside_window` — outside today's window
+* **pH latch:** pH below `ph_floor` (default 6.4, range 5.5–7.5) for `ph_trip_s` (default 60 s, range 10–600) trips the latch. The count starts with the first reading below the floor and restarts only on a reading at or above `ph_floor` + 0.05, or when pH becomes unavailable (rule 6). A reading in between, or a single failed read, neither starts nor restarts it, so electrode noise around the floor does not hold the latch off. The latch is written to NVS with the pH and the epoch second it tripped (`null` before SNTP) and survives a reboot. If the write fails, the latch holds in RAM, the error is logged and the loop retries the write on every pass. Clear it with `DELETE /api/co2/ph-latch` once a fresh reading is back at or above `ph_floor`. While pH is still below the floor the request is a `409` with `ph_low`, and without a fresh reading a `409` with `ph_unavailable`. Clearing the latch restarts the count.
+* **Manual lock:** `PUT /api/co2/lock` with `{"locked":true}` keeps CO2 closed until `{"locked":false}`, across reboots. The lock is stored in NVS, and a change that cannot be written is a `500`. Lifting the lock is always allowed.
+* **Override:** `PUT /api/co2/override` with `{"state":"on","duration_s":…}` or `{"state":"off","duration_s":…}` forces the valve for 1–14 400 s (4 h). `duration_s` is required; `0`, a missing value or more than 14 400 s is a `400` and is never clipped. `on` while a blocker applies is a `409` whose body names the blocker (for example `return_off`), and nothing changes. A blocker that appears during an `on` override closes the valve; the override keeps running until it expires or is cleared, and the valve reopens if the blocker goes away first. Overrides live in RAM and end with a reboot. `DELETE /api/co2/override` returns to the daily cycle (`204`).
+* **Freshness:** an `on` override and a latch clear are judged when the request arrives, not at the loop's last pass: a snapshot or pH reading that has gone stale by then counts as missing, so a stalled loop cannot clear a latch or open the valve on old data.
+* **Output errors:** a GPIO write the driver refuses is reported as `fault: output_error`. A failed open is followed at once by a close attempt, and the status shows the valve closed. A failed close leaves the status showing the valve as possibly open, and the loop retries the close on every pass. The next successful write clears the fault.
+* **Boot and NVS:** the settings and the lockout (manual lock and pH latch) are two NVS records, `co2_settings` and `co2_lockout`. A pH latch or manual lock restored from NVS keeps the valve closed from the first pass. A first boot with neither record starts with `co2.defaults` and no lock. Every other outcome ends in a manual lock, and the error is logged:
+  * the lockout record cannot be read, does not decode or carries a latch pH outside 0–14: CO2 starts with the manual lock on
+  * the settings record cannot be read, does not decode or fails validation: the firmware starts on `co2.defaults` with a forced manual lock, so dosing never resumes on its own with a default pH floor. A pH latch that was read is kept. The forced lock lives in RAM until the next lockout write (a tripped latch, a lock change, a cleared latch) stores it; lift it with `PUT /api/co2/lock` once the settings are checked
+  * the NVS partition is unusable or its namespace cannot be opened: both records count as unreadable, and because nothing can be written the lock cannot be lifted (`500`) until NVS works again — see [Firmware settings](#firmware-settings)
+* **Other components:** with `components.flood` not `Running` there is no flood probe reading, so the valve stays closed with `flood_unavailable`. With `components.ph` not running there is never a pH reading, so the valve stays closed with `ph_unavailable`. With `components.pumps` in `Off` or `Initialized`, `pumps.supervision` is not `active`, so the valve stays closed with `pumps_unsupervised`; the reported `return` state plays no part, because without a running pump loop it reads as on. The same holds after boot until the watchdog is armed, and while any control loop with a heartbeat is stalled. The CO2 loop's heartbeat joins the task watchdog described under the pump safeguards: a stalled loop resets the board, the relay releases and the firmware closes the valve again as its first step.
+* **Not running:** with `components.co2` not `Running`, or without running telemetry, the loop does not start: the firmware only holds the valve closed and telemetry reports `co2.available: false`. `/api/co2*` keeps working on the state in NVS. Settings and the manual lock are stored, and an `off` override is accepted without effect. An `on` override is a `409` naming the first blocker (`snapshot_stale` unless a lock or latch is set), and clearing a tripped latch is a `409` with `ph_unavailable`.
+
+Every `200` from `/api/co2`, `/api/co2/override`, `/api/co2/lock` and `/api/co2/ph-latch` returns the full status:
+
+```json
+{
+  "open": false,
+  "reason": "ph_low",
+  "mode": "auto",
+  "override_expires_in_s": null,
+  "manual_lock": false,
+  "ph_latch": { "tripped_at_epoch_s": 1796380000, "ph": 6.31 },
+  "window": { "opens_at_min": 330, "closes_at_min": 915 },
+  "fault": null
+}
+```
+
+`mode` is `auto`, `manual_on` or `manual_off`; `window` is `null` without local time; `fault` is `output_error` or `null`; `override_expires_in_s` rounds up to whole seconds. Until the loop has made its first pass, and while it is not running, `open` is `false`, `reason` is the current blocker and `window` is `null`.
 
 ### Barrel fill operation and API responses
 
