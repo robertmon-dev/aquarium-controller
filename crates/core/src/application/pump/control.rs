@@ -88,7 +88,7 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
             let mut state = self.lock();
             let previous = state.overrides[slot].replace(expiry);
 
-            if expiry.stored().is_some() {
+            if expiry.stored().is_some() || previous.and_then(Expiry::stored).is_some() {
                 if let Err(reason) = self.write(PumpRecord::Overrides, &state.stored_overrides()) {
                     state.overrides[slot] = previous;
                     tracing::error!(
@@ -98,8 +98,6 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
                     );
                     return Err(OverrideError::NotPersisted(reason));
                 }
-            } else {
-                self.persist(PumpRecord::Overrides, &state.stored_overrides());
             }
 
             state.channel(id, now, epoch)

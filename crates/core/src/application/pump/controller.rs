@@ -120,18 +120,20 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
                 continue;
             }
 
-            let return_failed = id == PumpId::Uv && driven[PumpId::Return.index()].1.is_some();
+            let return_unavailable =
+                id == PumpId::Uv && driven[PumpId::Return.index()] != (true, None);
             let still_running = |other: PumpId| {
                 let (on, fault) = driven[other.index()];
                 on || fault.is_some()
             };
             let interlocked = opposite_mover(id).is_some_and(still_running)
-                || (id == PumpId::Drain && still_running(PumpId::Return));
+                || (id == PumpId::Drain && still_running(PumpId::Return))
+                || (id == PumpId::Return && still_running(PumpId::Drain));
 
-            if return_failed || interlocked {
+            if return_unavailable || interlocked {
                 *decision = ChannelDecision {
                     on: false,
-                    blocked_by: Some(if return_failed {
+                    blocked_by: Some(if return_unavailable {
                         Blocker::ReturnOff
                     } else {
                         Blocker::Interlock
@@ -181,12 +183,20 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
 
     pub fn tick_flood_only(&mut self, latched: bool, released_on: [bool; 4]) -> bool {
         let mut changed = false;
+        let mut return_running = false;
         for id in PumpId::ALL {
-            let (on, fault) = self.drive(id, !latched && released_on[id.index()]);
-            changed |= self
-                .service
-                .record(id, on, fault, latched.then_some(Blocker::Leak))
-                .changed;
+            let blocked_by = if latched {
+                Some(Blocker::Leak)
+            } else if id == PumpId::Uv && released_on[id.index()] && !return_running {
+                Some(Blocker::ReturnOff)
+            } else {
+                None
+            };
+            let (on, fault) = self.drive(id, blocked_by.is_none() && released_on[id.index()]);
+            if id == PumpId::Return {
+                return_running = on && fault.is_none();
+            }
+            changed |= self.service.record(id, on, fault, blocked_by).changed;
         }
         changed
     }

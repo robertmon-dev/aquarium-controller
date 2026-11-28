@@ -6,6 +6,7 @@ export interface LightingState {
   mode: LightingMode;
   profile?: LightingProfile;
   levels: ChannelLevels;
+  editedChannels?: (keyof ChannelLevels)[];
   duration: number | null;
   dirty: boolean;
   confirming: boolean;
@@ -36,6 +37,17 @@ function clampPct(value: number): number {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
+export function sliderLevels(
+  state: LightingState,
+  deviceLevels: ChannelLevels,
+): ChannelLevels {
+  const levels = { ...deviceLevels };
+  for (const channel of state.editedChannels ?? []) {
+    levels[channel] = state.levels[channel];
+  }
+  return levels;
+}
+
 export function lightingReducer(
   state: LightingState,
   action: LightingAction,
@@ -45,17 +57,23 @@ export function lightingReducer(
       return {
         ...state,
         mode: "profile",
+        editedChannels: [],
         profile: action.profile,
         dirty: true,
       };
 
-    case "setChannel":
+    case "setChannel": {
+      const edited = state.editedChannels ?? [];
       return {
         ...state,
         mode: "channels",
         levels: { ...state.levels, [action.channel]: clampPct(action.value) },
+        editedChannels: edited.includes(action.channel)
+          ? edited
+          : [...edited, action.channel],
         dirty: true,
       };
+    }
 
     case "setDuration":
       return { ...state, duration: action.seconds };
@@ -64,13 +82,14 @@ export function lightingReducer(
       return {
         ...state,
         mode: "schedule",
+        editedChannels: [],
         levels: action.levels,
         dirty: false,
         confirming: false,
       };
 
     case "committed":
-      return { ...state, dirty: false };
+      return { ...state, dirty: false, editedChannels: [] };
 
     case "confirmRestore":
       return { ...state, confirming: true };

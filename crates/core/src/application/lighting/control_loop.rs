@@ -40,7 +40,10 @@ pub async fn lighting_loop<C, O, P>(
         if applied != Some(resolved.channels) {
             match outputs.set_levels(resolved.channels) {
                 Ok(()) => applied = Some(resolved.channels),
-                Err(error) => tracing::warn!(%error, "failed to update lighting outputs"),
+                Err(error) => {
+                    applied = None;
+                    tracing::warn!(%error, "failed to update lighting outputs");
+                }
             }
         }
 

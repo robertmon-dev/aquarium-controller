@@ -90,7 +90,7 @@ fn the_drain_waits_for_a_successful_return_off() {
 }
 
 #[test]
-fn a_drain_that_fails_to_switch_off_keeps_the_makeup_off() {
+fn a_drain_that_fails_to_switch_off_blocks_makeup_and_circulation_until_it_stops() {
     let mut bench = Bench::new();
     let healthy = healthy();
     bench.tick(&healthy);
@@ -106,7 +106,14 @@ fn a_drain_that_fails_to_switch_off_keeps_the_makeup_off() {
     assert_eq!(status.channels.drain.fault, Some(ChannelFault::OutputError));
     assert!(status.channels.drain.on, "the drain may still be running");
     assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::Interlock));
+    assert_eq!(
+        status.channels.return_pump.blocked_by,
+        Some(Blocker::Interlock)
+    );
+    assert_eq!(status.channels.uv.blocked_by, Some(Blocker::ReturnOff));
     assert!(bench.outputs.pin(PumpId::Drain));
+    assert!(!bench.outputs.pin(PumpId::Return));
+    assert!(!bench.outputs.pin(PumpId::Uv));
     assert!(!bench.outputs.pin(PumpId::Makeup));
     assert!(!bench.outputs.switched_on(PumpId::Makeup));
     assert!(bench.outputs.failed_offs(PumpId::Drain) >= 4);
@@ -115,6 +122,8 @@ fn a_drain_that_fails_to_switch_off_keeps_the_makeup_off() {
     bench.run(1, &healthy);
     assert!(!bench.outputs.pin(PumpId::Drain));
     assert!(bench.outputs.pin(PumpId::Makeup));
+    assert!(bench.outputs.pin(PumpId::Return));
+    assert!(bench.outputs.pin(PumpId::Uv));
     assert_eq!(bench.service.status().channels.drain.fault, None);
 }
 
