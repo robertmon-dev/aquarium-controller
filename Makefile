@@ -286,6 +286,16 @@ app-start: types ## Start the Expo dev server
 	@$(MSG) "Expo dev server"
 	@yarn workspace mobile run start
 
+.PHONY: pcb-build
+pcb-build: ## Build the PCB (tscircuit) into packages/pcb/dist (needs bun)
+	@$(MSG) "PCB build"
+	@yarn workspace @aquarium/pcb run build
+
+.PHONY: pcb-dev
+pcb-dev: ## Open the live PCB preview (tscircuit, needs bun)
+	@$(MSG) "PCB preview"
+	@yarn workspace @aquarium/pcb run dev
+
 .PHONY: js-lint
 js-lint: ## Lint every yarn workspace
 	@$(MSG) "Lint (JavaScript)"

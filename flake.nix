@@ -1,5 +1,5 @@
 {
-  description = "aquarium-controller: JS/PCB tooling (the ESP firmware toolchain stays with espup)";
+  description = "aquarium-controller: firmware, core, contract, API client, web, mobile and PCB tooling";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -11,17 +11,50 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           packages = [
+            pkgs.rustup
+            pkgs.espup
+            pkgs.espflash
+            pkgs.ldproxy
+            pkgs.cargo-watch
+
+            pkgs.python312
+            pkgs.cmake
+            pkgs.ninja
+            pkgs.ccache
+            pkgs.gperf
+            pkgs.flex
+            pkgs.bison
+            pkgs.dfu-util
+            pkgs.pkg-config
+            pkgs.clang
+            pkgs.gcc
+            pkgs.openssl
+            pkgs.libusb1
+            pkgs.udev
+            pkgs.git
+            pkgs.curl
+            pkgs.unzip
+            pkgs.xz
+
             pkgs.nodejs_22
             pkgs.corepack
             pkgs.bun
+
             pkgs.gnumake
           ];
+
           shellHook = ''
             export COREPACK_HOME="$PWD/.direnv/corepack"
             export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
             mkdir -p "$COREPACK_HOME/bin"
             corepack enable --install-directory "$COREPACK_HOME/bin"
             export PATH="$COREPACK_HOME/bin:$PATH"
+
+            if [ -f "$HOME/export-esp.sh" ]; then
+              . "$HOME/export-esp.sh" >/dev/null 2>&1
+            elif ! rustup toolchain list 2>/dev/null | grep -q '^esp'; then
+              echo "aquarium-controller: the Xtensa toolchain is missing - run: espup install" >&2
+            fi
           '';
         };
       });
