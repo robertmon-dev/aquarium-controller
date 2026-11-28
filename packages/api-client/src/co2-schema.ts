@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { Co2Settings, Co2StatusDto } from "./generated";
-import { co2ModeGuard, co2ReasonGuard, parseWith } from "./schema";
+import {
+  co2FaultGuard,
+  co2ModeGuard,
+  co2ReasonGuard,
+  parseWith,
+} from "./schema";
 
 const co2StatusGuard = z.object({
   open: z.boolean(),
@@ -20,7 +25,7 @@ const co2StatusGuard = z.object({
       closes_at_min: z.number(),
     })
     .nullable(),
-  fault: z.enum(["output_error"]).nullable(),
+  fault: co2FaultGuard.nullable(),
 });
 
 const co2SettingsGuard = z.object({

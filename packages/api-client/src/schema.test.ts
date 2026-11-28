@@ -318,6 +318,26 @@ describe("assertTelemetry", () => {
     ).toThrow(/co2\.reason/);
   });
 
+  it("reads the co2 valve fault, or none", () => {
+    expect(
+      assertTelemetry({
+        ...valid,
+        co2: { ...valid.co2, fault: "output_error" },
+      }).co2.fault,
+    ).toBe("output_error");
+    expect(
+      assertTelemetry({ ...valid, co2: { ...valid.co2, fault: null } }).co2
+        .fault,
+    ).toBeNull();
+    expect(assertTelemetry(valid).co2.fault).toBeUndefined();
+  });
+
+  it("rejects an unknown co2 valve fault", () => {
+    expect(() =>
+      assertTelemetry({ ...valid, co2: { ...valid.co2, fault: "on_fire" } }),
+    ).toThrow(/co2\.fault/);
+  });
+
   it("reads the pumps_unsupervised reason", () => {
     expect(
       assertTelemetry({

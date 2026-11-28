@@ -126,6 +126,8 @@ export const co2ReasonGuard = z.enum([
 
 export const co2ModeGuard = z.enum(["auto", "manual_on", "manual_off"]);
 
+export const co2FaultGuard = z.enum(["output_error"]);
+
 const co2MetricsGuard = z.object({
   solenoid_open: z.boolean(),
   current_ph: z.number().nullable(),
@@ -134,6 +136,7 @@ const co2MetricsGuard = z.object({
   mode: co2ModeGuard.optional(),
   manual_lock: z.boolean().optional(),
   ph_latched: z.boolean().optional(),
+  fault: co2FaultGuard.nullable().optional(),
   available: z.boolean().optional(),
 });
 
