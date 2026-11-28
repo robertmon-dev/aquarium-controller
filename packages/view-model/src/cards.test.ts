@@ -2,7 +2,6 @@ import type { TankTelemetryDto } from "@aquarium/api-client";
 import { describe, expect, it } from "vitest";
 import {
   atoCard,
-  co2Card,
   filtrationCard,
   lightingCard,
   pumpsCard,
@@ -158,27 +157,6 @@ describe("filtrationCard", () => {
           flow_ok: false,
           filter_relay_active: false,
         },
-      },
-      t,
-    );
-
-    expect(card.status).toBe("off");
-  });
-});
-
-describe("co2Card", () => {
-  it("shows the pH without a drop checker target", () => {
-    const card = co2Card(snapshot, t);
-
-    expect(card.metrics.find((m) => m.label === "pH")?.value).toBe("6.80");
-    expect(card.metrics.some((m) => m.label === "target")).toBe(false);
-  });
-
-  it("is off with no pH reading", () => {
-    const card = co2Card(
-      {
-        ...snapshot,
-        co2: { ...snapshot.co2, current_ph: null, ph_electrode_health: null },
       },
       t,
     );

@@ -8,9 +8,7 @@ import {
   formatHeap,
   formatLitresPerHour,
   formatMicrosiemens,
-  formatPercent,
   formatChannelLevels,
-  formatPh,
   formatPpm,
   formatRssi,
 } from "./format";
@@ -90,32 +88,6 @@ export function filtrationCard(s: TankTelemetryDto, t: Translate): CardData {
       {
         label: t("cards.filtration.relay"),
         value: onOff(t, filter_relay_active),
-      },
-    ],
-  };
-}
-
-export function co2Card(s: TankTelemetryDto, t: Translate): CardData {
-  const { solenoid_open, current_ph, ph_electrode_health } = s.co2;
-
-  return {
-    title: t("cards.co2.title"),
-    status: current_ph === null ? "off" : "ok",
-    statusLabel:
-      current_ph === null
-        ? t("common.off")
-        : solenoid_open
-          ? t("cards.co2.dosing")
-          : t("common.idle"),
-    metrics: [
-      { label: t("cards.co2.ph"), value: formatPh(current_ph) },
-      { label: t("cards.co2.solenoid"), value: onOff(t, solenoid_open) },
-      {
-        label: t("cards.co2.electrode"),
-        value:
-          ph_electrode_health === null
-            ? EM_DASH
-            : formatPercent(Math.round(ph_electrode_health * 100)),
       },
     ],
   };

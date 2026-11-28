@@ -364,13 +364,6 @@ export const pl: DeepString<typeof en> = {
       flow: "przepływ",
       relay: "przekaźnik",
     },
-    co2: {
-      title: "co2",
-      dosing: "dozowanie",
-      ph: "pH",
-      solenoid: "elektrozawór",
-      electrode: "elektroda",
-    },
     tds: {
       title: "substancje rozpuszczone",
       ppm: "TDS",

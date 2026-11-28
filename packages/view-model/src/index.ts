@@ -23,7 +23,6 @@ export {
 
 export {
   atoCard,
-  co2Card,
   filtrationCard,
   lightingCard,
   pumpsCard,
@@ -98,3 +97,24 @@ export type { ProbeSamples, ProbeVoltageReading } from "./use-probe-samples";
 export { describeCalibrationFailure } from "./calibration-failure";
 
 export { canResetFlood, floodMessage } from "./flood";
+
+export {
+  CO2_DEFAULT_OVERRIDE_S,
+  CO2_REASONS,
+  co2CardData,
+  co2CardState,
+  co2MetricsSignature,
+  co2OverrideDurations,
+  co2Permissions,
+  co2ReasonLabel,
+  co2View,
+  describeCo2Failure,
+  formatClock,
+  formatCo2Window,
+  formatMinuteOfDay,
+  isCo2Blocker,
+  isCo2Reason,
+  latchMessage,
+  MAX_CO2_OVERRIDE_S,
+} from "./co2";
+export type { Co2CardState, Co2Permissions, Co2View } from "./co2";

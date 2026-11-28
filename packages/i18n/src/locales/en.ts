@@ -360,13 +360,6 @@ export const en = {
       flow: "flow",
       relay: "relay",
     },
-    co2: {
-      title: "co2",
-      dosing: "dosing",
-      ph: "pH",
-      solenoid: "solenoid",
-      electrode: "electrode",
-    },
     tds: {
       title: "dissolved solids",
       ppm: "TDS",

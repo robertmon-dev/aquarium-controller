@@ -5,7 +5,8 @@ import { Alert } from "@/components/atoms";
 import { MetricCard, WaterLevelGrid } from "@/components/molecules";
 import {
   atoCard,
-  co2Card,
+  co2CardData,
+  co2View,
   filtrationCard,
   floodMessage,
   lightingCard,
@@ -29,7 +30,7 @@ export const TelemetryDashboard = ({
   const alarm = floodMessage(snapshot, t);
   const cards = [
     filtrationCard(snapshot, t),
-    co2Card(snapshot, t),
+    co2CardData(co2View(snapshot.co2, null), t),
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),

@@ -2,7 +2,8 @@ import type { TankTelemetryDto } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import {
   atoCard,
-  co2Card,
+  co2CardData,
+  co2View,
   filtrationCard,
   floodMessage,
   lightingCard,
@@ -26,7 +27,7 @@ export function TelemetryDashboard({
   const alarm = floodMessage(snapshot, t);
   const cards = [
     filtrationCard(snapshot, t),
-    co2Card(snapshot, t),
+    co2CardData(co2View(snapshot.co2, null), t),
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),
