@@ -18,7 +18,7 @@ use aquarium_core::ports::inbound::ReservoirControl;
 use aquarium_core::ports::outbound::{Clock, ReservoirRecord, ReservoirStore, TdsSample};
 
 use super::{
-    body, calibration_defaults, config, heaters, lighting, pumps, raw, sump_light, FixedClock,
+    body, calibration_defaults, co2, config, heaters, lighting, pumps, raw, sump_light, FixedClock,
     TOKEN,
 };
 
@@ -102,6 +102,7 @@ pub async fn start_with_reservoir<R: ReservoirControl + 'static>(reservoir: Arc<
         pumps(),
         reservoir,
         sump_light(),
+        co2(),
         config(),
     ));
 

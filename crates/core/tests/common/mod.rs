@@ -1,7 +1,9 @@
 #![allow(dead_code)]
 
+mod co2;
 mod reservoir;
 
+pub use co2::*;
 pub use reservoir::*;
 
 use std::net::SocketAddr;
@@ -192,6 +194,7 @@ pub async fn start_with_all(
         pumps,
         reservoir(),
         sump_light(),
+        co2(),
         config(),
     ));
 
@@ -218,6 +221,7 @@ pub async fn start_with_sump_light(sump: Arc<SumpLightService>) -> SocketAddr {
         pumps(),
         reservoir(),
         sump,
+        co2(),
         config(),
     ));
 
@@ -247,6 +251,7 @@ pub async fn serve_pump_control<P: PumpControl + 'static>(
             pumps,
             reservoir(),
             sump_light(),
+            co2(),
             config(),
         )
         .await;

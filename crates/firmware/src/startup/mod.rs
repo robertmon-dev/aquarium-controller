@@ -12,6 +12,7 @@ use aquarium_core::adapters::outbound::memory::{
 use aquarium_core::application::co2::Co2Service;
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
+use aquarium_core::domain::co2::Co2Settings;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use std::future::Future;
 use std::pin::Pin;
@@ -189,6 +190,11 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         None
     };
 
+    let co2 = Arc::new(Co2Service::new(
+        Co2Settings::DEFAULT,
+        VolatileCo2Store::default(),
+    ));
+
     let server = match (listener, components.http.is_running()) {
         (Some(listener), true) => Some(http::run(
             listener,
@@ -199,6 +205,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&pumps.service),
             Arc::clone(&reservoir.service),
             Arc::clone(&sump_light.service),
+            co2,
             HttpConfig {
                 token: SETTINGS.http.token.expose(),
                 max_connections: SETTINGS.http.max_connections,

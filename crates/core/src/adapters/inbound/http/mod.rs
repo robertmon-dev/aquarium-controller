@@ -14,7 +14,7 @@ use tokio::sync::Semaphore;
 use tracing::{info, warn};
 
 use crate::ports::inbound::{
-    CalibrationControl, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
+    CalibrationControl, Co2Control, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
     ReservoirControl, SumpLightControl, TelemetryQuery,
 };
 
@@ -28,7 +28,7 @@ pub struct HttpConfig {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn run<Q, L, C, H, P, R, S>(
+pub async fn run<Q, L, C, H, P, R, S, G>(
     listener: TcpListener,
     telemetry: Arc<Q>,
     lighting: Arc<L>,
@@ -37,6 +37,7 @@ pub async fn run<Q, L, C, H, P, R, S>(
     pumps: Arc<P>,
     reservoir: Arc<R>,
     sump_light: Arc<S>,
+    co2: Arc<G>,
     config: HttpConfig,
 ) -> !
 where
@@ -47,6 +48,7 @@ where
     P: PumpControl + 'static,
     R: ReservoirControl + 'static,
     S: SumpLightControl + 'static,
+    G: Co2Control + 'static,
 {
     let router: &'static _ = Box::leak(Box::new(routes::router(
         routes::AppState {
@@ -57,6 +59,7 @@ where
             pumps,
             reservoir,
             sump_light,
+            co2,
         },
         config.token,
         config.sse_keepalive,
