@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use aquarium_core::application::{PumpTiming, ReservoirTiming};
 use aquarium_core::domain::calibration::{Calibration, PhCalibration};
+use aquarium_core::domain::co2::Co2Settings;
 use aquarium_core::domain::heater::{HeaterSettings, ZoneSettings};
 use aquarium_core::domain::pump::PumpSettings;
 use aquarium_core::domain::reservoir::ReservoirSettings;
@@ -47,6 +48,7 @@ pub struct ComponentSettings {
     pub reservoir: ComponentMode,
     pub lighting: ComponentMode,
     pub sump_light: ComponentMode,
+    pub co2: ComponentMode,
     pub health: ComponentMode,
 }
 
@@ -72,6 +74,7 @@ pub struct Settings {
     pub pumps: PumpControlSettings,
     pub reservoir: ReservoirControlSettings,
     pub lighting: LightingSettings,
+    pub co2: Co2ControlSettings,
 }
 
 #[derive(Debug)]
@@ -92,6 +95,15 @@ pub struct PumpControlSettings {
 pub struct HeaterControlSettings {
     pub defaults: HeaterSettings,
     pub watchdog: Duration,
+}
+
+#[derive(Debug)]
+pub struct Co2ControlSettings {
+    pub contact: Contact,
+    pub stale_check: Duration,
+    pub snapshot_stale: Duration,
+    pub ph_stale: Duration,
+    pub defaults: Co2Settings,
 }
 
 #[derive(Debug, Clone)]
@@ -170,6 +182,7 @@ impl Settings {
                 reservoir: ComponentMode::Off,
                 lighting: ComponentMode::Off,
                 sump_light: ComponentMode::Off,
+                co2: ComponentMode::Running,
                 health: ComponentMode::Running,
             },
             wifi: WifiSettings {
@@ -242,6 +255,13 @@ impl Settings {
             lighting: LightingSettings {
                 pwm_freq_hz: 1_000,
                 update_interval: Duration::from_secs(30),
+            },
+            co2: Co2ControlSettings {
+                contact: Contact::NormallyOpen,
+                stale_check: Duration::from_secs(1),
+                snapshot_stale: Duration::from_secs(10),
+                ph_stale: Duration::from_secs(10),
+                defaults: Co2Settings::DEFAULT,
             },
             pumps: PumpControlSettings {
                 contacts: [

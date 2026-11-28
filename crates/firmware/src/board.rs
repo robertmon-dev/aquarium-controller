@@ -5,14 +5,17 @@ use aquarium_controller::adapters::outbound::i2c::mcp23017::Mcp23017;
 use aquarium_controller::adapters::outbound::i2c::shared::SharedI2c;
 use aquarium_controller::adapters::outbound::lighting::RgbwOutputs;
 use aquarium_controller::adapters::outbound::pwm::{self, LedcBank};
-use aquarium_controller::adapters::outbound::relay::{RelayOutputs, ReservoirRelayOutputs};
+use aquarium_controller::adapters::outbound::relay::{
+    RelayOutputs, ReservoirRelayOutputs, SolenoidRelayOutput,
+};
 use aquarium_controller::adapters::outbound::ssr::SsrOutputs;
 use aquarium_controller::adapters::outbound::sump_light::SumpLightOutput;
 use aquarium_core::domain::water::WaterLevelRole;
 use aquarium_core::protocol::ads1115::Channel;
 use esp_idf_hal::gpio::{
-    Gpio10, Gpio11, Gpio12, Gpio13, Gpio14, Gpio15, Gpio16, Gpio17, Gpio18, Gpio21, Gpio38, Gpio4,
-    Gpio40, Gpio41, Gpio42, Gpio47, Gpio48, Gpio5, Gpio6, Gpio7, Gpio8, Gpio9, Output, PinDriver,
+    Gpio10, Gpio11, Gpio12, Gpio13, Gpio14, Gpio15, Gpio16, Gpio17, Gpio18, Gpio21, Gpio38, Gpio39,
+    Gpio4, Gpio40, Gpio41, Gpio42, Gpio47, Gpio48, Gpio5, Gpio6, Gpio7, Gpio8, Gpio9, Output,
+    PinDriver,
 };
 use esp_idf_hal::i2c::{I2cConfig, I2cDriver, I2C0};
 use esp_idf_hal::ledc::{CHANNEL0, CHANNEL1, CHANNEL2, CHANNEL3, TIMER0};
@@ -47,6 +50,7 @@ pub struct Board {
     pub heaters: HeaterPins,
     pub rgbw: RgbwPins,
     pub sump_light: SumpLightPin,
+    pub co2: Co2Pin,
     pub reserved: ReservedOutputPins,
     pub temperature: TemperaturePin,
     pub modem: Modem<'static>,
@@ -70,6 +74,7 @@ impl From<Peripherals> for Board {
                 white: (peripherals.ledc.channel3, pins.gpio13),
             },
             sump_light: SumpLightPin(pins.gpio14),
+            co2: Co2Pin(pins.gpio39),
             reserved: ReservedOutputPins(pins.gpio15, pins.gpio21),
             temperature: TemperaturePin(pins.gpio4),
             modem: peripherals.modem,
@@ -112,6 +117,15 @@ pub struct SumpLightPin(Gpio14<'static>);
 impl SumpLightPin {
     pub fn open(self) -> anyhow::Result<SumpLightOutput<'static>> {
         SumpLightOutput::new(self.0).context("Failed to initialize the sump light output")
+    }
+}
+
+pub struct Co2Pin(Gpio39<'static>);
+
+impl Co2Pin {
+    pub fn open(self) -> anyhow::Result<SolenoidRelayOutput<'static>> {
+        SolenoidRelayOutput::new(self.0, SETTINGS.co2.contact)
+            .context("Failed to initialize the CO2 solenoid relay output")
     }
 }
 

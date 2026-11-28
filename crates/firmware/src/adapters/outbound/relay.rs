@@ -23,7 +23,7 @@ mod hw {
 
     use aquarium_core::domain::pump::PumpId;
     use aquarium_core::domain::reservoir::ReservoirChannel;
-    use aquarium_core::ports::outbound::{PumpOutputs, ReservoirOutputs};
+    use aquarium_core::ports::outbound::{Co2Valve, PumpOutputs, ReservoirOutputs};
 
     use super::Contact;
 
@@ -158,6 +158,12 @@ mod hw {
 
         pub fn set(&mut self, on: bool) -> Result<(), &'static str> {
             self.0.set(on)
+        }
+    }
+
+    impl Co2Valve for SolenoidRelayOutput<'_> {
+        fn set(&mut self, open: bool) -> Result<(), &'static str> {
+            SolenoidRelayOutput::set(self, open)
         }
     }
 }
