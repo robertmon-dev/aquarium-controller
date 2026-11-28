@@ -1,7 +1,11 @@
 #[allow(dead_code)]
 mod calibration;
 #[allow(dead_code)]
+mod heaters;
+#[allow(dead_code)]
 mod lighting;
+#[allow(dead_code)]
+mod pumps;
 #[allow(dead_code)]
 mod system;
 #[allow(dead_code)]
@@ -47,8 +51,31 @@ use utoipa::{Modify, OpenApi};
         lighting::patch_lighting_palette,
         lighting::get_lighting_schedule,
         lighting::get_sump_light,
-        lighting::set_sump_light
+        lighting::set_sump_light,
+        heaters::get_heaters,
+        heaters::get_heater_settings,
+        heaters::patch_heater_settings,
+        heaters::set_heater_override,
+        heaters::clear_heater_override,
+        pumps::get_pumps,
+        pumps::get_pump_settings,
+        pumps::patch_pump_settings,
+        pumps::set_pump_override,
+        pumps::clear_pump_override,
+        pumps::reset_pump_runtime,
+        pumps::start_top_off,
+        pumps::resume_top_off,
+        pumps::cancel_top_off,
+        pumps::start_water_change,
+        pumps::resume_water_change,
+        pumps::cancel_water_change,
+        pumps::reset_flood_alarm
     ),
+    components(schemas(
+        crate::domain::heater::HeaterId,
+        crate::domain::pump::PumpId,
+        pumps::OverridablePump
+    )),
     modifiers(&TokenAuth)
 )]
 struct ApiDoc;
