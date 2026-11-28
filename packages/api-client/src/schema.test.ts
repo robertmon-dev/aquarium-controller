@@ -312,9 +312,19 @@ describe("assertTelemetry", () => {
     ).toBeNull();
   });
 
-  it("rejects an unknown co2 reason", () => {
+  it("keeps a co2 reason this client does not know yet", () => {
+    expect(
+      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: "too_dark" } })
+        .co2.reason,
+    ).toBe("too_dark");
+  });
+
+  it("rejects a co2 reason that is empty or not a string", () => {
     expect(() =>
-      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: "too_dark" } }),
+      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: "" } }),
+    ).toThrow(/co2\.reason/);
+    expect(() =>
+      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: 7 } }),
     ).toThrow(/co2\.reason/);
   });
 

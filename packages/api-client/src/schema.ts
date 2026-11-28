@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   ChannelStatus,
+  Co2Reason,
   PumpSettings,
   PumpsStatus,
   TankTelemetryDto,
@@ -107,22 +108,10 @@ const channelLevelsGuard = z.object({
   white_pct: z.number(),
 });
 
-export const co2ReasonGuard = z.enum([
-  "manual_lock",
-  "ph_low",
-  "leak",
-  "snapshot_stale",
-  "flood_unavailable",
-  "ph_unavailable",
-  "pumps_unsupervised",
-  "return_off",
-  "tank_overflow",
-  "circulation_starved",
-  "water_moving",
-  "manual_off",
-  "time_unavailable",
-  "outside_window",
-]);
+export const co2ReasonGuard = z
+  .string()
+  .min(1)
+  .transform((reason) => reason as Co2Reason);
 
 export const co2ModeGuard = z.enum(["auto", "manual_on", "manual_off"]);
 

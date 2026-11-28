@@ -48,6 +48,17 @@ describe("assertCo2Status", () => {
     expect(assertCo2Status(held)).toEqual(held);
   });
 
+  it("accepts a reason this client does not know yet", () => {
+    expect(assertCo2Status({ ...status, reason: "too_dark" }).reason).toBe(
+      "too_dark",
+    );
+  });
+
+  it("rejects a reason that is empty or not a string", () => {
+    expect(() => assertCo2Status({ ...status, reason: "" })).toThrow(/reason/);
+    expect(() => assertCo2Status({ ...status, reason: 7 })).toThrow(/reason/);
+  });
+
   it("names the field that is wrong", () => {
     expect(() => assertCo2Status({ ...status, mode: "turbo" })).toThrow(
       /mode/,
