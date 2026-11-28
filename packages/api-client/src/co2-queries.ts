@@ -2,10 +2,12 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { createClient, type DeviceClient } from "./client";
+import type { DeviceConfig } from "./config";
 import type {
   Co2Settings,
   Co2SettingsPatch,
@@ -56,6 +58,17 @@ export function usePatchCo2Settings(
   });
 }
 
+export async function cacheCo2Status(
+  queryClient: QueryClient,
+  device: DeviceConfig,
+  status: Co2StatusDto,
+): Promise<void> {
+  const queryKey = queryKeys.co2(device);
+
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(queryKey, status);
+}
+
 function useCo2StatusMutation<V>(
   transport: Transport,
   run: (client: DeviceClient, variables: V) => Promise<Co2StatusDto>,
@@ -64,9 +77,8 @@ function useCo2StatusMutation<V>(
 
   return useMutation({
     mutationFn: (variables: V) => run(createClient(transport), variables),
-    onSuccess: (status) => {
-      queryClient.setQueryData(queryKeys.co2(transport.device), status);
-    },
+    onSuccess: (status) =>
+      cacheCo2Status(queryClient, transport.device, status),
   });
 }
 
