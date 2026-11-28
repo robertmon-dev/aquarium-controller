@@ -73,6 +73,11 @@ export interface Co2View {
   electrodeHealth: number | null;
 }
 
+export interface Co2Failure {
+  title: string;
+  message: string;
+}
+
 export interface Co2Permissions {
   canForceOn: boolean;
   canForceOff: boolean;
@@ -258,6 +263,8 @@ export function describeCo2Failure(error: unknown, t: Translate): string {
   }
 
   if (error.kind === "unauthorized") return t("deviceForm.tokenRejected");
+  if (error.kind === "transport") return t("co2.unreachableBody");
+  if (error.kind === "malformed") return t("co2.unreadableBody");
 
   if (error.status === 409 && isCo2Reason(error.detail)) {
     return t("co2.blockedBy", { reason: co2ReasonLabel(error.detail, t) });
@@ -267,4 +274,26 @@ export function describeCo2Failure(error: unknown, t: Translate): string {
 
   const detail = error.detail?.trim();
   return detail !== undefined && detail !== "" ? detail : error.message;
+}
+
+function co2FailureTitle(
+  error: unknown,
+  t: Translate,
+  refusedTitle: string,
+): string {
+  if (!(error instanceof ApiError)) return refusedTitle;
+  if (error.kind === "transport") return t("co2.unreachable");
+  if (error.kind === "malformed") return t("co2.unreadable");
+  return refusedTitle;
+}
+
+export function co2Failure(
+  error: unknown,
+  t: Translate,
+  refusedTitle: string = t("co2.refused"),
+): Co2Failure {
+  return {
+    title: co2FailureTitle(error, t, refusedTitle),
+    message: describeCo2Failure(error, t),
+  };
 }

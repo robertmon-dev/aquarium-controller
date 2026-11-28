@@ -13,10 +13,11 @@ import type { CardData } from "./cards";
 import {
   CO2_DEFAULT_OVERRIDE_S,
   co2CardData,
+  co2Failure,
   co2MetricsSignature,
   co2Permissions,
   co2View,
-  describeCo2Failure,
+  type Co2Failure,
   type Co2Permissions,
   type Co2View,
 } from "./co2";
@@ -28,7 +29,7 @@ export interface Co2Control extends Co2Permissions {
   remaining: number | null;
   duration: number;
   busy: boolean;
-  failure: string | null;
+  failure: Co2Failure | null;
   confirmingClear: boolean;
   setDuration: (seconds: number | null) => void;
   forceOn: () => void;
@@ -85,7 +86,7 @@ export function useCo2Control(
     remaining,
     duration,
     busy,
-    failure: error ? describeCo2Failure(error, t) : null,
+    failure: error ? co2Failure(error, t) : null,
     confirmingClear,
 
     setDuration: (seconds) => {

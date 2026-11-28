@@ -66,8 +66,8 @@ export function Co2Card({
         </Button>
 
         {control.failure ? (
-          <Alert variant="danger" title={t("co2.refused")}>
-            {control.failure}
+          <Alert variant="danger" title={control.failure.title}>
+            {control.failure.message}
           </Alert>
         ) : null}
       </div>

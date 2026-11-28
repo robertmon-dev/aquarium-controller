@@ -105,6 +105,7 @@ export {
   CO2_REASONS,
   co2CardData,
   co2CardState,
+  co2Failure,
   co2MetricsSignature,
   co2OverrideDurations,
   co2Permissions,
@@ -119,7 +120,12 @@ export {
   latchMessage,
   MAX_CO2_OVERRIDE_S,
 } from "./co2";
-export type { Co2CardState, Co2Permissions, Co2View } from "./co2";
+export type {
+  Co2CardState,
+  Co2Failure,
+  Co2Permissions,
+  Co2View,
+} from "./co2";
 export {
   co2SettingsFormMessages,
   co2SettingsFormSchema,

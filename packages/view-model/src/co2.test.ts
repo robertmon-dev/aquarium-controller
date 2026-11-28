@@ -10,6 +10,7 @@ import {
   CO2_REASONS,
   co2CardData,
   co2CardState,
+  co2Failure,
   co2MetricsSignature,
   co2OverrideDurations,
   co2Permissions,
@@ -496,6 +497,67 @@ describe("describeCo2Failure", () => {
     const error = new ApiError("unauthorized", "nope", 401);
 
     expect(describeCo2Failure(error, t)).toBe(t("deviceForm.tokenRejected"));
+  });
+
+  it("says the device could not be reached instead of blaming a refusal", () => {
+    const error = new ApiError(
+      "transport",
+      "cannot reach 10.0.0.2",
+      undefined,
+      "TypeError: Failed to fetch",
+    );
+
+    expect(co2Failure(error, t)).toEqual({
+      title: "no connection to the device",
+      message:
+        "the device did not answer, so it is not known whether the command arrived",
+    });
+    expect(co2Failure(error, translator("pl"))).toEqual({
+      title: "brak połączenia z urządzeniem",
+      message:
+        "urządzenie nie odpowiedziało, więc nie wiadomo, czy polecenie dotarło",
+    });
+  });
+
+  it("warns that an answer it could not read may still mean the change went in", () => {
+    const error = new ApiError(
+      "malformed",
+      "device co2 status is missing or malformed fields: mode",
+      undefined,
+      "mode",
+    );
+
+    expect(co2Failure(error, t)).toEqual({
+      title: "the device's answer could not be read",
+      message:
+        "the change may have been applied; check the state before trying again",
+    });
+    expect(co2Failure(error, translator("pl"))).toEqual({
+      title: "nie udało się odczytać odpowiedzi urządzenia",
+      message:
+        "zmiana mogła zostać zastosowana; sprawdź stan przed kolejną próbą",
+    });
+  });
+
+  it("titles a refusal as a refusal, or the way the caller names it", () => {
+    const error = new ApiError(
+      "status",
+      "device returned 409",
+      409,
+      "ph_unavailable",
+    );
+
+    expect(co2Failure(error, t)).toEqual({
+      title: "the device refused that",
+      message: "refused: no pH reading",
+    });
+    expect(co2Failure(error, t, "the co2 settings were not saved").title).toBe(
+      "the co2 settings were not saved",
+    );
+    expect(co2Failure(new Error("offline"), t)).toEqual({
+      title: "the device refused that",
+      message: "offline",
+    });
   });
 
   it("keeps an unknown 409 body and plain errors as they are", () => {

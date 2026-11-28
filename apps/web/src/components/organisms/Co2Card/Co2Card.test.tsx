@@ -382,6 +382,24 @@ describe("Co2Card", () => {
     expect(countdown()).toMatch(/in (30m 0|29m 5)\ds$/);
   });
 
+  it("says the device could not be reached when a command gets no answer", async () => {
+    renderCard(metrics, status, (url) => {
+      if (url.endsWith("/api/co2/lock")) throw new TypeError("Failed to fetch");
+      return undefined;
+    });
+    await screen.findByText("05:30–15:15");
+
+    fireEvent.click(screen.getByRole("button", { name: "lock co2" }));
+
+    expect(await screen.findByText("no connection to the device")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "the device did not answer, so it is not known whether the command arrived",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("the device refused that")).toBeNull();
+  });
+
   it("believes telemetry about the valve fault, not a status it read earlier", async () => {
     const { frame } = renderCard(metrics, { ...status, fault: "output_error" });
     await screen.findByText("05:30–15:15");

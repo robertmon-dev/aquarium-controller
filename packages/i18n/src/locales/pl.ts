@@ -315,6 +315,12 @@ export const pl: DeepString<typeof en> = {
     blockedBy: "odmowa: {{reason}}",
     notStored:
       "urządzenie nie mogło tego zapisać, więc zmiana przepadłaby po restarcie",
+    unreachable: "brak połączenia z urządzeniem",
+    unreachableBody:
+      "urządzenie nie odpowiedziało, więc nie wiadomo, czy polecenie dotarło",
+    unreadable: "nie udało się odczytać odpowiedzi urządzenia",
+    unreadableBody:
+      "zmiana mogła zostać zastosowana; sprawdź stan przed kolejną próbą",
     fault: "nie udało się wysterować wyjścia zaworu",
     settings: {
       title: "harmonogram CO2",

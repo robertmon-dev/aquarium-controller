@@ -311,6 +311,12 @@ export const en = {
     refused: "the device refused that",
     blockedBy: "refused: {{reason}}",
     notStored: "the device could not store it, so it would be lost on reboot",
+    unreachable: "no connection to the device",
+    unreachableBody:
+      "the device did not answer, so it is not known whether the command arrived",
+    unreadable: "the device's answer could not be read",
+    unreadableBody:
+      "the change may have been applied; check the state before trying again",
     fault: "the valve output could not be driven",
     settings: {
       title: "co2 schedule",
