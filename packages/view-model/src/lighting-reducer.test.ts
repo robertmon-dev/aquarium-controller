@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialLightingState,
   lightingReducer,
+  sliderLevels,
   type LightingAction,
 } from "./lighting-reducer";
 
@@ -59,6 +60,17 @@ describe("lightingReducer", () => {
       run({ type: "setChannel", channel: "blue_pct", value: -5 }).levels
         .blue_pct,
     ).toBe(0);
+  });
+
+  it("keeps only edited channels over the latest device levels until commit", () => {
+    const live = { red_pct: 12, green_pct: 32, blue_pct: 42, white_pct: 52 };
+    expect(sliderLevels(start, live)).toEqual(live);
+
+    const draft = run({ type: "setChannel", channel: "red_pct", value: 90 });
+    const update = { ...live, green_pct: 38 };
+    expect(sliderLevels(draft, update)).toEqual({ ...update, red_pct: 90 });
+    expect(sliderLevels(lightingReducer(draft, { type: "committed" }), update))
+      .toEqual(update);
   });
 
   it("picking a profile after dragging drops the channel mode", () => {

@@ -17,6 +17,7 @@ import { useEffect, useReducer, useState } from "react";
 import {
   initialLightingState,
   lightingReducer,
+  sliderLevels,
   type LightingState,
 } from "./lighting-reducer";
 
@@ -77,6 +78,7 @@ export function useOverrideControl(
   const total = useCountdownScale(remaining);
 
   const deviceLevels: ChannelLevels = lighting.channels;
+  const levels = sliderLevels(state, deviceLevels);
 
   const committed = { onSuccess: () => dispatch({ type: "committed" }) };
 
@@ -93,7 +95,7 @@ export function useOverrideControl(
         : null;
 
   return {
-    state,
+    state: { ...state, levels },
     remaining,
     total,
     busy: setOverride.isPending || clearOverride.isPending,
@@ -115,16 +117,18 @@ export function useOverrideControl(
     commitChannels: () => {
       if (!state.dirty) return;
       setOverride.mutate(
-        channelRequest(state.levels, state.duration),
+        channelRequest(levels, state.duration),
         committed,
       );
     },
 
-    commitLevels: (levels) => {
+    commitLevels: (next) => {
       for (const channel of CHANNEL_KEYS) {
-        dispatch({ type: "setChannel", channel, value: levels[channel] });
+        if (next[channel] !== levels[channel]) {
+          dispatch({ type: "setChannel", channel, value: next[channel] });
+        }
       }
-      setOverride.mutate(channelRequest(levels, state.duration), committed);
+      setOverride.mutate(channelRequest(next, state.duration), committed);
     },
 
     confirmRestore: () => dispatch({ type: "confirmRestore" }),
