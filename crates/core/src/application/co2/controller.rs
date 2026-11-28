@@ -31,7 +31,9 @@ impl<V: Co2Valve, P: Co2Persistence> Co2Controller<V, P> {
         let decision = self.service.decide(time, now);
         self.drive(decision.open);
 
-        let today = time.map(|time| window(time.month, &self.service.settings()));
+        let today = time
+            .filter(|time| (1..=12).contains(&time.month))
+            .map(|time| window(time.month, &self.service.settings()));
 
         self.service.record(
             self.level || self.uncertain,

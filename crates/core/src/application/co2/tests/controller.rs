@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use super::fixtures::{service_on, FakeValve, TestService, HEALTHY, NIGHT_IN_JUNE, NOON_IN_JUNE};
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::Co2Controller;
-use crate::domain::co2::{Co2Conditions, Co2Fault, Co2Reason, Co2Window};
+use crate::domain::co2::{Co2Conditions, Co2Fault, Co2Reason, Co2Window, LocalTime};
 
 type Controller = Co2Controller<FakeValve, VolatileCo2Store>;
 
@@ -74,6 +74,23 @@ async fn a_new_reason_or_window_is_reported_without_touching_the_valve() {
     let status = service.status();
     assert_eq!(status.reason, Some(Co2Reason::TimeUnavailable));
     assert_eq!(status.window, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_month_outside_the_calendar_reports_no_window() {
+    let (mut controller, valve, service) = subject();
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+    controller.tick(Some(NOON_IN_JUNE), Instant::now());
+    assert_eq!(service.status().window, Some(JUNE));
+
+    for month in [0, 13] {
+        controller.tick(Some(LocalTime { minute: 720, month }), Instant::now());
+
+        let status = service.status();
+        assert!(!valve.is_open());
+        assert_eq!(status.reason, Some(Co2Reason::TimeUnavailable));
+        assert_eq!(status.window, None);
+    }
 }
 
 #[tokio::test(start_paused = true)]
