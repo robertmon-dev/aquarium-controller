@@ -3,7 +3,9 @@ mod settings;
 mod status;
 mod window;
 
-pub use decision::{blocker, decide, validate_override, Co2Conditions, Co2Reason, Decision};
+pub use decision::{
+    blocker, decide, plausible_ph, validate_override, Co2Conditions, Co2Reason, Decision,
+};
 pub use settings::{Co2Settings, Co2SettingsPatch};
 pub use status::{
     Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2StatusDto, PhLatch, SetCo2LockRequest,

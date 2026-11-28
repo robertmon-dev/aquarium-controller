@@ -199,6 +199,41 @@ fn rule_fourteen_without_local_time_the_valve_stays_closed() {
 }
 
 #[test]
+fn rule_fourteen_a_month_outside_the_calendar_counts_as_missing_time() {
+    for month in [0, 13, u8::MAX] {
+        let time = Some(LocalTime {
+            minute: NOON.minute,
+            month,
+        });
+
+        assert_eq!(
+            auto(time),
+            closed(Co2Reason::TimeUnavailable),
+            "month {month}"
+        );
+        assert_eq!(forced(time, Co2OverrideState::On), OPEN, "month {month}");
+        assert_eq!(
+            forced(time, Co2OverrideState::Off),
+            closed(Co2Reason::ManualOff),
+            "month {month}"
+        );
+    }
+}
+
+#[test]
+fn a_minute_past_the_end_of_the_day_is_outside_the_window() {
+    for minute in [1440, 1441, u16::MAX] {
+        for month in 1..=12 {
+            assert_eq!(
+                auto(Some(LocalTime { minute, month })),
+                closed(Co2Reason::OutsideWindow),
+                "minute {minute} month {month}"
+            );
+        }
+    }
+}
+
+#[test]
 fn rule_fifteen_the_valve_opens_inside_the_window() {
     assert_eq!(auto(Some(NOON)), OPEN);
 }
@@ -240,6 +275,43 @@ fn the_window_follows_the_month() {
 #[test]
 fn clear_conditions_have_no_blocker() {
     assert_eq!(blocker(&UNLOCKED, &clear()), None);
+}
+
+#[test]
+fn a_default_lockout_blocks_nothing() {
+    assert_eq!(blocker(&Co2Lockout::default(), &clear()), None);
+    assert_eq!(
+        decide(
+            Some(NOON),
+            &SETTINGS,
+            &Co2Lockout::default(),
+            &clear(),
+            None
+        ),
+        OPEN
+    );
+}
+
+#[test]
+fn the_safe_lockout_blocks_with_a_manual_lock() {
+    assert_eq!(
+        decide(
+            Some(NOON),
+            &SETTINGS,
+            &Co2Lockout::SAFE,
+            &clear(),
+            Some(Co2OverrideState::On)
+        ),
+        closed(Co2Reason::ManualLock)
+    );
+}
+
+#[test]
+fn stale_conditions_block_as_a_stale_snapshot() {
+    assert_eq!(
+        blocker(&UNLOCKED, &Co2Conditions::STALE),
+        Some(Co2Reason::SnapshotStale)
+    );
 }
 
 #[test]

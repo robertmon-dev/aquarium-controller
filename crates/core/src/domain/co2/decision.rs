@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{window, Co2Lockout, Co2OverrideState, Co2Settings, LocalTime, MAX_OVERRIDE_S};
-use crate::domain::metrics::TankTelemetryDto;
+use crate::domain::metrics::{Ph, TankTelemetryDto};
 use crate::domain::pump::{OperationState, Supervision};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +85,7 @@ impl Co2Conditions {
         let levels = &snapshot.water_level;
 
         Self {
-            ph: ph.filter(|value| value.is_finite()),
+            ph: ph.and_then(plausible_ph),
             pumps_supervised: pumps.supervision == Supervision::Active,
             return_on: pumps.return_pump,
             drain_on: pumps.drain,
@@ -160,7 +160,7 @@ pub fn decide(
         None => {}
     }
 
-    let Some(time) = time else {
+    let Some(time) = time.filter(|time| (1..=12).contains(&time.month)) else {
         return Decision::closed(Co2Reason::TimeUnavailable);
     };
 
@@ -177,4 +177,8 @@ pub fn validate_override(duration_s: u32) -> Result<(), &'static str> {
     } else {
         Err("duration_s must be between 1 and 14400 seconds")
     }
+}
+
+pub fn plausible_ph(value: f32) -> Option<f32> {
+    Ph::new(value).ok().map(|ph| ph.value())
 }

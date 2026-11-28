@@ -85,28 +85,6 @@ fn modes_faults_and_override_states_use_snake_case() {
 }
 
 #[test]
-fn a_fresh_lockout_blocks_nothing() {
-    assert_eq!(
-        Co2Lockout::default(),
-        Co2Lockout {
-            manual_lock: false,
-            ph_latch: None,
-        }
-    );
-}
-
-#[test]
-fn the_safe_lockout_is_manually_locked_without_a_latch() {
-    assert_eq!(
-        Co2Lockout::SAFE,
-        Co2Lockout {
-            manual_lock: true,
-            ph_latch: None,
-        }
-    );
-}
-
-#[test]
 fn a_lockout_round_trips_through_json() {
     let lockout = Co2Lockout {
         manual_lock: true,

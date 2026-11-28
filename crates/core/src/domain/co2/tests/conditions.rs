@@ -1,4 +1,4 @@
-use crate::domain::co2::{blocker, Co2Conditions, Co2Lockout, Co2Reason};
+use crate::domain::co2::{blocker, plausible_ph, Co2Conditions, Co2Lockout, Co2Reason};
 use crate::domain::flood::FloodProbes;
 use crate::domain::metrics::{TankTelemetryDto, WaterLevelEntryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{OperationState, Supervision};
@@ -55,10 +55,36 @@ fn ph_and_freshness_come_from_the_caller() {
 }
 
 #[test]
-fn a_non_finite_ph_counts_as_missing() {
-    for reading in [f32::NAN, f32::INFINITY] {
+fn an_off_scale_or_non_finite_ph_counts_as_missing_and_blocks() {
+    for reading in [
+        99.0,
+        -1.0,
+        14.01,
+        -0.01,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ] {
         let mapped = Co2Conditions::from_snapshot(&running(), Some(reading), true);
+
+        assert_eq!(plausible_ph(reading), None, "kept {reading}");
         assert_eq!(mapped.ph, None, "kept {reading}");
+        assert_eq!(
+            blocker(&Co2Lockout::default(), &mapped),
+            Some(Co2Reason::PhUnavailable),
+            "{reading}"
+        );
+    }
+}
+
+#[test]
+fn a_ph_on_the_scale_is_kept() {
+    for reading in [0.0, 6.8, 14.0] {
+        let mapped = Co2Conditions::from_snapshot(&running(), Some(reading), true);
+
+        assert_eq!(plausible_ph(reading), Some(reading));
+        assert_eq!(mapped.ph, Some(reading));
+        assert_eq!(blocker(&Co2Lockout::default(), &mapped), None, "{reading}");
     }
 }
 
@@ -249,24 +275,4 @@ fn the_empty_snapshot_blocks_through_the_return_pump() {
     assert!(!mapped.tank_overflow);
     assert!(!mapped.leak);
     assert!(!mapped.flood_known);
-}
-
-#[test]
-fn stale_conditions_hold_nothing_but_staleness() {
-    assert_eq!(
-        Co2Conditions::STALE,
-        Co2Conditions {
-            ph: None,
-            pumps_supervised: false,
-            return_on: false,
-            drain_on: false,
-            makeup_on: false,
-            operation_active: false,
-            tank_overflow: false,
-            circulation_starved: false,
-            leak: false,
-            flood_known: false,
-            snapshot_fresh: false,
-        }
-    );
 }
