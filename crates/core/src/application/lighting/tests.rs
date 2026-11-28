@@ -42,6 +42,7 @@ impl Clock for NoonInJune {
 #[derive(Clone, Default)]
 struct RecordingOutputs {
     written: Arc<Mutex<Vec<ChannelLevels>>>,
+    pins: Arc<Mutex<ChannelLevels>>,
     failing: Arc<Mutex<bool>>,
 }
 
@@ -57,9 +58,12 @@ impl RecordingOutputs {
 
 impl LightingOutputs for RecordingOutputs {
     fn set_levels(&mut self, levels: ChannelLevels) -> Result<(), &'static str> {
+        let mut pins = self.pins.lock().unwrap();
+        pins.red_pct = levels.red_pct;
         if *self.failing.lock().unwrap() {
-            return Err("refused");
+            return Err("green channel refused");
         }
+        *pins = levels;
         self.written.lock().unwrap().push(levels);
         Ok(())
     }
@@ -447,7 +451,7 @@ async fn clearing_an_override_restores_the_schedule_without_waiting_for_the_tick
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_refused_write_keeps_the_previously_published_status() {
+async fn clearing_an_override_after_a_partial_write_restores_all_channels() {
     LocalSet::new()
         .run_until(async {
             let service = service();
@@ -461,6 +465,12 @@ async fn a_refused_write_keeps_the_previously_published_status() {
             settle().await;
 
             assert_eq!(service.lighting_status(), published);
+            assert_eq!(outputs.pins.lock().unwrap().red_pct, MOON.red_pct);
+
+            outputs.fail(false);
+            service.clear_override();
+            settle().await;
+            assert_eq!(*outputs.pins.lock().unwrap(), published.channels);
         })
         .await;
 }
