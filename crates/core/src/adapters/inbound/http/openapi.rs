@@ -1,4 +1,8 @@
 #[allow(dead_code)]
+mod calibration;
+#[allow(dead_code)]
+mod lighting;
+#[allow(dead_code)]
 mod system;
 #[allow(dead_code)]
 mod telemetry;
@@ -32,7 +36,18 @@ use utoipa::{Modify, OpenApi};
     paths(
         system::get_health,
         telemetry::get_telemetry,
-        telemetry::stream_events
+        telemetry::stream_events,
+        calibration::get_calibration,
+        calibration::patch_calibration,
+        calibration::get_probe_voltages,
+        lighting::get_lighting_override,
+        lighting::set_lighting_override,
+        lighting::clear_lighting_override,
+        lighting::get_lighting_palette,
+        lighting::patch_lighting_palette,
+        lighting::get_lighting_schedule,
+        lighting::get_sump_light,
+        lighting::set_sump_light
     ),
     modifiers(&TokenAuth)
 )]
