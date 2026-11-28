@@ -349,6 +349,27 @@ mod co2 {
     }
 
     #[test]
+    fn a_lockout_without_a_latch_is_written_as_an_explicit_null() {
+        let bytes = encode_co2_lockout(&Co2Lockout::SAFE).expect("encodes");
+
+        assert_eq!(
+            bytes,
+            br#"{"version":1,"manual_lock":true,"ph_latch":null}"#
+        );
+        assert_eq!(decode_co2_lockout(&bytes), Some(Co2Lockout::SAFE));
+    }
+
+    #[test]
+    fn a_lockout_record_without_the_latch_field_is_not_restored() {
+        for bytes in [
+            br#"{"version":1,"manual_lock":false}"#.as_slice(),
+            br#"{"version":1,"manual_lock":true}"#.as_slice(),
+        ] {
+            assert_eq!(decode_co2_lockout(bytes), None);
+        }
+    }
+
+    #[test]
     fn a_lockout_with_an_implausible_latch_ph_is_not_restored() {
         for ph in [
             f32::NAN,

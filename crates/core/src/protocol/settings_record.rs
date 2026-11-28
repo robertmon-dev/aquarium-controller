@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::domain::calibration::{Calibration, PhCalibration};
 use crate::domain::co2::{plausible_ph, Co2Lockout, Co2Settings, PhLatch};
@@ -82,7 +82,16 @@ struct PhLatchRecord {
 struct Co2LockoutRecord {
     version: u8,
     manual_lock: bool,
+    #[serde(deserialize_with = "present_or_null")]
     ph_latch: Option<PhLatchRecord>,
+}
+
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
 }
 
 fn encode<T: Serialize>(record: &T) -> Result<Vec<u8>, &'static str> {
