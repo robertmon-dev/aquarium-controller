@@ -38,6 +38,7 @@ impl<V: Co2Valve, P: Co2Persistence> Co2Controller<V, P> {
             decision.reason,
             self.fault,
             today,
+            now,
         )
     }
 

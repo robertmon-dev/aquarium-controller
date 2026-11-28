@@ -76,6 +76,11 @@ impl Loop {
         self.send_ph(ph);
         self.send_snapshot();
     }
+
+    pub(super) async fn forget_republish(&self) {
+        settle().await;
+        let _ = tokio::time::timeout(Duration::ZERO, self.republish.notified()).await;
+    }
 }
 
 pub(super) fn spawn_loop() -> Loop {
@@ -124,4 +129,13 @@ pub(super) async fn expect_republish(republish: &Notify) {
     tokio::time::timeout(Duration::from_secs(1), republish.notified())
         .await
         .expect("the loop must request a republish");
+}
+
+pub(super) async fn expect_quiet(republish: &Notify) {
+    let quiet = tokio::time::timeout(Duration::from_millis(500), republish.notified()).await;
+
+    assert!(
+        quiet.is_err(),
+        "a republish here would feed back into the loop"
+    );
 }

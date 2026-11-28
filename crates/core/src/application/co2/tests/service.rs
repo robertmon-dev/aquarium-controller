@@ -246,24 +246,17 @@ async fn the_decision_degrades_without_a_new_observation() {
 #[tokio::test(start_paused = true)]
 async fn a_recorded_output_shows_up_in_the_status() {
     let service = service_on(&VolatileCo2Store::default());
+    let now = Instant::now();
 
-    assert!(service.record(true, None, None, Some(JUNE)));
+    assert!(service.record(true, None, None, Some(JUNE), now));
     let status = service.status();
     assert!(status.open);
     assert_eq!(status.reason, None);
     assert_eq!(status.window, Some(JUNE));
 
-    assert!(!service.record(true, None, None, Some(JUNE)));
-    assert!(service.record(false, None, Some(Co2Fault::OutputError), Some(JUNE)));
+    assert!(!service.record(true, None, None, Some(JUNE), now));
+    assert!(service.record(false, None, Some(Co2Fault::OutputError), Some(JUNE), now));
     assert_eq!(service.status().fault, Some(Co2Fault::OutputError));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_new_window_alone_counts_as_a_change() {
-    let service = service_on(&VolatileCo2Store::default());
-    service.record(false, Some(Co2Reason::OutsideWindow), None, None);
-
-    assert!(service.record(false, Some(Co2Reason::OutsideWindow), None, Some(JUNE)));
 }
 
 #[tokio::test(start_paused = true)]

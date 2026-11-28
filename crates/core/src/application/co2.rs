@@ -18,9 +18,9 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use self::state::{Output, State, StoredOverride};
+use self::state::{Report, State, StoredOverride};
 use crate::domain::co2::{
-    blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2OverrideState, Co2Reason,
+    blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
     Co2Settings, Co2SettingsPatch, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
 };
 use crate::ports::inbound::{Co2LatchError, Co2OverrideError, Co2SettingsError};
@@ -143,17 +143,20 @@ impl<P: Co2Persistence> Co2Service<P> {
         reason: Option<Co2Reason>,
         fault: Option<Co2Fault>,
         window: Option<Co2Window>,
+        now: Instant,
     ) -> bool {
         let mut state = self.lock();
-        let next = Output {
+        let forced = state.live_override(now).map(|forced| forced.state);
+        let next = Report {
             open,
             reason,
             fault,
+            window,
+            mode: Co2Mode::from_override(forced),
+            ph_latched: state.lockout.ph_latch.is_some(),
         };
-        let previous = state.output.replace(next);
-        let previous_window = std::mem::replace(&mut state.window, window);
 
-        previous != Some(next) || previous_window != window
+        state.report.replace(next) != Some(next)
     }
 
     pub fn set_override(

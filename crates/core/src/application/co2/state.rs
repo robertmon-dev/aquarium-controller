@@ -14,10 +14,13 @@ pub(super) struct StoredOverride {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Output {
+pub(super) struct Report {
     pub(super) open: bool,
     pub(super) reason: Option<Co2Reason>,
     pub(super) fault: Option<Co2Fault>,
+    pub(super) window: Option<Co2Window>,
+    pub(super) mode: Co2Mode,
+    pub(super) ph_latched: bool,
 }
 
 pub(super) struct State {
@@ -26,8 +29,7 @@ pub(super) struct State {
     pub(super) lockout_unsaved: bool,
     pub(super) forced: Option<StoredOverride>,
     pub(super) observation: Option<Co2Observation>,
-    pub(super) output: Option<Output>,
-    pub(super) window: Option<Co2Window>,
+    pub(super) report: Option<Report>,
     pub(super) trip: PhTrip,
 }
 
@@ -39,8 +41,7 @@ impl State {
             lockout_unsaved: false,
             forced: None,
             observation: None,
-            output: None,
-            window: None,
+            report: None,
             trip: PhTrip::default(),
         }
     }
@@ -65,8 +66,8 @@ impl State {
         let blocked = blocker(&self.lockout, &self.conditions_at(now));
 
         Co2StatusDto {
-            open: self.output.is_some_and(|output| output.open),
-            reason: self.output.map_or(blocked, |output| output.reason),
+            open: self.report.is_some_and(|report| report.open),
+            reason: self.report.map_or(blocked, |report| report.reason),
             mode: Co2Mode::from_override(forced.map(|forced| forced.state)),
             override_expires_in_s: forced.map(|forced| {
                 forced
@@ -77,8 +78,8 @@ impl State {
             }),
             manual_lock: self.lockout.manual_lock,
             ph_latch: self.lockout.ph_latch,
-            window: self.window,
-            fault: self.output.and_then(|output| output.fault),
+            window: self.report.and_then(|report| report.window),
+            fault: self.report.and_then(|report| report.fault),
         }
     }
 }
