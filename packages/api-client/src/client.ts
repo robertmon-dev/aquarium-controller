@@ -2,6 +2,9 @@ import type {
   Calibration,
   CalibrationPatch,
   ChannelStatus,
+  Co2Settings,
+  Co2SettingsPatch,
+  Co2StatusDto,
   HeaterId,
   HeaterSettings,
   HeaterSettingsPatch,
@@ -17,6 +20,8 @@ import type {
   PumpSettingsPatch,
   PumpsStatus,
   SetHeaterOverrideRequest,
+  SetCo2LockRequest,
+  SetCo2OverrideRequest,
   SetOverrideRequest,
   SetPumpOverrideRequest,
   SetSumpLightRequest,
@@ -31,6 +36,7 @@ import {
   assertPumpSettings,
   assertPumpsStatus,
 } from "./schema";
+import { assertCo2Settings, assertCo2Status } from "./co2-schema";
 import { request, type Transport } from "./transport";
 
 export type OverridablePump = Extract<PumpId, "return" | "uv">;
@@ -49,6 +55,13 @@ export interface DeviceClient {
   ) => Promise<LightingPalette>;
   sumpLight: () => Promise<SumpLightStatus>;
   setSumpLight: (body: SetSumpLightRequest) => Promise<SumpLightStatus>;
+  co2: () => Promise<Co2StatusDto>;
+  co2Settings: () => Promise<Co2Settings>;
+  patchCo2Settings: (body: Co2SettingsPatch) => Promise<Co2Settings>;
+  setCo2Override: (body: SetCo2OverrideRequest) => Promise<Co2StatusDto>;
+  clearCo2Override: () => Promise<void>;
+  setCo2Lock: (body: SetCo2LockRequest) => Promise<Co2StatusDto>;
+  clearCo2PhLatch: () => Promise<Co2StatusDto>;
   probeVoltages: () => Promise<ProbeVoltagesDto>;
   calibration: () => Promise<Calibration>;
   patchCalibration: (body: CalibrationPatch) => Promise<Calibration>;
@@ -125,6 +138,37 @@ export const createClient = (transport: Transport): DeviceClient => {
         method: "PUT",
         body: JSON.stringify(body),
       }),
+
+    co2: () => request<unknown>(transport, "/api/co2").then(assertCo2Status),
+
+    co2Settings: () =>
+      request<unknown>(transport, "/api/co2/settings").then(assertCo2Settings),
+
+    patchCo2Settings: (body) =>
+      request<unknown>(transport, "/api/co2/settings", {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }).then(assertCo2Settings),
+
+    setCo2Override: (body) =>
+      request<unknown>(transport, "/api/co2/override", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }).then(assertCo2Status),
+
+    clearCo2Override: () =>
+      request<void>(transport, "/api/co2/override", { method: "DELETE" }),
+
+    setCo2Lock: (body) =>
+      request<unknown>(transport, "/api/co2/lock", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }).then(assertCo2Status),
+
+    clearCo2PhLatch: () =>
+      request<unknown>(transport, "/api/co2/ph-latch", {
+        method: "DELETE",
+      }).then(assertCo2Status),
 
     probeVoltages: () => request<ProbeVoltagesDto>(transport, "/api/probe"),
 
