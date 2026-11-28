@@ -1,3 +1,4 @@
+mod control;
 mod latch;
 mod observation;
 mod state;
@@ -16,9 +17,9 @@ use tokio::time::Instant;
 use self::state::{Output, State, StoredOverride};
 use crate::domain::co2::{
     blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2OverrideState, Co2Reason,
-    Co2Settings, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
+    Co2Settings, Co2SettingsPatch, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
 };
-use crate::ports::inbound::Co2OverrideError;
+use crate::ports::inbound::{Co2LatchError, Co2OverrideError, Co2SettingsError};
 use crate::ports::outbound::Co2Persistence;
 
 pub struct Co2Service<P> {
@@ -69,6 +70,25 @@ impl<P: Co2Persistence> Co2Service<P> {
 
     pub fn settings(&self) -> Co2Settings {
         self.lock().settings
+    }
+
+    pub fn apply_settings(&self, patch: Co2SettingsPatch) -> Result<Co2Settings, Co2SettingsError> {
+        let candidate = {
+            let mut state = self.lock();
+            let candidate = patch.merge_onto(state.settings);
+
+            candidate.validate().map_err(Co2SettingsError::Invalid)?;
+            self.persistence
+                .store_settings(&candidate)
+                .map_err(Co2SettingsError::NotPersisted)?;
+
+            state.settings = candidate;
+            candidate
+        };
+
+        self.notify.notify_one();
+
+        Ok(candidate)
     }
 
     pub fn observe(&self, observation: Co2Observation, now: Instant, epoch_s: Option<u64>) {
@@ -167,6 +187,60 @@ impl<P: Co2Persistence> Co2Service<P> {
         self.lock()
             .live_override(Instant::now())
             .map(|forced| forced.expires_at)
+    }
+
+    pub fn set_lock(&self, locked: bool) -> Result<Co2StatusDto, &'static str> {
+        let now = Instant::now();
+        let status = {
+            let mut state = self.lock();
+            let lockout = Co2Lockout {
+                manual_lock: locked,
+                ..state.lockout
+            };
+
+            self.persistence.store_lockout(&lockout)?;
+            state.lockout = lockout;
+            state.status(now)
+        };
+
+        self.notify.notify_one();
+
+        Ok(status)
+    }
+
+    pub fn clear_ph_latch(&self) -> Result<Co2StatusDto, Co2LatchError> {
+        let now = Instant::now();
+        let status = {
+            let mut state = self.lock();
+
+            if state.lockout.ph_latch.is_none() {
+                return Ok(state.status(now));
+            }
+
+            match state.conditions_at(now).ph {
+                None => return Err(Co2LatchError::Blocked(Co2Reason::PhUnavailable)),
+                Some(ph) if ph < state.settings.ph_floor => {
+                    return Err(Co2LatchError::Blocked(Co2Reason::PhLow));
+                }
+                Some(_) => {}
+            }
+
+            let lockout = Co2Lockout {
+                ph_latch: None,
+                ..state.lockout
+            };
+            self.persistence
+                .store_lockout(&lockout)
+                .map_err(Co2LatchError::NotPersisted)?;
+
+            state.lockout = lockout;
+            state.trip.reset();
+            state.status(now)
+        };
+
+        self.notify.notify_one();
+
+        Ok(status)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

@@ -28,4 +28,8 @@ impl PhTrip {
         self.below_since
             .is_some_and(|since| now.saturating_duration_since(since) >= trip)
     }
+
+    pub(super) fn reset(&mut self) {
+        self.below_since = None;
+    }
 }
