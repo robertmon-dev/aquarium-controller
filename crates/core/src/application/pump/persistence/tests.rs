@@ -319,7 +319,7 @@ fn a_failed_override_write_is_reported_and_rolled_back() {
 }
 
 #[test]
-fn a_timed_override_without_time_sync_never_fails_on_persistence() {
+fn a_new_timed_override_without_time_sync_does_not_need_storage() {
     let service = PumpService::new(
         PumpSettings::DEFAULT,
         LogStore::failing(PumpRecord::Overrides),
@@ -331,6 +331,35 @@ fn a_timed_override_without_time_sync_never_fails_on_persistence() {
         .set_override(PumpId::Uv, Some(600))
         .expect("volatile");
     assert_eq!(status.mode, ChannelMode::ManualOff);
+}
+
+#[test]
+fn replacing_a_stored_uv_override_before_time_sync_requires_a_durable_clear() {
+    let store = LogStore::failing(PumpRecord::Overrides);
+    let flash = Arc::clone(&store.inner);
+    let clock = TestClock::unsynced();
+    let original = service_on(&flash, Arc::clone(&clock));
+    original.set_override(PumpId::Uv, None).expect("stored");
+    let refusing = PumpService::new(PumpSettings::DEFAULT, store, Arc::clone(&clock), None);
+    assert_eq!(
+        refusing.set_override(PumpId::Uv, Some(600)),
+        Err(OverrideError::NotPersisted("flash is full"))
+    );
+    assert_eq!(refusing.status().channels.uv.override_expires_in_s, None);
+    assert_eq!(refusing.status().channels.uv.mode, ChannelMode::ManualOff);
+
+    let writable = service_on(&flash, Arc::clone(&clock));
+    assert_eq!(
+        writable
+            .set_override(PumpId::Uv, Some(600))
+            .unwrap()
+            .override_expires_in_s,
+        Some(600)
+    );
+    assert_eq!(
+        service_on(&flash, clock).status().channels.uv.mode,
+        ChannelMode::Auto
+    );
 }
 
 #[test]
