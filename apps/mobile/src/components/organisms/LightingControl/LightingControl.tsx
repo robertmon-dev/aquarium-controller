@@ -10,7 +10,7 @@ import {
   useOverrideControl,
 } from "@aquarium/view-model";
 import { useEffect, useRef } from "react";
-import { Alert as RNAlert, View } from "react-native";
+import { View } from "react-native";
 import { Alert, Button, Meter } from "@/components/atoms";
 import {
   ChannelSliders,
@@ -18,6 +18,7 @@ import {
   MetricCard,
   ProfilePicker,
 } from "@/components/molecules";
+import { confirmDestructive } from "@/components/utility/confirm";
 import { useT } from "@/i18n/use-locale";
 import type { ReactNode } from "react";
 import { SumpLightToggle } from "./SumpLightToggle";
@@ -44,14 +45,14 @@ export const LightingControl = ({
   useEffect(() => {
     if (!confirming) return;
 
-    RNAlert.alert(t("lighting.restore"), t("lighting.schedulePaused"), [
-      {
-        text: t("common.cancel"),
-        style: "cancel",
-        onPress: () => latest.current.cancelRestore(),
-      },
-      { text: t("lighting.restore"), onPress: () => latest.current.restore() },
-    ]);
+    confirmDestructive({
+      title: t("lighting.restore"),
+      message: t("lighting.schedulePaused"),
+      confirmText: t("lighting.restore"),
+      cancelText: t("common.cancel"),
+      onConfirm: () => latest.current.restore(),
+      onCancel: () => latest.current.cancelRestore(),
+    });
   }, [confirming, t]);
 
   return (
