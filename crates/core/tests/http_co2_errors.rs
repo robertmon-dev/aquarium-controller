@@ -5,7 +5,7 @@ mod common;
 use tokio::task::LocalSet;
 
 use aquarium_core::adapters::outbound::memory::VolatileCo2Store;
-use aquarium_core::domain::co2::{Co2Conditions, Co2Mode, Co2Settings, Co2StatusDto};
+use aquarium_core::domain::co2::{Co2Conditions, Co2Lockout, Co2Mode, Co2Settings, Co2StatusDto};
 
 use common::{
     assert_refused, co2, co2_ok, co2_patch, co2_put, co2_settings, co2_status, co2_store_with,
@@ -226,6 +226,23 @@ async fn a_lock_that_cannot_be_stored_is_a_server_error() {
             assert_refused(&response, 500, CO2_REFUSED);
             assert!(!co2_status(addr).await.manual_lock);
             assert_eq!(store.lockout(), None);
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn an_unlock_that_cannot_be_stored_is_a_server_error() {
+    LocalSet::new()
+        .run_until(async {
+            let store = co2_store_with(Co2Lockout::SAFE);
+            let addr = start_with_co2(co2_with(store.clone())).await;
+            store.fail_writes(true);
+
+            let response = co2_put(addr, CO2_LOCK, r#"{"locked":false}"#).await;
+
+            assert_refused(&response, 500, CO2_REFUSED);
+            assert!(co2_status(addr).await.manual_lock);
+            assert_eq!(store.lockout(), Some(Co2Lockout::SAFE));
         })
         .await;
 }
