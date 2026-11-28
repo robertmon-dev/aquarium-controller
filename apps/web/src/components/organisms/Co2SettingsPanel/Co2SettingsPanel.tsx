@@ -6,9 +6,10 @@ import {
 import { useT } from "@aquarium/i18n/use-locale";
 import {
   co2SettingsFormMessages,
+  co2Failure,
   co2SettingsFormSchema,
-  describeCo2Failure,
   EMPTY_CO2_SETTINGS_FORM,
+  isEmptyCo2SettingsPatch,
   toCo2SettingsFormValues,
   toCo2SettingsPatch,
   type Co2SettingsFormValues,
@@ -37,7 +38,8 @@ export function Co2SettingsPanel({ transport }: { transport: Transport }) {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    subscribe,
+    formState: { errors, isDirty },
   } = useForm<Co2SettingsFormValues, unknown, ParsedCo2SettingsForm>({
     resolver: zodResolver(schema),
     defaultValues: EMPTY_CO2_SETTINGS_FORM,
@@ -47,10 +49,31 @@ export function Co2SettingsPanel({ transport }: { transport: Transport }) {
     if (settings.data) reset(toCo2SettingsFormValues(settings.data));
   }, [settings.data, reset]);
 
+  const dismissResult = save.reset;
+
+  useEffect(
+    () =>
+      subscribe({
+        formState: { values: true },
+        callback: ({ type }) => {
+          if (type === "change") dismissResult();
+        },
+      }),
+    [subscribe, dismissResult],
+  );
+
   const onSave = handleSubmit((values) => {
     if (!settings.data) return;
-    save.mutate(toCo2SettingsPatch(values, settings.data));
+
+    const patch = toCo2SettingsPatch(values, settings.data);
+    if (isEmptyCo2SettingsPatch(patch)) return;
+
+    save.mutate(patch);
   });
+
+  const failure = save.isError
+    ? co2Failure(save.error, t, t("co2.settings.saveFailed"))
+    : null;
 
   return (
     <Card variant="outlined" padding="md" width="full">
@@ -103,9 +126,9 @@ export function Co2SettingsPanel({ transport }: { transport: Transport }) {
           />
         </div>
 
-        {save.isError ? (
-          <Alert variant="danger" title={t("co2.settings.saveFailed")}>
-            {describeCo2Failure(save.error, t)}
+        {failure ? (
+          <Alert variant="danger" title={failure.title}>
+            {failure.message}
           </Alert>
         ) : null}
 
@@ -117,7 +140,7 @@ export function Co2SettingsPanel({ transport }: { transport: Transport }) {
           <Button
             type="submit"
             variant="primary"
-            disabled={!settings.data || save.isPending}
+            disabled={!settings.data || !isDirty || save.isPending}
           >
             {t("co2.settings.save")}
           </Button>

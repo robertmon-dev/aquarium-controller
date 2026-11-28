@@ -6,9 +6,10 @@ import {
 import { spacing } from "@aquarium/theme";
 import {
   co2SettingsFormMessages,
+  co2Failure,
   co2SettingsFormSchema,
-  describeCo2Failure,
   EMPTY_CO2_SETTINGS_FORM,
+  isEmptyCo2SettingsPatch,
   toCo2SettingsFormValues,
   toCo2SettingsPatch,
   type Co2SettingsFormValues,
@@ -36,11 +37,13 @@ export const Co2SettingsPanel = ({
     [t],
   );
 
-  const { control, handleSubmit, reset } = useForm<
-    Co2SettingsFormValues,
-    unknown,
-    ParsedCo2SettingsForm
-  >({
+  const {
+    control,
+    handleSubmit,
+    reset,
+    subscribe,
+    formState: { isDirty },
+  } = useForm<Co2SettingsFormValues, unknown, ParsedCo2SettingsForm>({
     resolver: zodResolver(schema),
     defaultValues: EMPTY_CO2_SETTINGS_FORM,
   });
@@ -49,10 +52,31 @@ export const Co2SettingsPanel = ({
     if (settings.data) reset(toCo2SettingsFormValues(settings.data));
   }, [settings.data, reset]);
 
+  const dismissResult = save.reset;
+
+  useEffect(
+    () =>
+      subscribe({
+        formState: { values: true },
+        callback: ({ type }) => {
+          if (type === "change") dismissResult();
+        },
+      }),
+    [subscribe, dismissResult],
+  );
+
   const onSave = handleSubmit((values) => {
     if (!settings.data) return;
-    save.mutate(toCo2SettingsPatch(values, settings.data));
+
+    const patch = toCo2SettingsPatch(values, settings.data);
+    if (isEmptyCo2SettingsPatch(patch)) return;
+
+    save.mutate(patch);
   });
+
+  const failure = save.isError
+    ? co2Failure(save.error, t, t("co2.settings.saveFailed"))
+    : null;
 
   return (
     <Card variant="outlined" padding="md" width="full">
@@ -95,9 +119,9 @@ export const Co2SettingsPanel = ({
           keyboardType="number-pad"
         />
 
-        {save.isError ? (
-          <Alert variant="danger" title={t("co2.settings.saveFailed")}>
-            {describeCo2Failure(save.error, t)}
+        {failure ? (
+          <Alert variant="danger" title={failure.title}>
+            {failure.message}
           </Alert>
         ) : null}
 
@@ -109,7 +133,7 @@ export const Co2SettingsPanel = ({
           variant="primary"
           fullWidth
           isLoading={save.isPending}
-          disabled={!settings.data}
+          disabled={!settings.data || !isDirty}
           onPress={() => void onSave()}
         >
           {t("co2.settings.save")}
