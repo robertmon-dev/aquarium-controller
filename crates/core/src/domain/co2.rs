@@ -3,7 +3,7 @@ mod settings;
 mod status;
 mod window;
 
-pub use decision::Co2Reason;
+pub use decision::{Co2Conditions, Co2Reason};
 pub use settings::{Co2Settings, Co2SettingsPatch};
 pub use status::{
     Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2StatusDto, PhLatch, SetCo2LockRequest,

@@ -1,0 +1,214 @@
+use crate::domain::co2::Co2Conditions;
+use crate::domain::metrics::{TankTelemetryDto, WaterLevelEntryDto, WaterLevelMetricsDto};
+use crate::domain::pump::{OperationState, Supervision};
+
+const PH: Option<f32> = Some(6.8);
+
+fn running() -> TankTelemetryDto {
+    let mut snapshot = TankTelemetryDto::empty();
+    snapshot.pumps.return_pump = true;
+    snapshot.pumps.supervision = Supervision::Active;
+    snapshot.water_level = WaterLevelMetricsDto {
+        sensors_healthy: true,
+        available: true,
+        ..WaterLevelMetricsDto::UNAVAILABLE
+    };
+    snapshot
+}
+
+fn conditions(snapshot: &TankTelemetryDto) -> Co2Conditions {
+    Co2Conditions::from_snapshot(snapshot, PH, true)
+}
+
+#[test]
+fn a_quiet_running_tank_maps_to_clear_conditions() {
+    assert_eq!(
+        conditions(&running()),
+        Co2Conditions {
+            ph: PH,
+            pumps_supervised: true,
+            return_on: true,
+            drain_on: false,
+            makeup_on: false,
+            operation_active: false,
+            tank_overflow: false,
+            circulation_starved: false,
+            leak: false,
+            snapshot_fresh: true,
+        }
+    );
+}
+
+#[test]
+fn ph_and_freshness_come_from_the_caller() {
+    let mapped = Co2Conditions::from_snapshot(&running(), None, false);
+
+    assert_eq!(mapped.ph, None);
+    assert!(!mapped.snapshot_fresh);
+}
+
+#[test]
+fn a_non_finite_ph_counts_as_missing() {
+    for reading in [f32::NAN, f32::INFINITY] {
+        let mapped = Co2Conditions::from_snapshot(&running(), Some(reading), true);
+        assert_eq!(mapped.ph, None, "kept {reading}");
+    }
+}
+
+#[test]
+fn the_return_pump_flag_is_copied() {
+    let mut snapshot = running();
+    snapshot.pumps.return_pump = false;
+
+    assert!(!conditions(&snapshot).return_on);
+}
+
+#[test]
+fn only_active_supervision_counts_as_supervised_pumps() {
+    for (supervision, supervised) in [
+        (Supervision::Active, true),
+        (Supervision::Unavailable, false),
+        (Supervision::Off, false),
+    ] {
+        let mut snapshot = running();
+        snapshot.pumps.supervision = supervision;
+        assert_eq!(
+            conditions(&snapshot).pumps_supervised,
+            supervised,
+            "{supervision:?}"
+        );
+    }
+}
+
+#[test]
+fn drain_and_makeup_are_copied() {
+    let mut snapshot = running();
+    snapshot.pumps.drain = true;
+    snapshot.pumps.makeup = true;
+
+    let mapped = conditions(&snapshot);
+
+    assert!(mapped.drain_on);
+    assert!(mapped.makeup_on);
+}
+
+#[test]
+fn every_state_but_idle_means_an_operation_is_active() {
+    for state in [
+        OperationState::Draining,
+        OperationState::Settling,
+        OperationState::Refilling,
+        OperationState::Resuming,
+        OperationState::Suspended,
+    ] {
+        let mut snapshot = running();
+        snapshot.pumps.operation_state = state;
+        assert!(conditions(&snapshot).operation_active, "{state:?}");
+    }
+
+    assert!(!conditions(&running()).operation_active);
+}
+
+#[test]
+fn a_wet_main_tank_probe_means_overflow() {
+    let mut snapshot = running();
+    snapshot.water_level.main_tank = WaterLevelEntryDto {
+        wet: true,
+        faulty: false,
+    };
+
+    assert!(conditions(&snapshot).tank_overflow);
+}
+
+#[test]
+fn a_faulty_main_tank_probe_means_overflow() {
+    let mut snapshot = running();
+    snapshot.water_level.main_tank = WaterLevelEntryDto {
+        wet: false,
+        faulty: true,
+    };
+
+    assert!(conditions(&snapshot).tank_overflow);
+}
+
+#[test]
+fn other_probes_do_not_mean_overflow() {
+    let mut snapshot = running();
+    snapshot.water_level.sump_mechanical = WaterLevelEntryDto {
+        wet: true,
+        faulty: true,
+    };
+    snapshot.water_level.reservoir_full = WaterLevelEntryDto {
+        wet: true,
+        faulty: true,
+    };
+
+    assert!(!conditions(&snapshot).tank_overflow);
+}
+
+#[test]
+fn missing_level_sensors_do_not_block() {
+    let mut snapshot = running();
+    snapshot.water_level = WaterLevelMetricsDto {
+        main_tank: WaterLevelEntryDto {
+            wet: true,
+            faulty: true,
+        },
+        ..WaterLevelMetricsDto::UNAVAILABLE
+    };
+
+    assert!(!conditions(&snapshot).tank_overflow);
+}
+
+#[test]
+fn circulation_starvation_is_copied() {
+    let mut snapshot = running();
+    snapshot.pumps.circulation_starved = true;
+
+    assert!(conditions(&snapshot).circulation_starved);
+}
+
+#[test]
+fn a_detected_leak_is_a_leak() {
+    let mut snapshot = running();
+    snapshot.leak_detected = true;
+
+    assert!(conditions(&snapshot).leak);
+}
+
+#[test]
+fn a_latched_flood_is_a_leak_even_when_dry_now() {
+    let mut snapshot = running();
+    snapshot.flood.latched = true;
+
+    assert!(conditions(&snapshot).leak);
+}
+
+#[test]
+fn the_empty_snapshot_blocks_through_the_return_pump() {
+    let mapped = conditions(&TankTelemetryDto::empty());
+
+    assert!(!mapped.pumps_supervised);
+    assert!(!mapped.return_on);
+    assert!(!mapped.tank_overflow);
+    assert!(!mapped.leak);
+}
+
+#[test]
+fn stale_conditions_hold_nothing_but_staleness() {
+    assert_eq!(
+        Co2Conditions::STALE,
+        Co2Conditions {
+            ph: None,
+            pumps_supervised: false,
+            return_on: false,
+            drain_on: false,
+            makeup_on: false,
+            operation_active: false,
+            tank_overflow: false,
+            circulation_starved: false,
+            leak: false,
+            snapshot_fresh: false,
+        }
+    );
+}
