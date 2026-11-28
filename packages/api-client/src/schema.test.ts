@@ -10,6 +10,16 @@ const valid = {
     sump_celsius: null,
     sensors_healthy: true,
   },
+  co2: {
+    solenoid_open: false,
+    current_ph: 6.85,
+    ph_electrode_health: 0.94,
+    reason: "outside_window",
+    mode: "auto",
+    manual_lock: false,
+    ph_latched: false,
+    available: true,
+  },
   heaters: {
     tank: {
       active: true,
@@ -292,5 +302,59 @@ describe("assertTelemetry", () => {
     expect(() =>
       assertTelemetry({ ...valid, future_sensor: { ok: true } }),
     ).not.toThrow();
+  });
+
+  it("reads the co2 valve state", () => {
+    expect(assertTelemetry(valid).co2.reason).toBe("outside_window");
+    expect(
+      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: null } }).co2
+        .reason,
+    ).toBeNull();
+  });
+
+  it("rejects an unknown co2 reason", () => {
+    expect(() =>
+      assertTelemetry({ ...valid, co2: { ...valid.co2, reason: "too_dark" } }),
+    ).toThrow(/co2\.reason/);
+  });
+
+  it("reads the pumps_unsupervised reason", () => {
+    expect(
+      assertTelemetry({
+        ...valid,
+        co2: { ...valid.co2, reason: "pumps_unsupervised" },
+      }).co2.reason,
+    ).toBe("pumps_unsupervised");
+  });
+
+  it("reads the flood_unavailable reason", () => {
+    expect(
+      assertTelemetry({
+        ...valid,
+        co2: { ...valid.co2, reason: "flood_unavailable" },
+      }).co2.reason,
+    ).toBe("flood_unavailable");
+  });
+
+  it("accepts a co2 block from firmware that predates the valve loop", () => {
+    const old = assertTelemetry({
+      ...valid,
+      co2: {
+        solenoid_open: false,
+        current_ph: 6.85,
+        drop_checker_ph_target: null,
+        ph_electrode_health: 0.94,
+      },
+    }).co2;
+
+    expect(old.available).toBeUndefined();
+    expect(old.mode).toBeUndefined();
+    expect(old.reason).toBeUndefined();
+  });
+
+  it("rejects an unknown co2 mode", () => {
+    expect(() =>
+      assertTelemetry({ ...valid, co2: { ...valid.co2, mode: "bogus" } }),
+    ).toThrow(/co2\.mode/);
   });
 });
