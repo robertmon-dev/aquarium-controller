@@ -110,11 +110,26 @@ describe("co2View", () => {
     ).toBeNull();
   });
 
-  it("takes the window and the valve fault from the status", () => {
-    const merged = view({}, { fault: "output_error" });
+  it("takes the window from the status and the valve fault from the snapshot", () => {
+    const merged = view({ fault: "output_error" }, { fault: null });
 
     expect(merged.fault).toBe("output_error");
     expect(merged.window).toEqual({ opens_at_min: 330, closes_at_min: 915 });
+    expect(co2CardState(merged)).toBe("fault");
+    expect(co2CardData(merged, t).statusLabel).toBe("valve fault");
+  });
+
+  it("drops a valve fault the cached status still reports once the snapshot clears it", () => {
+    const merged = view({ fault: null }, { fault: "output_error" });
+
+    expect(merged.fault).toBeNull();
+    expect(co2CardState(merged)).toBe("closed");
+    expect(co2CardData(merged, t).statusLabel).toBe("closed");
+  });
+
+  it("reads a snapshot without the fault field as no fault", () => {
+    expect(view({}, { fault: "output_error" }).fault).toBeNull();
+    expect(view({ fault: "output_error" }, null).fault).toBe("output_error");
   });
 
   it("has the state but no details before the status arrives", () => {
@@ -158,7 +173,9 @@ describe("co2CardState", () => {
   it.each([
     ["unavailable", view({ available: false })],
     ["unavailable", view({ available: false }, { open: true, reason: null })],
-    ["fault", view({ solenoid_open: true }, { fault: "output_error" })],
+    ["fault", view({ solenoid_open: true, fault: "output_error" })],
+    ["fault", view({ solenoid_open: true, fault: "output_error" }, null)],
+    ["open", view({ solenoid_open: true, reason: null }, { fault: "output_error" })],
     [
       "latched",
       view({ reason: "ph_low", ph_latched: true }, { ph_latch: latch }),
@@ -468,5 +485,14 @@ describe("co2MetricsSignature", () => {
         reason: "ph_low",
       }),
     ).not.toBe(co2MetricsSignature({ ...metrics, solenoid_open: true }));
+  });
+
+  it("changes when the valve fault appears or clears", () => {
+    expect(co2MetricsSignature({ ...metrics, fault: "output_error" })).not.toBe(
+      co2MetricsSignature(metrics),
+    );
+    expect(co2MetricsSignature({ ...metrics, fault: null })).toBe(
+      co2MetricsSignature(metrics),
+    );
   });
 });

@@ -121,7 +121,7 @@ export function co2View(
     phLatched,
     latch: phLatched ? (status?.ph_latch ?? null) : null,
     window: status?.window ?? null,
-    fault: status?.fault ?? null,
+    fault: metrics.fault ?? null,
     overrideExpiresInS:
       mode === "auto" ? null : (status?.override_expires_in_s ?? null),
     ph: metrics.current_ph,
@@ -137,6 +137,7 @@ export function co2MetricsSignature(metrics: Co2MetricsDto): string {
     metrics.mode ?? "auto",
     metrics.manual_lock ?? false,
     metrics.ph_latched ?? false,
+    metrics.fault ?? null,
   ].join("|");
 }
 

@@ -323,4 +323,29 @@ describe("Co2Card", () => {
       screen.getByRole("button", { name: "hold open" }),
     ).toHaveProperty("disabled", true);
   });
+
+  it("believes telemetry about the valve fault, not a status it read earlier", async () => {
+    const { frame } = renderCard(metrics, { ...status, fault: "output_error" });
+    await screen.findByText("05:30–15:15");
+
+    expect(
+      screen.queryByText("the valve output could not be driven"),
+    ).toBeNull();
+    expect(screen.queryByText("valve fault")).toBeNull();
+
+    frame({ ...metrics, fault: "output_error" });
+
+    expect(
+      await screen.findByText("the valve output could not be driven"),
+    ).toBeTruthy();
+    expect(screen.getByText("valve fault")).toBeTruthy();
+
+    frame({ ...metrics, fault: null });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText("the valve output could not be driven"),
+      ).toBeNull(),
+    );
+  });
 });
