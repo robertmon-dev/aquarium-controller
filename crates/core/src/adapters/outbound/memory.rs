@@ -1,3 +1,7 @@
+mod co2;
+
+pub use co2::VolatileCo2Store;
+
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
