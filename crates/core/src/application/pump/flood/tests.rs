@@ -129,8 +129,17 @@ fn flood_protection_drives_idle_relays_and_retries_a_failed_cutoff() {
     *outputs.failing.lock().unwrap() = None;
     controller.tick_flood_only(true, released_on);
     assert_eq!(outputs.state(), [false; 4]);
+    *outputs.failing.lock().unwrap() = Some(PumpId::Return);
+    controller.tick_flood_only(false, released_on);
+    assert_eq!(outputs.state(), [false; 4]);
+    assert_eq!(
+        service.status().channels.uv.blocked_by,
+        Some(Blocker::ReturnOff)
+    );
+    *outputs.failing.lock().unwrap() = None;
     controller.tick_flood_only(false, released_on);
     assert_eq!(outputs.state(), released_on);
+    assert_eq!(service.status().channels.uv.blocked_by, None);
 }
 
 #[test]
