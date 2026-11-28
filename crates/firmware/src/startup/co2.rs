@@ -61,7 +61,7 @@ impl Co2 {
                 None,
             )
         } else {
-            info!("CO2 solenoid relay held released but not controlled");
+            info!("CO2 valve held closed but not controlled");
             (None, Some(valve))
         }
     }

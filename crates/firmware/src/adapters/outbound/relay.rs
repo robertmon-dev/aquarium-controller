@@ -43,14 +43,17 @@ mod hw {
             Self { pins, contacts }
         }
 
-        fn set_coil(&mut self, index: usize, energized: bool) -> Result<(), &'static str> {
-            let result = if energized {
+        fn drive(&mut self, index: usize, energized: bool) -> Result<(), EspError> {
+            if energized {
                 self.pins[index].set_high()
             } else {
                 self.pins[index].set_low()
-            };
+            }
+        }
 
-            result.map_err(|_| "the relay input could not be driven")
+        fn set_coil(&mut self, index: usize, energized: bool) -> Result<(), &'static str> {
+            self.drive(index, energized)
+                .map_err(|_| "the relay input could not be driven")
         }
 
         fn set(&mut self, index: usize, on: bool) -> Result<(), &'static str> {
@@ -149,7 +152,10 @@ mod hw {
             solenoid_valve: impl OutputPin + 'd,
             contact: Contact,
         ) -> Result<Self, EspError> {
-            RelayOutput::new(solenoid_valve, contact).map(Self)
+            let mut bank = RelayBank::new([released(solenoid_valve)?], [contact]);
+            bank.drive(0, contact.coil_for(false))?;
+
+            Ok(Self(RelayOutput(bank)))
         }
 
         pub fn set_coil(&mut self, energized: bool) -> Result<(), &'static str> {
