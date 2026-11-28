@@ -22,4 +22,11 @@ describe("queryKeys", () => {
   it("does not put the token in the cache key", () => {
     expect(JSON.stringify(queryKeys.telemetry(a))).not.toContain("tok");
   });
+
+  it("keeps the co2 status and the co2 settings apart, per device", () => {
+    expect(queryKeys.co2(a)).toEqual(["co2", "10.0.0.2", 80]);
+    expect(queryKeys.co2Settings(a)).toEqual(["co2-settings", "10.0.0.2", 80]);
+    expect(queryKeys.co2(a)).not.toEqual(queryKeys.co2(b));
+    expect(queryKeys.co2Settings(a)).not.toEqual(queryKeys.co2Settings(b));
+  });
 });

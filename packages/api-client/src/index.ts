@@ -28,6 +28,16 @@ export {
   useSumpLight,
   useTelemetry,
 } from "./queries";
+export {
+  useClearCo2Override,
+  useClearCo2PhLatch,
+  useCo2Settings,
+  useCo2Status,
+  usePatchCo2Settings,
+  useSetCo2Lock,
+  useSetCo2Override,
+} from "./co2-queries";
+export { assertCo2Settings, assertCo2Status } from "./co2-schema";
 export { SseDecoder, streamTelemetry } from "./events";
 export { deviceFormSchema, toDeviceConfig } from "./device-form";
 export {
