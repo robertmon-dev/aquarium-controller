@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::{window, Co2Lockout, Co2OverrideState, Co2Settings, LocalTime, MAX_OVERRIDE_S};
 use crate::domain::metrics::TankTelemetryDto;
 use crate::domain::pump::{OperationState, Supervision};
 
@@ -91,5 +92,83 @@ impl Co2Conditions {
             leak: snapshot.leak_detected || snapshot.flood.latched,
             snapshot_fresh,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Decision {
+    pub open: bool,
+    pub reason: Option<Co2Reason>,
+}
+
+impl Decision {
+    const OPEN: Self = Self {
+        open: true,
+        reason: None,
+    };
+
+    const fn closed(reason: Co2Reason) -> Self {
+        Self {
+            open: false,
+            reason: Some(reason),
+        }
+    }
+}
+
+pub fn blocker(lockout: &Co2Lockout, conditions: &Co2Conditions) -> Option<Co2Reason> {
+    let water_moving = conditions.operation_active || conditions.drain_on || conditions.makeup_on;
+
+    [
+        (lockout.manual_lock, Co2Reason::ManualLock),
+        (lockout.ph_latch.is_some(), Co2Reason::PhLow),
+        (conditions.leak, Co2Reason::Leak),
+        (!conditions.snapshot_fresh, Co2Reason::SnapshotStale),
+        (conditions.ph.is_none(), Co2Reason::PhUnavailable),
+        (!conditions.pumps_supervised, Co2Reason::PumpsUnsupervised),
+        (!conditions.return_on, Co2Reason::ReturnOff),
+        (conditions.tank_overflow, Co2Reason::TankOverflow),
+        (
+            conditions.circulation_starved,
+            Co2Reason::CirculationStarved,
+        ),
+        (water_moving, Co2Reason::WaterMoving),
+    ]
+    .into_iter()
+    .find_map(|(active, reason)| active.then_some(reason))
+}
+
+pub fn decide(
+    time: Option<LocalTime>,
+    settings: &Co2Settings,
+    lockout: &Co2Lockout,
+    conditions: &Co2Conditions,
+    forced: Option<Co2OverrideState>,
+) -> Decision {
+    if let Some(reason) = blocker(lockout, conditions) {
+        return Decision::closed(reason);
+    }
+
+    match forced {
+        Some(Co2OverrideState::Off) => return Decision::closed(Co2Reason::ManualOff),
+        Some(Co2OverrideState::On) => return Decision::OPEN,
+        None => {}
+    }
+
+    let Some(time) = time else {
+        return Decision::closed(Co2Reason::TimeUnavailable);
+    };
+
+    if window(time.month, settings).contains(time.minute) {
+        Decision::OPEN
+    } else {
+        Decision::closed(Co2Reason::OutsideWindow)
+    }
+}
+
+pub fn validate_override(duration_s: u32) -> Result<(), &'static str> {
+    if (1..=MAX_OVERRIDE_S).contains(&duration_s) {
+        Ok(())
+    } else {
+        Err("duration_s must be between 1 and 14400 seconds")
     }
 }
