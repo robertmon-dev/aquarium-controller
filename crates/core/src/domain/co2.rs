@@ -1,6 +1,8 @@
 mod settings;
+mod window;
 
 pub use settings::{Co2Settings, Co2SettingsPatch};
+pub use window::{window, Co2Window, LocalTime};
 
 pub const MAX_OFFSET_MIN: u16 = 180;
 pub const MIN_PH_FLOOR: f32 = 5.5;

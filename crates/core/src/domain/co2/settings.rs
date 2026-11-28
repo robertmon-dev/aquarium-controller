@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{MAX_OFFSET_MIN, MAX_PH_FLOOR, MAX_PH_TRIP_S, MIN_PH_FLOOR, MIN_PH_TRIP_S};
-use crate::domain::lighting::LightingSchedule;
+use super::{window, MAX_OFFSET_MIN, MAX_PH_FLOOR, MAX_PH_TRIP_S, MIN_PH_FLOOR, MIN_PH_TRIP_S};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
@@ -47,9 +46,8 @@ impl Co2Settings {
 
     pub(super) fn window_holds_every_month(&self) -> bool {
         (1..=12).all(|month| {
-            let (sunrise, sunset) = LightingSchedule::solar_bounds(month);
-            sunrise.saturating_sub(self.open_before_sunrise_min)
-                < sunset.saturating_sub(self.close_before_sunset_min)
+            let open = window(month, self);
+            open.opens_at_min < open.closes_at_min
         })
     }
 }
