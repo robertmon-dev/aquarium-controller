@@ -96,12 +96,7 @@ export function filtrationCard(s: TankTelemetryDto, t: Translate): CardData {
 }
 
 export function co2Card(s: TankTelemetryDto, t: Translate): CardData {
-  const {
-    solenoid_open,
-    current_ph,
-    drop_checker_ph_target,
-    ph_electrode_health,
-  } = s.co2;
+  const { solenoid_open, current_ph, ph_electrode_health } = s.co2;
 
   return {
     title: t("cards.co2.title"),
@@ -114,10 +109,6 @@ export function co2Card(s: TankTelemetryDto, t: Translate): CardData {
           : t("common.idle"),
     metrics: [
       { label: t("cards.co2.ph"), value: formatPh(current_ph) },
-      {
-        label: t("cards.co2.target"),
-        value: formatPh(drop_checker_ph_target),
-      },
       { label: t("cards.co2.solenoid"), value: onOff(t, solenoid_open) },
       {
         label: t("cards.co2.electrode"),

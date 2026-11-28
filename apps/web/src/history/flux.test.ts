@@ -58,6 +58,23 @@ describe("chartFluxRequest", () => {
 
     expect(query).not.toContain("aggregateWindow");
   });
+
+  it("draws the pH without the old drop checker target", () => {
+    const query = fluxQuery(chartFluxRequest(chart("ph"), sevenDays, false));
+
+    expect(query).toContain('set: ["ph"]');
+    expect(query).not.toContain("ph_target");
+  });
+
+  it("puts the manual lock and the pH latch on the co2 valve strip", () => {
+    const query = fluxQuery(
+      chartFluxRequest(chart("co2Valve"), sevenDays, false),
+    );
+
+    expect(query).toContain(
+      'set: ["solenoid_open", "manual_lock", "ph_latched"]',
+    );
+  });
 });
 
 describe("fluxQuery", () => {

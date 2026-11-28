@@ -27,8 +27,12 @@ function snapshot(overrides: Partial<TankTelemetryDto> = {}): TankTelemetryDto {
     co2: {
       solenoid_open: false,
       current_ph: 6.85,
-      drop_checker_ph_target: 6.8,
       ph_electrode_health: 0.94,
+      reason: "outside_window",
+      mode: "auto",
+      manual_lock: false,
+      ph_latched: false,
+      available: true,
     },
     tds: { ppm: 412.5, ec_us_cm: 825 },
     ato: {
