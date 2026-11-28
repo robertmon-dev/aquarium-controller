@@ -3,6 +3,7 @@ import { ScreenMessage } from "@/components/molecules";
 import { DeviceForm } from "@/components/organisms/DeviceForm/DeviceForm";
 import { DeviceInfo } from "@/components/organisms/DeviceInfo/DeviceInfo";
 import { CalibrationPanel } from "@/components/organisms/CalibrationPanel/CalibrationPanel";
+import { Co2SettingsPanel } from "@/components/organisms/Co2SettingsPanel/Co2SettingsPanel";
 import { useDevice } from "@/providers/AppProviders";
 import { useT } from "@aquarium/i18n/use-locale";
 
@@ -28,6 +29,7 @@ export function Settings() {
         <>
           <DeviceInfo device={device} transport={transport} />
           <CalibrationPanel transport={transport} />
+          <Co2SettingsPanel transport={transport} />
         </>
       ) : null}
     </>
