@@ -169,6 +169,7 @@ fn co2(snapshot: &TankTelemetryDto) -> Fields {
         fields.boolean("solenoid_open", co2.solenoid_open);
         fields.boolean("manual_lock", co2.manual_lock);
         fields.boolean("ph_latched", co2.ph_latched);
+        fields.boolean("fault", co2.fault.is_some());
     }
     fields
 }

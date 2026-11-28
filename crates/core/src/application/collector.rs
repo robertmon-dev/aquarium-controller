@@ -186,6 +186,7 @@ where
             dto.co2.mode = status.mode;
             dto.co2.manual_lock = status.manual_lock;
             dto.co2.ph_latched = status.ph_latch.is_some();
+            dto.co2.fault = status.fault;
             dto.co2.available = true;
         }
 

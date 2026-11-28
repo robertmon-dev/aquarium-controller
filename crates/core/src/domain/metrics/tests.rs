@@ -203,7 +203,7 @@ fn rejects_non_finite_readings() {
 }
 
 use super::Co2MetricsDto;
-use crate::domain::co2::Co2Mode;
+use crate::domain::co2::{Co2Fault, Co2Mode};
 
 #[test]
 fn co2_metrics_from_older_firmware_default_to_unavailable() {
@@ -221,4 +221,24 @@ fn co2_metrics_from_older_firmware_default_to_unavailable() {
     assert_eq!(metrics.reason, None);
     assert!(!metrics.manual_lock);
     assert!(!metrics.ph_latched);
+    assert_eq!(metrics.fault, None);
+}
+
+#[test]
+fn co2_metrics_carry_the_valve_fault() {
+    let frame = serde_json::json!({
+        "solenoid_open": true,
+        "current_ph": 6.9,
+        "ph_electrode_health": 0.98,
+        "available": true,
+        "fault": "output_error"
+    });
+
+    let metrics: Co2MetricsDto = serde_json::from_value(frame).expect("parses");
+
+    assert_eq!(metrics.fault, Some(Co2Fault::OutputError));
+    assert_eq!(
+        serde_json::to_value(&metrics).expect("serializes")["fault"],
+        "output_error"
+    );
 }

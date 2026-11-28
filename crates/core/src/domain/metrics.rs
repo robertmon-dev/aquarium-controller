@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::co2::{Co2Mode, Co2Reason};
+use super::co2::{Co2Fault, Co2Mode, Co2Reason};
 use super::heater::HeatersStatus;
 use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
@@ -207,6 +207,7 @@ impl TankTelemetryDto {
                 mode: Co2Mode::Auto,
                 manual_lock: false,
                 ph_latched: false,
+                fault: None,
                 available: false,
             },
             tds: TdsMetricsDto {
@@ -272,6 +273,10 @@ pub struct Co2MetricsDto {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
     pub ph_latched: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
+    pub fault: Option<Co2Fault>,
 
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]

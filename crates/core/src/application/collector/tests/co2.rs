@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::co2::{Co2Mode, Co2Reason, PhLatch};
+use crate::domain::co2::{Co2Fault, Co2Mode, Co2Reason, PhLatch};
 
 fn sources<G>(
     co2: G,
@@ -64,6 +64,21 @@ async fn an_open_valve_is_copied_into_the_snapshot() {
     assert_eq!(co2.reason, None);
     assert!(!co2.manual_lock);
     assert!(!co2.ph_latched);
+    assert_eq!(co2.fault, None);
+}
+
+#[tokio::test]
+async fn a_valve_fault_is_copied_into_the_snapshot() {
+    let co2 = sampled(FakeCo2(Some(Co2StatusDto {
+        fault: Some(Co2Fault::OutputError),
+        ..status()
+    })))
+    .await
+    .co2;
+
+    assert!(co2.available);
+    assert!(co2.solenoid_open);
+    assert_eq!(co2.fault, Some(Co2Fault::OutputError));
 }
 
 #[tokio::test]
@@ -99,6 +114,7 @@ async fn without_a_co2_status_the_section_is_unavailable() {
     assert!(!co2.solenoid_open);
     assert_eq!(co2.reason, None);
     assert_eq!(co2.mode, Co2Mode::Auto);
+    assert_eq!(co2.fault, None);
 }
 
 #[tokio::test]
