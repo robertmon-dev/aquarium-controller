@@ -103,7 +103,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let heaters = Heaters::load(nvs_partition.clone())?;
     let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store)?;
     let co2 = Co2::load(nvs_partition.clone())?;
-    let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock))?;
+    let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock));
 
     let (fill_events, fill_events_rx) = network::export_events();
     let reservoir = Reservoir::load(nvs_partition, Arc::clone(&clock), fill_events);

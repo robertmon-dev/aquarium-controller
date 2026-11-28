@@ -13,7 +13,6 @@ use aquarium_controller::adapters::outbound::relay::SolenoidRelayOutput;
 use aquarium_controller::infrastructure::clock::SystemClock;
 
 use super::control::Control;
-use crate::board::Co2Pin;
 use crate::SETTINGS;
 
 pub(super) type Co2 = Control<Co2Service<NvsCo2Store>>;
@@ -35,16 +34,14 @@ impl Co2 {
 
     pub fn task(
         &self,
-        pin: Co2Pin,
+        valve: SolenoidRelayOutput<'static>,
         store: &InMemoryTelemetryStore,
         clock: Arc<SystemClock>,
-    ) -> anyhow::Result<(
+    ) -> (
         Option<impl Future<Output = ()>>,
         Option<SolenoidRelayOutput<'static>>,
-    )> {
-        let valve = pin.open()?;
-
-        Ok(if self.automated {
+    ) {
+        if self.automated {
             info!("CO2 control running");
             (
                 Some(co2_loop(
@@ -66,7 +63,7 @@ impl Co2 {
         } else {
             info!("CO2 solenoid relay held released but not controlled");
             (None, Some(valve))
-        })
+        }
     }
 
     pub fn status_source(&self) -> Option<Arc<Co2Service<NvsCo2Store>>> {
