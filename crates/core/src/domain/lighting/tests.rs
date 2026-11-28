@@ -104,7 +104,7 @@ fn invalid_month_falls_back_to_default_bounds() {
 #[test]
 fn every_month_has_sunrise_before_sunset() {
     for month in 1..=12 {
-        let (sunrise, sunset) = LightingSchedule::get_solar_bounds(month);
+        let (sunrise, sunset) = LightingSchedule::solar_bounds(month);
         assert!(sunrise < sunset, "month {month}: {sunrise} !< {sunset}");
         assert!(
             sunset - sunrise >= 2 * RAMP_MINUTES,
@@ -255,4 +255,29 @@ fn preview_rejects_a_bad_month_or_step() {
     assert!(schedule.try_preview(13, 5, &palette()).is_none());
     assert!(schedule.try_preview(6, 0, &palette()).is_none());
     assert!(schedule.try_preview(6, 7, &palette()).is_none());
+}
+
+#[test]
+fn solar_bounds_keep_the_monthly_table() {
+    assert_eq!(
+        LightingSchedule::solar_bounds(6),
+        (4 * 60 + 30, 20 * 60 + 50)
+    );
+    assert_eq!(LightingSchedule::solar_bounds(12), (7 * 60 + 35, 16 * 60));
+    assert_eq!(
+        LightingSchedule::solar_bounds(1),
+        (7 * 60 + 45, 16 * 60 + 10)
+    );
+}
+
+#[test]
+fn solar_bounds_fall_back_outside_the_calendar() {
+    assert_eq!(LightingSchedule::solar_bounds(0), (7 * 60, 19 * 60));
+    assert_eq!(LightingSchedule::solar_bounds(13), (7 * 60, 19 * 60));
+}
+
+#[test]
+fn solar_bounds_evaluate_in_a_const_context() {
+    const DECEMBER: (u16, u16) = LightingSchedule::solar_bounds(12);
+    assert_eq!(DECEMBER, (7 * 60 + 35, 16 * 60));
 }

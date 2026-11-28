@@ -166,7 +166,7 @@ impl LightingSchedule {
         Self
     }
 
-    fn get_solar_bounds(month: u8) -> (u16, u16) {
+    pub const fn solar_bounds(month: u8) -> (u16, u16) {
         match month {
             1 => (7 * 60 + 45, 16 * 60 + 10),
             2 => (7 * 60 + 15, 16 * 60 + 55),
@@ -191,7 +191,7 @@ impl LightingSchedule {
         palette: &LightingPalette,
     ) -> LightingMetricsDto {
         let minute = current_minute % 1440;
-        let (sunrise, sunset) = Self::get_solar_bounds(current_month);
+        let (sunrise, sunset) = Self::solar_bounds(current_month);
         let daylight_start = sunrise + RAMP_MINUTES;
         let sunset_start = sunset.saturating_sub(RAMP_MINUTES);
 
