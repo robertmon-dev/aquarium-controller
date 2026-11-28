@@ -181,7 +181,7 @@ pub(super) fn cancel_water_change() {}
     description = "Clears the persistent pump lockout once both flood zones report dry.",
     responses(
         (status = 204, description = "Lockout cleared"),
-        (status = 423, description = "A flood probe is still wet, or not both probes report dry", content_type = "text/plain", body = String),
+        (status = 423, description = "A flood probe is still wet, or no probe reading has arrived since boot; the body says which", content_type = "text/plain", body = String),
         (status = 503, description = "The acknowledgement could not be stored", content_type = "text/plain", body = String)
     )
 )]
