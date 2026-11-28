@@ -1,84 +1,48 @@
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
 use aquarium_core::adapters::inbound::http;
-use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, VolatileCalibrationStore};
+use aquarium_core::adapters::outbound::memory::{
+    InMemoryTelemetryStore, VolatileCalibrationStore, VolatileCo2Store,
+};
 use aquarium_core::application::co2::{Co2Observation, Co2Service};
 use aquarium_core::application::CalibrationService;
-use aquarium_core::domain::co2::{Co2Conditions, Co2Lockout, Co2Settings, PhLatch};
-use aquarium_core::ports::outbound::Co2Persistence;
+use aquarium_core::domain::co2::{Co2Conditions, Co2Lockout, Co2Settings, Co2StatusDto, PhLatch};
 
-use super::{calibration_defaults, config, heaters, lighting, pumps, reservoir, sump_light};
+use super::{
+    body, calibration_defaults, config, get, heaters, lighting, parse_body, pumps, raw, reservoir,
+    status_of, sump_light, TOKEN,
+};
 
-pub const CO2_REFUSED: &str = "the CO2 store refused the write";
+pub const CO2_REFUSED: &str = "volatile CO2 store: write failed";
+
+pub const CO2_STATUS: &str = "/api/co2";
+pub const CO2_SETTINGS: &str = "/api/co2/settings";
+pub const CO2_OVERRIDE: &str = "/api/co2/override";
+pub const CO2_LOCK: &str = "/api/co2/lock";
+pub const CO2_PH_LATCH: &str = "/api/co2/ph-latch";
 
 const OBSERVATION_VALID_FOR: Duration = Duration::from_secs(60);
 
-#[derive(Default)]
-struct Co2Storage {
-    settings: Mutex<Option<Co2Settings>>,
-    lockout: Mutex<Option<Co2Lockout>>,
-    fail_writes: AtomicBool,
-}
+pub type TestCo2 = Co2Service<VolatileCo2Store>;
 
-#[derive(Clone, Default)]
-pub struct Co2Store(Arc<Co2Storage>);
-
-impl Co2Store {
-    pub fn with_lockout(lockout: Co2Lockout) -> Self {
-        let store = Self::default();
-        *store.0.lockout.lock().unwrap() = Some(lockout);
-        store
-    }
-
-    pub fn fail_writes(&self, fail: bool) {
-        self.0.fail_writes.store(fail, Ordering::SeqCst);
-    }
-
-    fn check(&self) -> Result<(), &'static str> {
-        if self.0.fail_writes.load(Ordering::SeqCst) {
-            Err(CO2_REFUSED)
-        } else {
-            Ok(())
-        }
-    }
-}
-
-impl Co2Persistence for Co2Store {
-    fn load_settings(&self) -> Result<Option<Co2Settings>, &'static str> {
-        Ok(*self.0.settings.lock().unwrap())
-    }
-
-    fn store_settings(&self, value: &Co2Settings) -> Result<(), &'static str> {
-        self.check()?;
-        *self.0.settings.lock().unwrap() = Some(*value);
-        Ok(())
-    }
-
-    fn load_lockout(&self) -> Result<Option<Co2Lockout>, &'static str> {
-        Ok(*self.0.lockout.lock().unwrap())
-    }
-
-    fn store_lockout(&self, value: &Co2Lockout) -> Result<(), &'static str> {
-        self.check()?;
-        *self.0.lockout.lock().unwrap() = Some(*value);
-        Ok(())
-    }
-}
-
-pub type TestCo2 = Co2Service<Co2Store>;
-
-pub fn co2_with(store: Co2Store) -> Arc<TestCo2> {
+pub fn co2_with(store: VolatileCo2Store) -> Arc<TestCo2> {
     Arc::new(Co2Service::new(Co2Settings::DEFAULT, store))
 }
 
 pub fn co2() -> Arc<TestCo2> {
-    co2_with(Co2Store::default())
+    co2_with(VolatileCo2Store::default())
+}
+
+pub fn co2_store_with(lockout: Co2Lockout) -> VolatileCo2Store {
+    let store = VolatileCo2Store::default();
+    store.put_lockout(lockout);
+    store
 }
 
 pub fn latched() -> Co2Lockout {
@@ -142,4 +106,25 @@ pub async fn start_with_co2(co2: Arc<TestCo2>) -> SocketAddr {
     ));
 
     addr
+}
+
+pub fn co2_ok<T: DeserializeOwned>(response: &str) -> T {
+    assert_eq!(status_of(response), 200, "got: {response}");
+    parse_body(response)
+}
+
+pub async fn co2_put(addr: SocketAddr, path: &str, json: &str) -> String {
+    raw(addr, &body("PUT", path, Some(TOKEN), json)).await
+}
+
+pub async fn co2_patch(addr: SocketAddr, json: &str) -> String {
+    raw(addr, &body("PATCH", CO2_SETTINGS, Some(TOKEN), json)).await
+}
+
+pub async fn co2_status(addr: SocketAddr) -> Co2StatusDto {
+    co2_ok(&raw(addr, &get(CO2_STATUS, Some(TOKEN))).await)
+}
+
+pub async fn co2_settings(addr: SocketAddr) -> Co2Settings {
+    co2_ok(&raw(addr, &get(CO2_SETTINGS, Some(TOKEN))).await)
 }
