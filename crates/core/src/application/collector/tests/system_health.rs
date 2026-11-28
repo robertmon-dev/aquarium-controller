@@ -34,6 +34,7 @@ async fn an_unreadable_wifi_signal_is_reported_as_absent_not_zero() {
             pumps: FakePumps(PumpsTelemetry::UNAVAILABLE, None),
             reservoir: NoReservoir,
             sump_light: FakeSumpLight(SumpLightStatus::UNAVAILABLE),
+            co2: FakeCo2(None),
         },
         &sink,
         config(),

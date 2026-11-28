@@ -6,7 +6,10 @@ mod sensors;
 
 use anyhow::Context;
 use aquarium_core::adapters::inbound::http::{self, HttpConfig};
-use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
+use aquarium_core::adapters::outbound::memory::{
+    InMemoryTelemetryStore, InMemoryWaterLevelStore, VolatileCo2Store,
+};
+use aquarium_core::application::co2::Co2Service;
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
@@ -147,6 +150,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                 pumps: Arc::clone(&pumps.service),
                 reservoir: Arc::clone(&reservoir.service),
                 sump_light: Arc::clone(&sump_light.service),
+                co2: None::<Arc<Co2Service<VolatileCo2Store>>>,
             },
             Arc::clone(&store),
             TelemetryConfig {

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::co2::{Co2Mode, Co2Reason};
 use super::heater::HeatersStatus;
 use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
@@ -201,8 +202,12 @@ impl TankTelemetryDto {
             co2: Co2MetricsDto {
                 solenoid_open: false,
                 current_ph: None,
-                drop_checker_ph_target: None,
                 ph_electrode_health: None,
+                reason: None,
+                mode: Co2Mode::Auto,
+                manual_lock: false,
+                ph_latched: false,
+                available: false,
             },
             tds: TdsMetricsDto {
                 ppm: None,
@@ -250,8 +255,27 @@ pub struct FiltrationMetricsDto {
 pub struct Co2MetricsDto {
     pub solenoid_open: bool,
     pub current_ph: Option<f32>,
-    pub drop_checker_ph_target: Option<f32>,
     pub ph_electrode_health: Option<f32>,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
+    pub reason: Option<Co2Reason>,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<Co2Mode>"))]
+    pub mode: Co2Mode,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub manual_lock: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub ph_latched: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

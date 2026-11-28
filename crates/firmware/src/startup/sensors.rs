@@ -5,8 +5,8 @@ use anyhow::Context;
 use aquarium_core::adapters::outbound::memory::InMemoryWaterLevelStore;
 use aquarium_core::application::{CalibrationService, TelemetryCollector, WaterLevelSampler};
 use aquarium_core::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, PhSampleSink,
-    ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
+    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
+    PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
     SystemHealthProvider, TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader,
     TemperatureSampleSink, WaterLevelPins, WaterLevelSink, WaterLevelSource,
 };
@@ -134,8 +134,8 @@ where
     }
 }
 
-pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
-    mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U>,
+pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
+    mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G>,
     lighting_changed: Arc<Notify>,
     sump_light_changed: Arc<Notify>,
     heaters_changed: Arc<Notify>,
@@ -154,6 +154,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
     P: PumpStatusSource,
     V: ReservoirStatusSource,
     U: SumpLightStatusSource,
+    G: Co2StatusSource,
 {
     let mut ticker = tokio::time::interval(SETTINGS.sensors.read_interval);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
