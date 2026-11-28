@@ -1,11 +1,15 @@
 #[allow(dead_code)]
 mod calibration;
 #[allow(dead_code)]
+mod co2;
+#[allow(dead_code)]
 mod heaters;
 #[allow(dead_code)]
 mod lighting;
 #[allow(dead_code)]
 mod pumps;
+#[allow(dead_code)]
+mod reservoir;
 #[allow(dead_code)]
 mod system;
 #[allow(dead_code)]
@@ -69,12 +73,31 @@ use utoipa::{Modify, OpenApi};
         pumps::start_water_change,
         pumps::resume_water_change,
         pumps::cancel_water_change,
-        pumps::reset_flood_alarm
+        pumps::reset_flood_alarm,
+        reservoir::get_reservoir,
+        reservoir::get_reservoir_settings,
+        reservoir::patch_reservoir_settings,
+        reservoir::set_reservoir_override,
+        reservoir::clear_reservoir_override,
+        reservoir::reset_reservoir_runtime,
+        reservoir::start_fill,
+        reservoir::cancel_fill,
+        reservoir::clear_reservoir_fault,
+        co2::get_co2,
+        co2::get_co2_settings,
+        co2::patch_co2_settings,
+        co2::set_co2_override,
+        co2::clear_co2_override,
+        co2::set_co2_lock,
+        co2::clear_co2_ph_latch
     ),
     components(schemas(
         crate::domain::heater::HeaterId,
         crate::domain::pump::PumpId,
-        pumps::OverridablePump
+        pumps::OverridablePump,
+        crate::domain::reservoir::OverrideTarget,
+        crate::domain::reservoir::ReservoirChannel,
+        crate::domain::reservoir::ReservoirChannelStatus
     )),
     modifiers(&TokenAuth)
 )]

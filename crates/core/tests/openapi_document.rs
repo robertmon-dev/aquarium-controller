@@ -166,4 +166,18 @@ fn nullable_fields_keep_the_typescript_optionality() {
     let channels = &schemas["ReservoirTelemetry"]["properties"]["channels"];
     assert!(!required("ReservoirTelemetry").contains("channels"));
     assert!(channels.get("oneOf").is_none(), "{channels}");
+
+    let reservoir = required("ReservoirSettings");
+    assert!(reservoir.contains("target_tds_ppm"), "{reservoir:?}");
+}
+
+#[test]
+fn every_tag_has_operations() {
+    let doc = document();
+    let used: BTreeSet<String> = operations(&doc)
+        .iter()
+        .filter_map(|operation| operation.spec["tags"][0].as_str().map(str::to_owned))
+        .collect();
+
+    assert_eq!(used, TAGS.iter().map(|tag| tag.to_string()).collect());
 }
