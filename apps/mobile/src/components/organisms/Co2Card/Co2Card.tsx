@@ -10,7 +10,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { Alert, Button } from "@/components/atoms";
 import { DurationPicker, MetricCard } from "@/components/molecules";
-import { confirmDestructive } from "@/components/utility/confirm";
+import { confirm } from "@/components/utility/confirm";
 import { useT } from "@/i18n/use-locale";
 
 export const Co2Card = ({
@@ -31,11 +31,12 @@ export const Co2Card = ({
   useEffect(() => {
     if (!control.confirmingClear) return;
 
-    confirmDestructive({
+    confirm({
       title: t("co2.confirmTitle"),
       message: t("co2.confirmBody"),
       confirmText: t("co2.confirmClear"),
       cancelText: t("common.cancel"),
+      destructive: true,
       onConfirm: () => latest.current.clearLatch(),
       onCancel: () => latest.current.cancelClearLatch(),
     });

@@ -18,7 +18,7 @@ import {
   MetricCard,
   ProfilePicker,
 } from "@/components/molecules";
-import { confirmDestructive } from "@/components/utility/confirm";
+import { confirm } from "@/components/utility/confirm";
 import { useT } from "@/i18n/use-locale";
 import type { ReactNode } from "react";
 import { SumpLightToggle } from "./SumpLightToggle";
@@ -45,7 +45,7 @@ export const LightingControl = ({
   useEffect(() => {
     if (!confirming) return;
 
-    confirmDestructive({
+    confirm({
       title: t("lighting.restore"),
       message: t("lighting.schedulePaused"),
       confirmText: t("lighting.restore"),

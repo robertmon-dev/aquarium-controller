@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmDestructive } from "./confirm.web";
+import { confirm } from "./confirm.web";
 
 const request = (onConfirm: () => void, onCancel: () => void) => ({
   title: "Clear the pH latch?",
@@ -10,20 +10,20 @@ const request = (onConfirm: () => void, onCancel: () => void) => ({
   onCancel,
 });
 
-describe("confirmDestructive on the web", () => {
+describe("confirm on the web", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("runs the action once the browser dialog is accepted", () => {
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal("window", { confirm });
+    const ask = vi.fn(() => true);
+    vi.stubGlobal("window", { confirm: ask });
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
 
-    confirmDestructive(request(onConfirm, onCancel));
+    confirm(request(onConfirm, onCancel));
 
-    expect(confirm).toHaveBeenCalledWith(
+    expect(ask).toHaveBeenCalledWith(
       "Clear the pH latch?\n\nCheck the pH first.",
     );
     expect(onConfirm).toHaveBeenCalledOnce();
@@ -35,9 +35,22 @@ describe("confirmDestructive on the web", () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
 
-    confirmDestructive(request(onConfirm, onCancel));
+    confirm(request(onConfirm, onCancel));
 
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("asks the same way whether or not the action is destructive", () => {
+    const ask = vi.fn(() => true);
+    vi.stubGlobal("window", { confirm: ask });
+    const onConfirm = vi.fn();
+
+    confirm({ ...request(onConfirm, vi.fn()), destructive: true });
+
+    expect(ask).toHaveBeenCalledWith(
+      "Clear the pH latch?\n\nCheck the pH first.",
+    );
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,6 @@
 import type { ConfirmRequest } from "./confirm-request";
 
-export const confirmDestructive = ({
+export const confirm = ({
   title,
   message,
   onConfirm,
