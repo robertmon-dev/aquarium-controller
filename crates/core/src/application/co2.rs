@@ -2,6 +2,7 @@ mod control;
 mod controller;
 mod latch;
 mod observation;
+mod run;
 mod state;
 
 #[cfg(test)]
@@ -9,6 +10,7 @@ mod tests;
 
 pub use controller::Co2Controller;
 pub use observation::Co2Observation;
+pub use run::{co2_loop, Co2Timing};
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;

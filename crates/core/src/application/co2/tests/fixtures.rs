@@ -7,6 +7,9 @@ use tokio::time::Instant;
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::{Co2Observation, Co2Service};
 use crate::domain::co2::{Co2Conditions, Co2Settings, LocalTime};
+use crate::domain::flood::FloodProbes;
+use crate::domain::metrics::TankTelemetryDto;
+use crate::domain::pump::Supervision;
 use crate::ports::outbound::Co2Valve;
 
 pub(super) type TestService = Co2Service<VolatileCo2Store>;
@@ -47,6 +50,17 @@ pub(super) fn at(start: Instant, seconds: u64) -> Instant {
 
 pub(super) fn service_on(store: &VolatileCo2Store) -> Arc<TestService> {
     Arc::new(Co2Service::new(Co2Settings::DEFAULT, store.clone()))
+}
+
+pub(super) fn running() -> TankTelemetryDto {
+    let mut snapshot = TankTelemetryDto::empty();
+    snapshot.pumps.return_pump = true;
+    snapshot.pumps.supervision = Supervision::Active;
+    snapshot.flood.probes = Some(FloodProbes {
+        reservoir: false,
+        sump: false,
+    });
+    snapshot
 }
 
 impl TestService {
