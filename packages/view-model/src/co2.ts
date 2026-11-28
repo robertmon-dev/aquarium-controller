@@ -61,6 +61,7 @@ export interface Co2View {
   available: boolean;
   open: boolean;
   reason: Co2Reason | null;
+  unknownReason: string | null;
   mode: Co2Mode;
   manualLock: boolean;
   phLatched: boolean;
@@ -111,11 +112,14 @@ export function co2View(
 ): Co2View {
   const mode = metrics.mode ?? "auto";
   const phLatched = metrics.ph_latched ?? false;
+  const rawReason: string | null = metrics.reason ?? null;
+  const reason = isCo2Reason(rawReason) ? rawReason : null;
 
   return {
     available: metrics.available === true,
     open: metrics.solenoid_open,
-    reason: metrics.reason ?? null,
+    reason,
+    unknownReason: reason === null ? rawReason : null,
     mode,
     manualLock: metrics.manual_lock ?? false,
     phLatched,
@@ -147,6 +151,7 @@ export function co2CardState(view: Co2View): Co2CardState {
   if (view.phLatched) return "latched";
   if (view.manualLock) return "locked";
   if (view.open) return "open";
+  if (view.unknownReason !== null) return "blocked";
   return isCo2Blocker(view.reason) ? "blocked" : "closed";
 }
 
@@ -180,6 +185,15 @@ export function latchMessage(latch: PhLatch | null, t: Translate): string {
   return t("co2.latchBody", { ph, time });
 }
 
+function co2ReasonValue(view: Co2View, t: Translate): string {
+  if (!view.available) return EM_DASH;
+  if (view.reason !== null) return co2ReasonLabel(view.reason, t);
+  if (view.unknownReason !== null) {
+    return t("co2.reasons.unknown", { reason: view.unknownReason });
+  }
+  return EM_DASH;
+}
+
 export function co2CardData(view: Co2View, t: Translate): CardData {
   const state = co2CardState(view);
   const known = view.available;
@@ -198,13 +212,7 @@ export function co2CardData(view: Co2View, t: Translate): CardData {
             : t("co2.valveClosed")
           : EM_DASH,
       },
-      {
-        label: t("co2.reason"),
-        value:
-          known && view.reason !== null
-            ? co2ReasonLabel(view.reason, t)
-            : EM_DASH,
-      },
+      { label: t("co2.reason"), value: co2ReasonValue(view, t) },
       {
         label: t("co2.mode"),
         value: known ? t(`co2.modes.${view.mode}`) : EM_DASH,

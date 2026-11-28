@@ -278,6 +278,7 @@ export const en = {
       manual_off: "held closed by hand",
       time_unavailable: "clock not set yet",
       outside_window: "outside today's window",
+      unknown: "blocked: {{reason}}",
     },
     ph: "pH",
     valve: "valve",

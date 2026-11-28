@@ -280,6 +280,7 @@ export const pl: DeepString<typeof en> = {
       manual_off: "ręcznie zamknięty",
       time_unavailable: "zegar jeszcze nie ustawiony",
       outside_window: "poza dzisiejszym oknem",
+      unknown: "zablokowany: {{reason}}",
     },
     ph: "pH",
     valve: "zawór",

@@ -1,6 +1,7 @@
 import {
   ApiError,
   type Co2MetricsDto,
+  type Co2Reason,
   type Co2StatusDto,
 } from "@aquarium/api-client";
 import { translator } from "@aquarium/i18n";
@@ -254,6 +255,51 @@ describe("reasons", () => {
       expect(isCo2Blocker(reason)).toBe(false);
     }
     expect(isCo2Blocker(null)).toBe(false);
+  });
+});
+
+describe("a reason this client does not know yet", () => {
+  const future = "too_dark" as Co2Reason;
+
+  it("keeps the raw name apart from the reasons it can translate", () => {
+    const merged = view({ reason: future });
+
+    expect(merged.reason).toBeNull();
+    expect(merged.unknownReason).toBe("too_dark");
+    expect(view().unknownReason).toBeNull();
+    expect(view({ reason: null }).unknownReason).toBeNull();
+  });
+
+  it("reads a closed valve as blocked and shows the raw name", () => {
+    const merged = view({ reason: future });
+
+    expect(co2CardState(merged)).toBe("blocked");
+    expect(
+      co2CardData(merged, t).metrics.find((m) => m.label === "why")?.value,
+    ).toBe("blocked: too_dark");
+    expect(
+      co2CardData(merged, translator("pl")).metrics.find(
+        (m) => m.label === "powód",
+      )?.value,
+    ).toBe("zablokowany: too_dark");
+  });
+
+  it("still reads an open valve as dosing", () => {
+    expect(
+      co2CardState(view({ solenoid_open: true, reason: future })),
+    ).toBe("open");
+  });
+
+  it("leaves the decision to hold the valve open to the device", () => {
+    expect(co2Permissions(view({ reason: future }), false).canForceOn).toBe(
+      true,
+    );
+  });
+
+  it("changes the signature like any other reason", () => {
+    expect(co2MetricsSignature({ ...metrics, reason: future })).not.toBe(
+      co2MetricsSignature(metrics),
+    );
   });
 });
 
