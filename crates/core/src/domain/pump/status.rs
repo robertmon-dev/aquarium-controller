@@ -6,6 +6,7 @@ use super::operation::{OperationKind, OperationRecord};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum ChannelMode {
@@ -15,6 +16,7 @@ pub enum ChannelMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum ChannelFault {
@@ -23,23 +25,29 @@ pub enum ChannelFault {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ChannelStatus {
     pub on: bool,
     pub mode: ChannelMode,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub override_expires_in_s: Option<u32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub fault: Option<ChannelFault>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub blocked_by: Option<Blocker>,
 
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub runtime_s: u64,
 
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub runtime_reset_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ChannelsStatus {
@@ -63,6 +71,7 @@ impl ChannelsStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum OperationState {
@@ -85,16 +94,21 @@ impl From<Phase> for OperationState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct OperationStatus {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub kind: Option<OperationKind>,
     pub state: OperationState,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub phase_remaining_s: Option<u32>,
     pub drain_ran_s: u32,
     pub settle_ran_s: u32,
     pub refill_ran_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub drained_l: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub refilled_l: Option<f32>,
 }
 
@@ -113,6 +127,7 @@ impl OperationStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum SkipReason {
@@ -122,26 +137,33 @@ pub enum SkipReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SkippedWindow {
     pub kind: OperationKind,
     pub index: u8,
     pub reason: SkipReason,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub blocked_by: Option<Blocker>,
 
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct PumpsStatus {
     pub channels: ChannelsStatus,
     pub operation: OperationStatus,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_top_off: Option<OperationRecord>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_water_change: Option<OperationRecord>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_skipped: Option<SkippedWindow>,
     pub circulation_starved: bool,
     pub level_sensors_suspect: bool,
@@ -151,6 +173,7 @@ pub struct PumpsStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct PumpsTelemetry {
@@ -159,6 +182,7 @@ pub struct PumpsTelemetry {
     pub uv: bool,
     pub makeup: bool,
     pub drain: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub operation_kind: Option<OperationKind>,
     pub operation_state: OperationState,
 

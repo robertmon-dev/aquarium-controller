@@ -8,6 +8,7 @@ pub const MIN_REFILL_SHARE_PCT: u64 = 70;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum OperationKind {
@@ -60,6 +61,7 @@ impl OperationPlan {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum OperationResult {
@@ -75,12 +77,14 @@ pub enum OperationResult {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct OperationRecord {
     pub kind: OperationKind,
 
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub started_at: Option<u64>,
 
     pub drain_ran_s: u32,

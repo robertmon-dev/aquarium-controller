@@ -4,6 +4,7 @@ use super::{Co2Reason, Co2Window};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum Co2OverrideState {
@@ -13,6 +14,7 @@ pub enum Co2OverrideState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum Co2Mode {
@@ -34,6 +36,7 @@ impl Co2Mode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum Co2Fault {
@@ -41,10 +44,12 @@ pub enum Co2Fault {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct PhLatch {
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tripped_at_epoch_s: Option<u64>,
     pub ph: f32,
 }
@@ -63,20 +68,27 @@ impl Co2Lockout {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Co2StatusDto {
     pub open: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub reason: Option<Co2Reason>,
     pub mode: Co2Mode,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub override_expires_in_s: Option<u32>,
     pub manual_lock: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ph_latch: Option<PhLatch>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub window: Option<Co2Window>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub fault: Option<Co2Fault>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetCo2OverrideRequest {
@@ -85,6 +97,7 @@ pub struct SetCo2OverrideRequest {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetCo2LockRequest {

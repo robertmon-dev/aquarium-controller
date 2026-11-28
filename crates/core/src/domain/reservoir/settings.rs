@@ -9,6 +9,7 @@ pub const MAX_FLOW_LPH: u32 = 10_000;
 pub const OVERTIME_PCT: u64 = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct InletFlows {
@@ -21,20 +22,33 @@ pub struct InletFlows {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirSettings {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub auto_fill: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub refill_debounce_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub empty_fill_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub target_tds_ppm: Option<u16>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tolerance_ppm: u16,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tap_pulse_s: u16,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ro_pulse_s: u16,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub mix_s: u16,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub max_duration_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub inlet_max_on_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub inlet_rest_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub flow_lph: InletFlows,
 }
 
@@ -202,6 +216,7 @@ impl ReservoirSettings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirSettingsPatch {

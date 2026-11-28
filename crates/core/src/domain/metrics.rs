@@ -123,6 +123,7 @@ impl fmt::Display for Tds {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum LightingProfile {
@@ -135,6 +136,7 @@ pub enum LightingProfile {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum SystemMode {
@@ -144,6 +146,7 @@ pub enum SystemMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct TankTelemetryDto {
@@ -233,29 +236,37 @@ impl TankTelemetryDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct TemperatureMetricsDto {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tank_celsius: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub sump_celsius: Option<f32>,
     pub sensors_healthy: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FiltrationMetricsDto {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub flow_rate_lph: Option<f32>,
     pub flow_ok: bool,
     pub filter_relay_active: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Co2MetricsDto {
     pub solenoid_open: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub current_ph: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ph_electrode_health: Option<f32>,
 
     #[serde(default)]
@@ -284,10 +295,13 @@ pub struct Co2MetricsDto {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ProbeVoltagesDto {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ph: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tds: Option<f32>,
 
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
@@ -303,14 +317,18 @@ impl ProbeVoltagesDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct TdsMetricsDto {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ppm: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ec_us_cm: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct AtoMetricsDto {
@@ -321,16 +339,19 @@ pub struct AtoMetricsDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SystemHealthDto {
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub uptime_seconds: u64,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub wifi_rssi_dbm: Option<i8>,
     pub free_heap_kb: u32,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct WaterLevelEntryDto {
@@ -346,6 +367,7 @@ impl WaterLevelEntryDto {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct WaterLevelMetricsDto {
@@ -384,6 +406,7 @@ impl WaterLevelMetricsDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct LightingScheduleDto {
@@ -421,6 +444,7 @@ impl From<&WaterLevelSnapshot> for WaterLevelMetricsDto {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct LightingMetricsDto {

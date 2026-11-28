@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum FillTrigger {
@@ -11,6 +12,7 @@ pub enum FillTrigger {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum FillResult {
@@ -58,6 +60,7 @@ impl FillResult {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum FillFault {
@@ -67,11 +70,13 @@ pub enum FillFault {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FaultRecord {
     pub fault: FillFault,
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub at: Option<u64>,
 }
 
@@ -82,13 +87,16 @@ pub struct RunningMarker {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FillRecord {
     pub trigger: FillTrigger,
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub started_at: Option<u64>,
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub finished_at: Option<u64>,
     pub result: FillResult,
     #[serde(default, deserialize_with = "read_tds")]

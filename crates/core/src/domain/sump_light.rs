@@ -4,10 +4,12 @@ pub const MIN_DURATION_S: u32 = 60;
 pub const MAX_DURATION_S: u32 = 86_400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SumpLightStatus {
     pub on: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub expires_in_s: Option<u32>,
     pub available: bool,
 }

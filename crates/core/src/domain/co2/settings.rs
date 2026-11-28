@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::{window, MAX_OFFSET_MIN, MAX_PH_FLOOR, MAX_PH_TRIP_S, MIN_PH_FLOOR, MIN_PH_TRIP_S};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Co2Settings {
@@ -53,6 +54,7 @@ impl Co2Settings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Co2SettingsPatch {

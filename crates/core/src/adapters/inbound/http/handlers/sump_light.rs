@@ -7,6 +7,7 @@ use crate::domain::sump_light::SumpLightStatus;
 use crate::ports::inbound::SumpLightControl;
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetSumpLightRequest {

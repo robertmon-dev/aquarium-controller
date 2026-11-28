@@ -12,10 +12,12 @@ use crate::ports::inbound::{LightingControl, LightingPaletteError};
 const PREVIEW_STEP_MINUTES: u16 = 5;
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetOverrideRequest {
     pub target: LightingTarget,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub duration_s: Option<u32>,
 }
 
