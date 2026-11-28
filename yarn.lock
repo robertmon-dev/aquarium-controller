@@ -85,6 +85,7 @@ __metadata:
     typescript-eslint: "npm:8.72.1"
     vite: "npm:8.3.6"
     vitest: "npm:5.1.0"
+    zod: "npm:4.6.7"
   peerDependencies:
     "@tanstack/react-query": "*"
     react: "*"
