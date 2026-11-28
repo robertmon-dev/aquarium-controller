@@ -382,6 +382,33 @@ describe("Co2Card", () => {
     expect(countdown()).toMatch(/in (30m 0|29m 5)\ds$/);
   });
 
+  it("drops the refusal once telemetry reports a different state", async () => {
+    const { frame } = renderCard(latched, latchedStatus, (url, init) =>
+      url.endsWith("/api/co2/ph-latch") && init?.method === "DELETE"
+        ? new Response("ph_low", { status: 409 })
+        : undefined,
+    );
+
+    await screen.findByText(/pH fell to 6\.31/);
+    fireEvent.click(screen.getByRole("button", { name: "clear" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "clear the latch" }),
+    );
+    expect(
+      await screen.findByText("refused: pH below the floor"),
+    ).toBeTruthy();
+
+    frame({ ...latched, current_ph: 6.4 });
+    expect(screen.getByText("refused: pH below the floor")).toBeTruthy();
+
+    frame({ ...latched, reason: "manual_lock", manual_lock: true });
+
+    await waitFor(() =>
+      expect(screen.queryByText("refused: pH below the floor")).toBeNull(),
+    );
+    expect(screen.queryByText("the device refused that")).toBeNull();
+  });
+
   it("says the device could not be reached when a command gets no answer", async () => {
     renderCard(metrics, status, (url) => {
       if (url.endsWith("/api/co2/lock")) throw new TypeError("Failed to fetch");

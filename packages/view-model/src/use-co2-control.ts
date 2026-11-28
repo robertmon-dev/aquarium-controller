@@ -55,6 +55,20 @@ export function useCo2Control(
   const [duration, chooseDuration] = useState(CO2_DEFAULT_OVERRIDE_S);
   const [confirmingClear, setConfirmingClear] = useState(false);
 
+  const mutations = [setOverride, clearOverride, setLock, clearPhLatch];
+  const busy = mutations.some((mutation) => mutation.isPending);
+  const error = mutations.find((mutation) => mutation.error)?.error ?? null;
+  const clear = () => mutations.forEach((mutation) => mutation.reset());
+
+  const dismissFailure = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    dismissFailure.current = () =>
+      mutations.forEach((mutation) => {
+        if (mutation.isError) mutation.reset();
+      });
+  });
+
   const refetch = status.refetch;
   const signature = co2MetricsSignature(metrics);
   const seen = useRef(signature);
@@ -62,6 +76,7 @@ export function useCo2Control(
   useEffect(() => {
     if (seen.current === signature) return;
     seen.current = signature;
+    dismissFailure.current();
     if (available) void refetch();
   }, [signature, available, refetch]);
 
@@ -73,11 +88,6 @@ export function useCo2Control(
       void refetch();
     },
   );
-
-  const mutations = [setOverride, clearOverride, setLock, clearPhLatch];
-  const busy = mutations.some((mutation) => mutation.isPending);
-  const error = mutations.find((mutation) => mutation.error)?.error ?? null;
-  const clear = () => mutations.forEach((mutation) => mutation.reset());
 
   return {
     ...co2Permissions(view, busy),
