@@ -5,10 +5,10 @@ use anyhow::Context;
 use aquarium_core::adapters::outbound::memory::InMemoryWaterLevelStore;
 use aquarium_core::application::{CalibrationService, TelemetryCollector, WaterLevelSampler};
 use aquarium_core::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, ProbeVoltageSink,
-    PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider,
-    TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSampleSink,
-    WaterLevelPins, WaterLevelSink, WaterLevelSource,
+    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, PhSampleSink,
+    ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
+    SystemHealthProvider, TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader,
+    TemperatureSampleSink, WaterLevelPins, WaterLevelSink, WaterLevelSource,
 };
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::Notify;
@@ -145,7 +145,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
     R: TemperatureReader,
     C: Clock,
     H: SystemHealthProvider,
-    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink,
+    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink + PhSampleSink,
     O: LightingStatusSource,
     W: WaterLevelSource,
     A: PhReader + TdsReader,

@@ -6,10 +6,10 @@ use crate::domain::calibration::{Calibration, PhCalibration};
 use crate::domain::metrics::{TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, ProbeVoltageSink,
-    PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider,
-    TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSample,
-    TemperatureSampleSink, TemperatureSensorRole, WaterLevelSource,
+    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, PhSample,
+    PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
+    SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureReader,
+    TemperatureSample, TemperatureSampleSink, TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::{ph, tds};
 
@@ -54,7 +54,7 @@ where
     R: TemperatureReader,
     C: Clock,
     H: SystemHealthProvider,
-    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink,
+    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink + PhSampleSink,
     O: LightingStatusSource,
     W: WaterLevelSource,
     A: PhReader + TdsReader,
@@ -97,6 +97,10 @@ where
 
         let snapshot = self.compose(self.last);
 
+        self.sink.publish_ph(PhSample {
+            ph: snapshot.co2.current_ph,
+            measured_at,
+        });
         self.sink.publish_volts(
             self.last.ph_volts,
             self.last.tds_volts,

@@ -20,10 +20,10 @@ use crate::domain::sump_light::SumpLightStatus;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::outbound::{
     CalibrationSource, Clock, HeaterStatusSource, LevelSample, LightingStatusSource, PhReader,
-    ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
-    SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureError,
-    TemperatureReader, TemperatureSample, TemperatureSampleSink, TemperatureSensorRole,
-    WaterLevelSource,
+    PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource,
+    SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink,
+    TelemetrySink, TemperatureError, TemperatureReader, TemperatureSample, TemperatureSampleSink,
+    TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::ph::{self, PhError};
 use crate::protocol::tds::{self, TdsError};
@@ -311,6 +311,7 @@ struct RecordingSink {
     volts: Mutex<Vec<ProbeVoltagesDto>>,
     temperatures: Mutex<Vec<TemperatureSample>>,
     tds: Mutex<Vec<TdsSample>>,
+    ph: Mutex<Vec<PhSample>>,
 }
 
 impl RecordingSink {
@@ -356,6 +357,12 @@ impl TemperatureSampleSink for &RecordingSink {
 impl TdsSampleSink for &RecordingSink {
     fn publish_tds(&self, sample: TdsSample) {
         self.tds.lock().unwrap().push(sample);
+    }
+}
+
+impl PhSampleSink for &RecordingSink {
+    fn publish_ph(&self, sample: PhSample) {
+        self.ph.lock().unwrap().push(sample);
     }
 }
 

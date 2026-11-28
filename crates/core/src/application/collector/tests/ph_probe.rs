@@ -186,3 +186,47 @@ async fn ph_calibration_comes_from_the_port_not_the_static_config() {
 
     assert_close(sink.last().co2.current_ph.expect("a reading"), 7.0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_sample_publishes_the_ph_reading_with_its_measurement_time() {
+    let sink = RecordingSink::default();
+    let mut subject = analog_subject(
+        &sink,
+        FakeReader::healthy(),
+        FakeAnalog::ph_at(CAL.acid_volts),
+        FakeCalibration::standard(),
+    );
+    let before = Instant::now();
+
+    subject.sample().await;
+    tokio::time::advance(Duration::from_secs(5)).await;
+    subject.republish();
+
+    let samples = sink.ph.lock().unwrap().clone();
+    assert_eq!(
+        samples.len(),
+        1,
+        "a republish must not refresh the pH sample"
+    );
+    let published = sink.snapshots.lock().unwrap()[0].co2.current_ph;
+    assert!(published.is_some());
+    assert_eq!(samples[0].ph, published);
+    assert!(samples[0].measured_at >= before);
+    assert!(samples[0].measured_at <= before + Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn a_missing_ph_probe_publishes_an_empty_sample() {
+    let sink = RecordingSink::default();
+
+    analog_subject(
+        &sink,
+        FakeReader::healthy(),
+        FakeAnalog::nothing_attached(),
+        FakeCalibration::standard(),
+    )
+    .sample()
+    .await;
+
+    assert_eq!(sink.ph.lock().unwrap()[0].ph, None);
+}

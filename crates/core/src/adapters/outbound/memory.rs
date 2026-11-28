@@ -12,15 +12,16 @@ use crate::domain::water::WaterLevelSnapshot;
 use crate::ports::inbound::{ProbeVoltageQuery, TelemetryQuery};
 use crate::ports::outbound::{
     CalibrationPersistence, HeaterPersistence, LeakSource, LevelSample, LightingPersistence,
-    ProbeVoltageSink, PumpRecord, PumpStore, ReservoirRecord, ReservoirStatusSource,
-    ReservoirStore, TdsSample, TdsSampleSink, TelemetrySink, TemperatureSample,
-    TemperatureSampleSink, WaterLevelSink, WaterLevelSource,
+    PhSample, PhSampleSink, ProbeVoltageSink, PumpRecord, PumpStore, ReservoirRecord,
+    ReservoirStatusSource, ReservoirStore, TdsSample, TdsSampleSink, TelemetrySink,
+    TemperatureSample, TemperatureSampleSink, WaterLevelSink, WaterLevelSource,
 };
 
 pub struct InMemoryTelemetryStore {
     tx: watch::Sender<TankTelemetryDto>,
     temperature: watch::Sender<Option<TemperatureSample>>,
     tds: watch::Sender<Option<TdsSample>>,
+    ph: watch::Sender<Option<PhSample>>,
     probes: Mutex<ProbeVoltagesDto>,
 }
 
@@ -30,6 +31,7 @@ impl InMemoryTelemetryStore {
             tx: watch::channel(TankTelemetryDto::empty()).0,
             temperature: watch::channel(None).0,
             tds: watch::channel(None).0,
+            ph: watch::channel(None).0,
             probes: Mutex::new(ProbeVoltagesDto::NEVER_SAMPLED),
         }
     }
@@ -40,6 +42,10 @@ impl InMemoryTelemetryStore {
 
     pub fn subscribe_tds(&self) -> watch::Receiver<Option<TdsSample>> {
         self.tds.subscribe()
+    }
+
+    pub fn subscribe_ph(&self) -> watch::Receiver<Option<PhSample>> {
+        self.ph.subscribe()
     }
 }
 
@@ -92,6 +98,18 @@ impl TdsSampleSink for InMemoryTelemetryStore {
 impl TdsSampleSink for Arc<InMemoryTelemetryStore> {
     fn publish_tds(&self, sample: TdsSample) {
         self.as_ref().publish_tds(sample);
+    }
+}
+
+impl PhSampleSink for InMemoryTelemetryStore {
+    fn publish_ph(&self, sample: PhSample) {
+        self.ph.send_replace(Some(sample));
+    }
+}
+
+impl PhSampleSink for Arc<InMemoryTelemetryStore> {
+    fn publish_ph(&self, sample: PhSample) {
+        self.as_ref().publish_ph(sample);
     }
 }
 

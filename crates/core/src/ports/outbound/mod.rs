@@ -30,7 +30,8 @@ pub use sump_light::{SumpLightOutputs, SumpLightStatusSource};
 pub use system_health::SystemHealthProvider;
 pub use tds::TdsReader;
 pub use telemetry::{
-    TdsSample, TdsSampleSink, TelemetrySink, TemperatureSample, TemperatureSampleSink,
+    PhSample, PhSampleSink, TdsSample, TdsSampleSink, TelemetrySink, TemperatureSample,
+    TemperatureSampleSink,
 };
 pub use temperature::{TemperatureError, TemperatureReader, TemperatureSensorRole};
 pub use water_level::{LevelSample, WaterLevelPins, WaterLevelSink, WaterLevelSource};
