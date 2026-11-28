@@ -1,4 +1,5 @@
 mod control;
+mod controller;
 mod latch;
 mod observation;
 mod state;
@@ -6,6 +7,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
+pub use controller::Co2Controller;
 pub use observation::Co2Observation;
 
 use std::sync::{Arc, Mutex, MutexGuard};

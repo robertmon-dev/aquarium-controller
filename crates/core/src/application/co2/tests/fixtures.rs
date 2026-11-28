@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -6,6 +7,7 @@ use tokio::time::Instant;
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::{Co2Observation, Co2Service};
 use crate::domain::co2::{Co2Conditions, Co2Settings, LocalTime};
+use crate::ports::outbound::Co2Valve;
 
 pub(super) type TestService = Co2Service<VolatileCo2Store>;
 
@@ -62,5 +64,50 @@ impl TestService {
         };
 
         self.observe(observation, now, epoch_s);
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct FakeValve {
+    log: Arc<Mutex<Vec<bool>>>,
+    open: Arc<AtomicBool>,
+    refusing_open: Arc<AtomicBool>,
+    refusing_close: Arc<AtomicBool>,
+}
+
+impl FakeValve {
+    pub(super) fn writes(&self) -> Vec<bool> {
+        self.log.lock().unwrap().clone()
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn refuse_open(&self, refusing: bool) {
+        self.refusing_open.store(refusing, Ordering::SeqCst);
+    }
+
+    pub(super) fn refuse_close(&self, refusing: bool) {
+        self.refusing_close.store(refusing, Ordering::SeqCst);
+    }
+}
+
+impl Co2Valve for FakeValve {
+    fn set(&mut self, open: bool) -> Result<(), &'static str> {
+        self.log.lock().unwrap().push(open);
+
+        let refusing = if open {
+            &self.refusing_open
+        } else {
+            &self.refusing_close
+        };
+
+        if refusing.load(Ordering::SeqCst) {
+            return Err("fake: the CO2 relay is stuck");
+        }
+
+        self.open.store(open, Ordering::SeqCst);
+        Ok(())
     }
 }
