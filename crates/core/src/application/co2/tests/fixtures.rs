@@ -31,6 +31,7 @@ pub(super) const HEALTHY: Co2Conditions = Co2Conditions {
     tank_overflow: false,
     circulation_starved: false,
     leak: false,
+    flood_known: true,
     snapshot_fresh: true,
 };
 

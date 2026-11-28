@@ -21,6 +21,7 @@ fn every_reason_is_named_like_its_json() {
         (Co2Reason::PhLow, "ph_low"),
         (Co2Reason::Leak, "leak"),
         (Co2Reason::SnapshotStale, "snapshot_stale"),
+        (Co2Reason::FloodUnavailable, "flood_unavailable"),
         (Co2Reason::PhUnavailable, "ph_unavailable"),
         (Co2Reason::PumpsUnsupervised, "pumps_unsupervised"),
         (Co2Reason::ReturnOff, "return_off"),

@@ -36,6 +36,7 @@ const fn clear() -> Co2Conditions {
         tank_overflow: false,
         circulation_starved: false,
         leak: false,
+        flood_known: true,
         snapshot_fresh: true,
     }
 }
@@ -50,7 +51,7 @@ const LATCH: PhLatch = PhLatch {
     ph: 6.31,
 };
 
-fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 12] {
+fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 13] {
     [
         (
             Co2Lockout {
@@ -83,6 +84,14 @@ fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 12] {
                 ..clear()
             },
             Co2Reason::SnapshotStale,
+        ),
+        (
+            UNLOCKED,
+            Co2Conditions {
+                flood_known: false,
+                ..clear()
+            },
+            Co2Reason::FloodUnavailable,
         ),
         (
             UNLOCKED,
@@ -160,7 +169,7 @@ fn forced(time: Option<LocalTime>, state: Co2OverrideState) -> Decision {
 }
 
 #[test]
-fn rules_one_to_ten_close_the_valve_with_their_reason() {
+fn rules_one_to_eleven_close_the_valve_with_their_reason() {
     for (lockout, conditions, reason) in blocked_cases() {
         assert_eq!(blocker(&lockout, &conditions), Some(reason));
         assert_eq!(
@@ -172,7 +181,7 @@ fn rules_one_to_ten_close_the_valve_with_their_reason() {
 }
 
 #[test]
-fn rule_eleven_an_off_override_closes_the_valve() {
+fn rule_twelve_an_off_override_closes_the_valve() {
     assert_eq!(
         forced(Some(NOON), Co2OverrideState::Off),
         closed(Co2Reason::ManualOff)
@@ -180,22 +189,22 @@ fn rule_eleven_an_off_override_closes_the_valve() {
 }
 
 #[test]
-fn rule_twelve_an_on_override_opens_the_valve_outside_the_window() {
+fn rule_thirteen_an_on_override_opens_the_valve_outside_the_window() {
     assert_eq!(forced(Some(MIDNIGHT), Co2OverrideState::On), OPEN);
 }
 
 #[test]
-fn rule_thirteen_without_local_time_the_valve_stays_closed() {
+fn rule_fourteen_without_local_time_the_valve_stays_closed() {
     assert_eq!(auto(None), closed(Co2Reason::TimeUnavailable));
 }
 
 #[test]
-fn rule_fourteen_the_valve_opens_inside_the_window() {
+fn rule_fifteen_the_valve_opens_inside_the_window() {
     assert_eq!(auto(Some(NOON)), OPEN);
 }
 
 #[test]
-fn rule_fifteen_the_valve_closes_outside_the_window() {
+fn rule_sixteen_the_valve_closes_outside_the_window() {
     assert_eq!(auto(Some(MIDNIGHT)), closed(Co2Reason::OutsideWindow));
 }
 
@@ -249,6 +258,7 @@ fn blockers_win_in_the_spec_order() {
         tank_overflow: true,
         circulation_starved: true,
         leak: true,
+        flood_known: false,
         snapshot_fresh: false,
     };
 
@@ -257,6 +267,7 @@ fn blockers_win_in_the_spec_order() {
         Co2Reason::PhLow,
         Co2Reason::Leak,
         Co2Reason::SnapshotStale,
+        Co2Reason::FloodUnavailable,
         Co2Reason::PhUnavailable,
         Co2Reason::PumpsUnsupervised,
         Co2Reason::ReturnOff,
@@ -271,6 +282,7 @@ fn blockers_win_in_the_spec_order() {
             Co2Reason::PhLow => lockout.ph_latch = None,
             Co2Reason::Leak => conditions.leak = false,
             Co2Reason::SnapshotStale => conditions.snapshot_fresh = true,
+            Co2Reason::FloodUnavailable => conditions.flood_known = true,
             Co2Reason::PhUnavailable => conditions.ph = Some(6.8),
             Co2Reason::PumpsUnsupervised => conditions.pumps_supervised = true,
             Co2Reason::ReturnOff => conditions.return_on = true,
@@ -302,6 +314,45 @@ fn a_manual_lock_wins_over_a_leak() {
         decide(Some(NOON), &SETTINGS, &lockout, &conditions, None),
         closed(Co2Reason::ManualLock)
     );
+}
+
+#[test]
+fn a_stale_snapshot_wins_over_missing_flood_probes() {
+    let conditions = Co2Conditions {
+        snapshot_fresh: false,
+        flood_known: false,
+        ..clear()
+    };
+
+    assert_eq!(
+        blocker(&UNLOCKED, &conditions),
+        Some(Co2Reason::SnapshotStale)
+    );
+}
+
+#[test]
+fn missing_flood_probes_win_over_a_missing_ph() {
+    let conditions = Co2Conditions {
+        flood_known: false,
+        ph: None,
+        ..clear()
+    };
+
+    assert_eq!(
+        blocker(&UNLOCKED, &conditions),
+        Some(Co2Reason::FloodUnavailable)
+    );
+}
+
+#[test]
+fn a_leak_wins_over_missing_flood_probes() {
+    let conditions = Co2Conditions {
+        leak: true,
+        flood_known: false,
+        ..clear()
+    };
+
+    assert_eq!(blocker(&UNLOCKED, &conditions), Some(Co2Reason::Leak));
 }
 
 #[test]

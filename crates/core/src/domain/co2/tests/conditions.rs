@@ -1,8 +1,13 @@
-use crate::domain::co2::Co2Conditions;
+use crate::domain::co2::{blocker, Co2Conditions, Co2Lockout, Co2Reason};
+use crate::domain::flood::FloodProbes;
 use crate::domain::metrics::{TankTelemetryDto, WaterLevelEntryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{OperationState, Supervision};
 
 const PH: Option<f32> = Some(6.8);
+const DRY: FloodProbes = FloodProbes {
+    reservoir: false,
+    sump: false,
+};
 
 fn running() -> TankTelemetryDto {
     let mut snapshot = TankTelemetryDto::empty();
@@ -13,6 +18,7 @@ fn running() -> TankTelemetryDto {
         available: true,
         ..WaterLevelMetricsDto::UNAVAILABLE
     };
+    snapshot.flood.probes = Some(DRY);
     snapshot
 }
 
@@ -34,6 +40,7 @@ fn a_quiet_running_tank_maps_to_clear_conditions() {
             tank_overflow: false,
             circulation_starved: false,
             leak: false,
+            flood_known: true,
             snapshot_fresh: true,
         }
     );
@@ -185,6 +192,55 @@ fn a_latched_flood_is_a_leak_even_when_dry_now() {
 }
 
 #[test]
+fn dry_flood_probes_are_known_and_do_not_block() {
+    let mapped = conditions(&running());
+
+    assert!(mapped.flood_known);
+    assert_eq!(blocker(&Co2Lockout::default(), &mapped), None);
+}
+
+#[test]
+fn missing_flood_probes_are_unknown_and_block() {
+    let mut snapshot = running();
+    snapshot.flood.probes = None;
+
+    let mapped = conditions(&snapshot);
+
+    assert!(!mapped.flood_known);
+    assert_eq!(
+        blocker(&Co2Lockout::default(), &mapped),
+        Some(Co2Reason::FloodUnavailable)
+    );
+}
+
+#[test]
+fn wet_flood_probes_are_known_and_block_as_a_leak() {
+    for probes in [
+        FloodProbes {
+            reservoir: true,
+            sump: false,
+        },
+        FloodProbes {
+            reservoir: false,
+            sump: true,
+        },
+    ] {
+        let mut snapshot = running();
+        snapshot.flood.probes = Some(probes);
+        snapshot.leak_detected = probes.wet();
+
+        let mapped = conditions(&snapshot);
+
+        assert!(mapped.flood_known, "{probes:?}");
+        assert_eq!(
+            blocker(&Co2Lockout::default(), &mapped),
+            Some(Co2Reason::Leak),
+            "{probes:?}"
+        );
+    }
+}
+
+#[test]
 fn the_empty_snapshot_blocks_through_the_return_pump() {
     let mapped = conditions(&TankTelemetryDto::empty());
 
@@ -192,6 +248,7 @@ fn the_empty_snapshot_blocks_through_the_return_pump() {
     assert!(!mapped.return_on);
     assert!(!mapped.tank_overflow);
     assert!(!mapped.leak);
+    assert!(!mapped.flood_known);
 }
 
 #[test]
@@ -208,6 +265,7 @@ fn stale_conditions_hold_nothing_but_staleness() {
             tank_overflow: false,
             circulation_starved: false,
             leak: false,
+            flood_known: false,
             snapshot_fresh: false,
         }
     );

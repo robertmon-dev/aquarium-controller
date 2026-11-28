@@ -13,6 +13,7 @@ pub enum Co2Reason {
     PhLow,
     Leak,
     SnapshotStale,
+    FloodUnavailable,
     PhUnavailable,
     PumpsUnsupervised,
     ReturnOff,
@@ -31,6 +32,7 @@ impl Co2Reason {
             Self::PhLow => "ph_low",
             Self::Leak => "leak",
             Self::SnapshotStale => "snapshot_stale",
+            Self::FloodUnavailable => "flood_unavailable",
             Self::PhUnavailable => "ph_unavailable",
             Self::PumpsUnsupervised => "pumps_unsupervised",
             Self::ReturnOff => "return_off",
@@ -55,6 +57,7 @@ pub struct Co2Conditions {
     pub tank_overflow: bool,
     pub circulation_starved: bool,
     pub leak: bool,
+    pub flood_known: bool,
     pub snapshot_fresh: bool,
 }
 
@@ -69,6 +72,7 @@ impl Co2Conditions {
         tank_overflow: false,
         circulation_starved: false,
         leak: false,
+        flood_known: false,
         snapshot_fresh: false,
     };
 
@@ -90,6 +94,7 @@ impl Co2Conditions {
             tank_overflow: levels.available && (levels.main_tank.wet || levels.main_tank.faulty),
             circulation_starved: pumps.circulation_starved,
             leak: snapshot.leak_detected || snapshot.flood.latched,
+            flood_known: snapshot.flood.probes.is_some(),
             snapshot_fresh,
         }
     }
@@ -123,6 +128,7 @@ pub fn blocker(lockout: &Co2Lockout, conditions: &Co2Conditions) -> Option<Co2Re
         (lockout.ph_latch.is_some(), Co2Reason::PhLow),
         (conditions.leak, Co2Reason::Leak),
         (!conditions.snapshot_fresh, Co2Reason::SnapshotStale),
+        (!conditions.flood_known, Co2Reason::FloodUnavailable),
         (conditions.ph.is_none(), Co2Reason::PhUnavailable),
         (!conditions.pumps_supervised, Co2Reason::PumpsUnsupervised),
         (!conditions.return_on, Co2Reason::ReturnOff),
