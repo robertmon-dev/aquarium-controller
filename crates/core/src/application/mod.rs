@@ -1,4 +1,5 @@
 pub mod calibration;
+pub mod co2;
 pub mod collector;
 pub mod heater;
 pub mod lighting;
@@ -9,6 +10,7 @@ pub mod sump_light;
 pub mod water_level;
 
 pub use calibration::CalibrationService;
+pub use co2::Co2Service;
 pub use collector::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 pub use heater::{heater_loop, HeaterController, HeaterService};
 pub use lighting::{lighting_loop, LightingService};
