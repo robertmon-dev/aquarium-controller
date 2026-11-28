@@ -1,4 +1,5 @@
 pub mod calibration;
+pub mod co2;
 pub mod cron;
 pub mod flood;
 pub mod heater;
