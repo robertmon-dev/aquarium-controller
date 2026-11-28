@@ -1,134 +1,14 @@
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tokio::sync::{watch, Notify};
-use tokio::time::Instant;
-
-use super::fixtures::{running, service_on, FakeValve, TestService};
-use crate::adapters::outbound::memory::{VolatileCo2Store, VolatilePumpStore};
-use crate::application::co2::{co2_loop, Co2Controller, Co2Timing};
+use super::fixtures::running;
+use super::harness::{expect_republish, settle, spawn_loop, spawn_with, NoonInJune, EPOCH, TIMING};
+use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::PumpService;
 use crate::domain::co2::{Co2Mode, Co2OverrideState, Co2Reason, Co2SettingsPatch, Co2Window};
-use crate::domain::cron::CivilTime;
-use crate::domain::metrics::TankTelemetryDto;
 use crate::domain::pump::{PumpSettings, Supervision};
 use crate::ports::inbound::Co2OverrideError;
-use crate::ports::outbound::{Clock, PhSample, PumpStatusSource};
-
-const TIMING: Co2Timing = Co2Timing {
-    stale_check: Duration::from_secs(1),
-    snapshot_stale: Duration::from_secs(10),
-    ph_stale: Duration::from_secs(10),
-};
-
-const EPOCH: u64 = 1_800_000_000;
-
-struct NoonInJune;
-
-impl Clock for NoonInJune {
-    fn epoch_seconds(&self) -> Option<u64> {
-        Some(EPOCH)
-    }
-
-    fn uptime_seconds(&self) -> u64 {
-        0
-    }
-
-    fn local_minute_of_day(&self) -> Option<u16> {
-        Some(720)
-    }
-
-    fn local_month(&self) -> Option<u8> {
-        Some(6)
-    }
-
-    fn local_civil_time(&self) -> Option<CivilTime> {
-        None
-    }
-}
-
-struct Loop {
-    snapshots: watch::Sender<TankTelemetryDto>,
-    ph: watch::Sender<Option<PhSample>>,
-    valve: FakeValve,
-    service: Arc<TestService>,
-    republish: Arc<Notify>,
-    heartbeat: Arc<AtomicU32>,
-}
-
-impl Loop {
-    fn send_ph(&self, ph: f32) {
-        self.ph.send_replace(Some(PhSample {
-            ph: Some(ph),
-            measured_at: Instant::now(),
-        }));
-    }
-
-    fn send_failed_ph(&self) {
-        self.ph.send_replace(Some(PhSample {
-            ph: None,
-            measured_at: Instant::now(),
-        }));
-    }
-
-    fn send_snapshot(&self) {
-        self.snapshots.send_replace(running());
-    }
-
-    fn feed(&self, ph: f32) {
-        self.send_ph(ph);
-        self.send_snapshot();
-    }
-}
-
-fn spawn_loop() -> Loop {
-    spawn_with(Some(PhSample {
-        ph: Some(6.8),
-        measured_at: Instant::now(),
-    }))
-}
-
-fn spawn_with(initial_ph: Option<PhSample>) -> Loop {
-    let (snapshots, snapshot_rx) = watch::channel(running());
-    let (ph, ph_rx) = watch::channel(initial_ph);
-    let valve = FakeValve::default();
-    let service = service_on(&VolatileCo2Store::default());
-    let republish = Arc::new(Notify::new());
-    let heartbeat = Arc::new(AtomicU32::new(0));
-
-    tokio::spawn(co2_loop(
-        Co2Controller::new(valve.clone(), Arc::clone(&service)),
-        snapshot_rx,
-        ph_rx,
-        NoonInJune,
-        TIMING,
-        service.change_signal(),
-        Arc::clone(&republish),
-        Arc::clone(&heartbeat),
-    ));
-
-    Loop {
-        snapshots,
-        ph,
-        valve,
-        service,
-        republish,
-        heartbeat,
-    }
-}
-
-async fn settle() {
-    for _ in 0..10 {
-        tokio::task::yield_now().await;
-    }
-}
-
-async fn expect_republish(republish: &Notify) {
-    tokio::time::timeout(Duration::from_secs(1), republish.notified())
-        .await
-        .expect("the loop must request a republish");
-}
+use crate::ports::outbound::PumpStatusSource;
 
 #[tokio::test(start_paused = true)]
 async fn the_first_pass_closes_the_valve_because_the_initial_snapshot_is_not_fresh() {
