@@ -3,6 +3,7 @@ import { ScrollView } from "react-native";
 import { LanguageSwitcher } from "@/components/molecules";
 import {
   CalibrationPanel,
+  Co2SettingsPanel,
   DeviceForm,
   DeviceInfo,
 } from "@/components/organisms";
@@ -30,6 +31,7 @@ export const DeviceSettingsPage = (): ReactNode => {
         <>
           <DeviceInfo device={device} transport={transport} />
           <CalibrationPanel transport={transport} />
+          <Co2SettingsPanel transport={transport} />
         </>
       ) : null}
 

@@ -6,7 +6,7 @@ import { RefreshControl, ScrollView } from "react-native";
 import { Alert, Button } from "@/components/atoms";
 import { canResetFlood } from "@aquarium/view-model";
 import { ScreenMessage } from "@/components/molecules";
-import { TelemetryDashboard } from "@/components/organisms";
+import { Co2Card, TelemetryDashboard } from "@/components/organisms";
 import { DeviceGate } from "@/components/utility/DeviceGate";
 import { useT } from "@/i18n/use-locale";
 import type { ReactNode } from "react";
@@ -64,7 +64,11 @@ const TelemetryContent = ({
           ) : null}
         </>
       ) : null}
-      {data ? <TelemetryDashboard snapshot={data} /> : null}
+      {data ? (
+        <TelemetryDashboard snapshot={data}>
+          <Co2Card transport={transport} metrics={data.co2} />
+        </TelemetryDashboard>
+      ) : null}
     </ScrollView>
   );
 };
