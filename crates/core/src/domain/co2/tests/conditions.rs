@@ -267,6 +267,27 @@ fn wet_flood_probes_are_known_and_block_as_a_leak() {
 }
 
 #[test]
+fn wet_flood_probes_are_a_leak_without_the_collector_flag() {
+    for probes in [
+        FloodProbes {
+            reservoir: true,
+            sump: false,
+        },
+        FloodProbes {
+            reservoir: false,
+            sump: true,
+        },
+    ] {
+        let mut snapshot = running();
+        snapshot.flood.probes = Some(probes);
+        snapshot.leak_detected = false;
+        snapshot.flood.latched = false;
+
+        assert!(conditions(&snapshot).leak, "{probes:?}");
+    }
+}
+
+#[test]
 fn the_empty_snapshot_blocks_through_the_return_pump() {
     let mapped = conditions(&TankTelemetryDto::empty());
 

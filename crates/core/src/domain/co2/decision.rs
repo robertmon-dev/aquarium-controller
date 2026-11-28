@@ -93,7 +93,9 @@ impl Co2Conditions {
             operation_active: pumps.operation_state != OperationState::Idle,
             tank_overflow: levels.available && (levels.main_tank.wet || levels.main_tank.faulty),
             circulation_starved: pumps.circulation_starved,
-            leak: snapshot.leak_detected || snapshot.flood.latched,
+            leak: snapshot.leak_detected
+                || snapshot.flood.latched
+                || snapshot.flood.probes.is_some_and(|probes| probes.wet()),
             flood_known: snapshot.flood.probes.is_some(),
             snapshot_fresh,
         }
