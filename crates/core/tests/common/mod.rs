@@ -6,6 +6,12 @@ mod reservoir;
 pub use co2::*;
 pub use reservoir::*;
 
+#[cfg(feature = "openapi")]
+mod openapi;
+#[cfg(feature = "openapi")]
+#[allow(unused_imports)]
+pub use openapi::*;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;

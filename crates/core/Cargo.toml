@@ -21,3 +21,12 @@ openapi = ["dep:utoipa"]
 [dev-dependencies]
 tracing = { version = "0.1", features = ["std"] }
 tokio = { version = "1.40", features = ["rt", "macros", "time", "net", "io-util", "sync", "test-util"] }
+jsonschema = { version = "0.61.2", default-features = false }
+
+[[test]]
+name = "openapi_document"
+required-features = ["openapi"]
+
+[[test]]
+name = "openapi_routes"
+required-features = ["openapi"]

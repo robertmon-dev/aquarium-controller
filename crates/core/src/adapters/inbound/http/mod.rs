@@ -2,6 +2,8 @@ pub mod api;
 pub mod auth;
 pub mod cors;
 pub mod handlers;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 pub mod routes;
 pub mod sse;
 
