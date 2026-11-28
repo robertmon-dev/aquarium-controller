@@ -16,3 +16,8 @@ dist/
 packages/api-client/src/generated/
 
 docs/
+
+.tscircuit/
+
+.direnv/
+.envrc
