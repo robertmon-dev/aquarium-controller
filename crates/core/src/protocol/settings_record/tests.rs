@@ -225,3 +225,114 @@ mod lighting {
         assert_eq!(decode_lighting(bytes), None);
     }
 }
+
+mod co2 {
+    use super::super::{
+        decode_co2_lockout, decode_co2_settings, encode_co2_lockout, encode_co2_settings,
+        CO2_LOCKOUT_RECORD_KEY, CO2_SETTINGS_RECORD_KEY,
+    };
+    use crate::domain::co2::{Co2Lockout, Co2Settings, PhLatch};
+
+    const NVS_KEY_MAX_LEN: usize = 15;
+
+    fn settings() -> Co2Settings {
+        Co2Settings {
+            open_before_sunrise_min: 90,
+            close_before_sunset_min: 45,
+            ph_floor: 6.35,
+            ph_trip_s: 120,
+        }
+    }
+
+    #[test]
+    fn the_record_keys_fit_an_nvs_key() {
+        assert!(CO2_SETTINGS_RECORD_KEY.len() <= NVS_KEY_MAX_LEN);
+        assert!(CO2_LOCKOUT_RECORD_KEY.len() <= NVS_KEY_MAX_LEN);
+        assert_ne!(CO2_SETTINGS_RECORD_KEY, CO2_LOCKOUT_RECORD_KEY);
+    }
+
+    #[test]
+    fn settings_round_trip_bit_for_bit() {
+        let bytes = encode_co2_settings(&settings()).expect("encodes");
+
+        let restored = decode_co2_settings(&bytes).expect("decodes");
+
+        assert_eq!(restored, settings());
+        assert_eq!(restored.ph_floor.to_bits(), settings().ph_floor.to_bits());
+    }
+
+    #[test]
+    fn the_settings_record_layout_is_stable() {
+        let bytes = br#"{"version":1,"open_before_sunrise_min":60,"close_before_sunset_min":60,"ph_floor":1087163597,"ph_trip_s":60}"#;
+
+        assert_eq!(decode_co2_settings(bytes), Some(Co2Settings::DEFAULT));
+    }
+
+    #[test]
+    fn settings_outside_their_limits_are_not_restored() {
+        let mut broken = settings();
+        broken.ph_floor = 9.0;
+        let bytes = encode_co2_settings(&broken).expect("encodes");
+
+        assert_eq!(decode_co2_settings(&bytes), None);
+    }
+
+    #[test]
+    fn a_settings_record_from_another_version_is_not_restored() {
+        let bytes = br#"{"version":2,"open_before_sunrise_min":60,"close_before_sunset_min":60,"ph_floor":1087163597,"ph_trip_s":60}"#;
+
+        assert_eq!(decode_co2_settings(bytes), None);
+    }
+
+    #[test]
+    fn a_lockout_round_trips_with_and_without_a_latch() {
+        for lockout in [
+            Co2Lockout::default(),
+            Co2Lockout::SAFE,
+            Co2Lockout {
+                manual_lock: false,
+                ph_latch: Some(PhLatch {
+                    tripped_at_epoch_s: Some(1_796_380_000),
+                    ph: 6.31,
+                }),
+            },
+            Co2Lockout {
+                manual_lock: true,
+                ph_latch: Some(PhLatch {
+                    tripped_at_epoch_s: None,
+                    ph: 6.31,
+                }),
+            },
+        ] {
+            let bytes = encode_co2_lockout(&lockout).expect("encodes");
+
+            assert_eq!(decode_co2_lockout(&bytes), Some(lockout));
+        }
+    }
+
+    #[test]
+    fn the_lockout_record_layout_is_stable() {
+        let bytes = br#"{"version":1,"manual_lock":false,"ph_latch":{"tripped_at_epoch_s":null,"ph":1086953882}}"#;
+
+        assert_eq!(
+            decode_co2_lockout(bytes),
+            Some(Co2Lockout {
+                manual_lock: false,
+                ph_latch: Some(PhLatch {
+                    tripped_at_epoch_s: None,
+                    ph: 6.3,
+                }),
+            })
+        );
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_lockout_record_is_not_restored() {
+        assert_eq!(decode_co2_lockout(b"{\"version\":1,\"manual_lock\""), None);
+        assert_eq!(
+            decode_co2_lockout(br#"{"version":2,"manual_lock":false,"ph_latch":null}"#),
+            None
+        );
+        assert_eq!(decode_co2_lockout(b"not json"), None);
+    }
+}
