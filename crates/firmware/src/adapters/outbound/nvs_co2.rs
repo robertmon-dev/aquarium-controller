@@ -4,7 +4,6 @@ pub use hw::NvsCo2Store;
 #[cfg(target_os = "espidf")]
 mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
-    use esp_idf_svc::sys::EspError;
 
     use aquarium_core::domain::co2::{Co2Lockout, Co2Settings};
     use aquarium_core::ports::outbound::Co2Persistence;
@@ -23,12 +22,19 @@ mod hw {
     }
 
     impl NvsCo2Store {
-        pub fn new(partition: Option<EspDefaultNvsPartition>) -> Result<Self, EspError> {
-            Ok(Self {
-                nvs: partition
-                    .map(|partition| EspNvs::new(partition, NAMESPACE, true))
-                    .transpose()?,
-            })
+        pub fn new(partition: Option<EspDefaultNvsPartition>) -> Self {
+            Self {
+                nvs: partition.and_then(|partition| {
+                    EspNvs::new(partition, NAMESPACE, true)
+                        .map_err(|error| {
+                            tracing::error!(
+                                %error,
+                                "CO2 NVS namespace unavailable, CO2 starts manually locked"
+                            );
+                        })
+                        .ok()
+                }),
+            }
         }
 
         fn nvs(&self) -> Result<&EspNvs<NvsDefault>, &'static str> {
