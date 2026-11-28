@@ -23,6 +23,7 @@ pub(super) struct Output {
 pub(super) struct State {
     pub(super) settings: Co2Settings,
     pub(super) lockout: Co2Lockout,
+    pub(super) lockout_unsaved: bool,
     pub(super) forced: Option<StoredOverride>,
     pub(super) observation: Option<Co2Observation>,
     pub(super) output: Option<Output>,
@@ -35,6 +36,7 @@ impl State {
         Self {
             settings,
             lockout,
+            lockout_unsaved: false,
             forced: None,
             observation: None,
             output: None,

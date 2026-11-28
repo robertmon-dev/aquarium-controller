@@ -176,6 +176,93 @@ async fn a_failed_latch_write_still_closes_the_valve() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_latch_that_missed_nvs_is_written_on_a_later_pass_and_survives_a_restart() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 61), Some(EPOCH + 61));
+    assert_eq!(service.status().ph_latch, latched(6.2, Some(EPOCH + 60)));
+    assert_eq!(store.lockout(), None);
+
+    store.fail_writes(false);
+    service.observe_fresh(HEALTHY, at(start, 62), Some(EPOCH + 62));
+
+    assert_eq!(
+        store.lockout(),
+        Some(Co2Lockout {
+            manual_lock: false,
+            ph_latch: latched(6.2, Some(EPOCH + 60)),
+        })
+    );
+    let restarted = service_on(&store);
+    assert_eq!(restarted.status().ph_latch, latched(6.2, Some(EPOCH + 60)));
+    restarted.observe_fresh(HEALTHY, at(start, 63), Some(EPOCH + 63));
+    assert_eq!(restarted.decide(Some(NOON_IN_JUNE), at(start, 63)), PH_LOW);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_latch_already_in_nvs_is_not_written_again() {
+    let store = VolatileCo2Store::default();
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
+    store.put_lockout(Co2Lockout::SAFE);
+
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 61), Some(EPOCH + 61));
+
+    assert_eq!(store.lockout(), Some(Co2Lockout::SAFE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lock_written_later_carries_the_latch_that_missed_nvs() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
+    store.fail_writes(false);
+
+    service
+        .set_lock(true)
+        .expect("the store accepts writes again");
+
+    assert_eq!(
+        store.lockout(),
+        Some(Co2Lockout {
+            manual_lock: true,
+            ph_latch: latched(6.2, Some(EPOCH + 60)),
+        })
+    );
+    store.put_lockout(Co2Lockout::SAFE);
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 61), Some(EPOCH + 61));
+    assert_eq!(store.lockout(), Some(Co2Lockout::SAFE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn clearing_a_latch_that_missed_nvs_leaves_nothing_to_write() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
+    service.observe_fresh(HEALTHY, at(start, 61), Some(EPOCH + 61));
+    store.fail_writes(false);
+
+    service.clear_ph_latch().expect("pH is above the floor");
+
+    assert_eq!(store.lockout(), Some(Co2Lockout::default()));
+    store.put_lockout(Co2Lockout::SAFE);
+    service.observe_fresh(HEALTHY, at(start, 62), Some(EPOCH + 62));
+    assert_eq!(store.lockout(), Some(Co2Lockout::SAFE));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_latch_from_nvs_closes_the_valve_from_the_start() {
     let store = VolatileCo2Store::default();
     store.put_lockout(Co2Lockout {

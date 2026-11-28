@@ -104,17 +104,22 @@ impl<P: Co2Persistence> Co2Service<P> {
         let trip = Duration::from_secs(u64::from(state.settings.ph_trip_s));
         let tripped = state.trip.update(ph, floor, trip, now);
 
-        let Some(ph) = ph.filter(|_| tripped && state.lockout.ph_latch.is_none()) else {
+        if let Some(ph) = ph.filter(|_| tripped && state.lockout.ph_latch.is_none()) {
+            state.lockout.ph_latch = Some(PhLatch {
+                tripped_at_epoch_s: epoch_s,
+                ph,
+            });
+            state.lockout_unsaved = true;
+            tracing::warn!(ph, "CO2 closed by the pH latch");
+        }
+
+        if !state.lockout_unsaved {
             return;
-        };
+        }
 
-        state.lockout.ph_latch = Some(PhLatch {
-            tripped_at_epoch_s: epoch_s,
-            ph,
-        });
-        tracing::warn!(ph, "CO2 closed by the pH latch");
+        let lockout = state.lockout;
 
-        if let Err(reason) = self.persistence.store_lockout(&state.lockout) {
+        if let Err(reason) = self.commit_lockout(&mut state, lockout) {
             tracing::error!(reason, "CO2 pH latch not persisted, holding it in RAM");
         }
     }
@@ -202,8 +207,7 @@ impl<P: Co2Persistence> Co2Service<P> {
                 ..state.lockout
             };
 
-            self.persistence.store_lockout(&lockout)?;
-            state.lockout = lockout;
+            self.commit_lockout(&mut state, lockout)?;
             state.status(now)
         };
 
@@ -233,11 +237,9 @@ impl<P: Co2Persistence> Co2Service<P> {
                 ph_latch: None,
                 ..state.lockout
             };
-            self.persistence
-                .store_lockout(&lockout)
+            self.commit_lockout(&mut state, lockout)
                 .map_err(Co2LatchError::NotPersisted)?;
 
-            state.lockout = lockout;
             state.trip.reset();
             state.status(now)
         };
@@ -245,6 +247,14 @@ impl<P: Co2Persistence> Co2Service<P> {
         self.notify.notify_one();
 
         Ok(status)
+    }
+
+    fn commit_lockout(&self, state: &mut State, lockout: Co2Lockout) -> Result<(), &'static str> {
+        self.persistence.store_lockout(&lockout)?;
+        state.lockout = lockout;
+        state.lockout_unsaved = false;
+
+        Ok(())
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
