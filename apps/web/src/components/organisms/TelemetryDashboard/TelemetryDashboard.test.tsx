@@ -119,4 +119,16 @@ describe("TelemetryDashboard", () => {
     await waitFor(() => expect(screen.getByText("26.50")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("puts the co2 card it is given into the grid", async () => {
+    render(
+      <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
+        <TelemetryDashboard snapshot={snapshot()}>
+          <p>co2 controls</p>
+        </TelemetryDashboard>
+      </LocaleProvider>,
+    );
+
+    expect(await screen.findByText("co2 controls")).toBeTruthy();
+  });
 });
