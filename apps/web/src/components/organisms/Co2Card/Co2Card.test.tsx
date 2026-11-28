@@ -6,8 +6,14 @@ import type {
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Co2Card } from "./Co2Card";
 
 const metrics: Co2MetricsDto = {
@@ -135,7 +141,21 @@ const latchedStatus: Co2StatusDto = {
   ph_latch: { tripped_at_epoch_s: null, ph: 6.31 },
 };
 
+const heldOpen: Co2MetricsDto = {
+  ...metrics,
+  solenoid_open: true,
+  reason: null,
+  mode: "manual_on",
+};
+
+const countdown = () =>
+  screen.getByText(/back to the cycle in/).textContent ?? "";
+
 describe("Co2Card", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("says why the valve is closed and will not hold it open past a blocker", async () => {
     renderCard(
       { ...metrics, reason: "return_off" },
@@ -322,6 +342,44 @@ describe("Co2Card", () => {
     expect(
       screen.getByRole("button", { name: "hold open" }),
     ).toHaveProperty("disabled", true);
+  });
+
+  it("counts a renewed hold down from the full time again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderCard(heldOpen, {
+      ...status,
+      open: true,
+      reason: null,
+      mode: "manual_on",
+      override_expires_in_s: 3600,
+    });
+
+    await waitFor(() => expect(countdown()).toMatch(/in (1h 00m|59m 5\ds)$/));
+
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(countdown()).toMatch(/in (50m 0|49m 5)\ds$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "hold open" }));
+
+    await waitFor(() => expect(countdown()).toMatch(/in (1h 00m|59m 5\ds)$/));
+  });
+
+  it("follows the clock when the timers were held back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderCard(heldOpen, {
+      ...status,
+      open: true,
+      reason: null,
+      mode: "manual_on",
+      override_expires_in_s: 3600,
+    });
+
+    await waitFor(() => expect(countdown()).toMatch(/in (1h 00m|59m 5\ds)$/));
+
+    vi.setSystemTime(Date.now() + 1_800_000);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(countdown()).toMatch(/in (30m 0|29m 5)\ds$/);
   });
 
   it("believes telemetry about the valve fault, not a status it read earlier", async () => {

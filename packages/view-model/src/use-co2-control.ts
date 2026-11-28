@@ -20,7 +20,7 @@ import {
   type Co2Permissions,
   type Co2View,
 } from "./co2";
-import { useCountdown } from "./use-countdown";
+import { useDeadlineCountdown } from "./use-deadline-countdown";
 
 export interface Co2Control extends Co2Permissions {
   view: Co2View;
@@ -65,9 +65,13 @@ export function useCo2Control(
   }, [signature, available, refetch]);
 
   const view = co2View(metrics, status.data ?? null);
-  const remaining = useCountdown(view.overrideExpiresInS, () => {
-    void refetch();
-  });
+  const remaining = useDeadlineCountdown(
+    view.overrideExpiresInS,
+    status.dataUpdatedAt,
+    () => {
+      void refetch();
+    },
+  );
 
   const mutations = [setOverride, clearOverride, setLock, clearPhLatch];
   const busy = mutations.some((mutation) => mutation.isPending);

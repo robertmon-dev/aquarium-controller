@@ -51,6 +51,8 @@ export type { DurationChoice } from "./lighting-request";
 export { streamBadge } from "./stream-badge";
 
 export { useCountdown } from "./use-countdown";
+export { remainingSeconds } from "./countdown";
+export { useDeadlineCountdown } from "./use-deadline-countdown";
 
 export { initialStreamState, streamReducer } from "./stream-reducer";
 export type { StreamAction, StreamStatus } from "./stream-reducer";
