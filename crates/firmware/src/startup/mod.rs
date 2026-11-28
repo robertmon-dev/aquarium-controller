@@ -1,3 +1,4 @@
+mod co2;
 mod control;
 mod lighting;
 mod monitoring;
@@ -6,13 +7,9 @@ mod sensors;
 
 use anyhow::Context;
 use aquarium_core::adapters::inbound::http::{self, HttpConfig};
-use aquarium_core::adapters::outbound::memory::{
-    InMemoryTelemetryStore, InMemoryWaterLevelStore, VolatileCo2Store,
-};
-use aquarium_core::application::co2::Co2Service;
+use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
-use aquarium_core::domain::co2::Co2Settings;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use std::future::Future;
 use std::pin::Pin;
@@ -21,6 +18,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing::info;
 
+use self::co2::Co2;
 use self::control::{Heaters, Pumps, Reservoir};
 use self::lighting::{Lighting, SumpLight};
 use self::monitoring::{health_watch, nvs_unavailable_alarm, Supervised};
@@ -104,6 +102,8 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
     let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store)?;
+    let co2 = Co2::load(nvs_partition.clone())?;
+    let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock))?;
 
     let (fill_events, fill_events_rx) = network::export_events();
     let reservoir = Reservoir::load(nvs_partition, Arc::clone(&clock), fill_events);
@@ -116,6 +116,9 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     }
     if heater_task.is_some() {
         heartbeats.push(Arc::clone(&heaters.heartbeat));
+    }
+    if co2_task.is_some() {
+        heartbeats.push(Arc::clone(&co2.heartbeat));
     }
     if pumps.automated && relays.is_some() {
         heartbeats.push(Arc::clone(&pumps.heartbeat));
@@ -151,7 +154,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                 pumps: Arc::clone(&pumps.service),
                 reservoir: Arc::clone(&reservoir.service),
                 sump_light: Arc::clone(&sump_light.service),
-                co2: None::<Arc<Co2Service<VolatileCo2Store>>>,
+                co2: co2.status_source(),
             },
             Arc::clone(&store),
             TelemetryConfig {
@@ -172,6 +175,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&heaters.republish),
             Arc::clone(&pumps.republish),
             Arc::clone(&reservoir.republish),
+            Arc::clone(&co2.republish),
         )),
         (Some(_), false) => {
             info!("Telemetry collector built but not sampling");
@@ -190,11 +194,6 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         None
     };
 
-    let co2 = Arc::new(Co2Service::new(
-        Co2Settings::DEFAULT,
-        VolatileCo2Store::default(),
-    ));
-
     let server = match (listener, components.http.is_running()) {
         (Some(listener), true) => Some(http::run(
             listener,
@@ -205,7 +204,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&pumps.service),
             Arc::clone(&reservoir.service),
             Arc::clone(&sump_light.service),
-            co2,
+            Arc::clone(&co2.service),
             HttpConfig {
                 token: SETTINGS.http.token.expose(),
                 max_connections: SETTINGS.http.max_connections,
@@ -231,6 +230,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         optional(export_loop),
         optional(server),
         optional(heater_task),
+        optional(co2_task),
         flood_task,
         optional(pump_task),
         optional(reservoir_task),

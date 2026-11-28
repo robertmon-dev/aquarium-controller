@@ -49,7 +49,8 @@ pub(super) async fn nvs_unavailable_alarm(error: EspError) {
         error!(
             %error,
             "NVS partition unusable and left untouched: defaults in use, nothing is saved, \
-             pump and barrel automation stopped; erase it deliberately as described in the README"
+             pump and barrel automation stopped, CO2 locked; erase it deliberately as described \
+             in the README"
         );
     }
 }

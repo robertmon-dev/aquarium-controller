@@ -134,6 +134,7 @@ where
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
     mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G>,
     lighting_changed: Arc<Notify>,
@@ -141,6 +142,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
     heaters_changed: Arc<Notify>,
     pumps_changed: Arc<Notify>,
     reservoir_changed: Arc<Notify>,
+    co2_changed: Arc<Notify>,
 ) where
     R: TemperatureReader,
     C: Clock,
@@ -167,6 +169,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
             _ = heaters_changed.notified() => collector.republish(),
             _ = pumps_changed.notified() => collector.republish(),
             _ = reservoir_changed.notified() => collector.republish(),
+            _ = co2_changed.notified() => collector.republish(),
         }
     }
 }
