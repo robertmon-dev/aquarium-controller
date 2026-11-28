@@ -5,4 +5,5 @@ mod harness;
 mod latch;
 mod republish;
 mod run;
+mod safety;
 mod service;

@@ -1,8 +1,8 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::fixtures::running;
-use super::harness::{expect_republish, settle, spawn_loop, spawn_with, NoonInJune, EPOCH, TIMING};
+use super::fixtures::{running, NOON_IN_JUNE};
+use super::harness::{expect_republish, settle, spawn_loop, spawn_with, FixedClock, EPOCH, TIMING};
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::PumpService;
 use crate::domain::co2::{Co2Mode, Co2OverrideState, Co2Reason, Co2SettingsPatch, Co2Window};
@@ -360,7 +360,7 @@ async fn pumps_without_supervision_keep_the_valve_closed() {
     let pumps = PumpService::new(
         PumpSettings::DEFAULT,
         VolatilePumpStore::default(),
-        NoonInJune,
+        FixedClock(NOON_IN_JUNE),
         None,
     );
     let subject = spawn_loop();
