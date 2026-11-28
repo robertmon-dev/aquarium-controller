@@ -130,6 +130,7 @@ export {
   co2SettingsFormMessages,
   co2SettingsFormSchema,
   EMPTY_CO2_SETTINGS_FORM,
+  isEmptyCo2SettingsPatch,
   MAX_CO2_OFFSET_MIN,
   MAX_PH_FLOOR,
   MAX_PH_TRIP_S,

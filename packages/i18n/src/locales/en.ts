@@ -338,6 +338,8 @@ export const en = {
       offsetRange: "must be between 0 and 180 minutes",
       floorRange: "pH floor must be between 5.5 and 7.5",
       tripRange: "must be between 10 and 600 seconds",
+      windowOrder:
+        "these offsets would leave a month in which the co2 window does not open before it closes",
     },
   },
 

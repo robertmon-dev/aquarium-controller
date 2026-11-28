@@ -44,13 +44,14 @@ export function co2SettingsFormMessages(
   };
 }
 
+const PLAIN_NUMBER = /^\d+(?:[.,]\d+)?$/;
+
 const decimal = (message: string) =>
   z
     .string()
     .trim()
-    .refine((value) => value !== "", message)
-    .transform((value) => Number(value.replace(",", ".")))
-    .refine((value) => Number.isFinite(value), message);
+    .regex(PLAIN_NUMBER, message)
+    .transform((value) => Number(value.replace(",", ".")));
 
 const whole = (
   m: Co2SettingsFormMessages,
@@ -110,4 +111,8 @@ export function toCo2SettingsPatch(
         : null,
     ph_trip_s: changedWhole(parsed.phTripS, current.ph_trip_s),
   };
+}
+
+export function isEmptyCo2SettingsPatch(patch: Co2SettingsPatch): boolean {
+  return Object.values(patch).every((value) => value === null);
 }

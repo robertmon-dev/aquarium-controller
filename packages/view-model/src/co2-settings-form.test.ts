@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   co2SettingsFormMessages,
   co2SettingsFormSchema,
+  isEmptyCo2SettingsPatch,
   toCo2SettingsFormValues,
   toCo2SettingsPatch,
   type Co2SettingsFormValues,
@@ -66,7 +67,7 @@ describe("co2SettingsFormSchema", () => {
     expect(firstMessage({ openBeforeSunriseMin: "181" })).toBe(
       messages.offsetRange,
     );
-    expect(firstMessage({ closeBeforeSunsetMin: "-1" })).toBe(
+    expect(firstMessage({ closeBeforeSunsetMin: "999" })).toBe(
       messages.offsetRange,
     );
   });
@@ -91,6 +92,29 @@ describe("co2SettingsFormSchema", () => {
   it("rejects an empty field and text where a number belongs", () => {
     expect(firstMessage({ phFloor: "" })).toBe(messages.numberRequired);
     expect(firstMessage({ phTripS: "abc" })).toBe(messages.numberRequired);
+  });
+});
+
+describe("number fields", () => {
+  it.each(["1e2", "0x10", "6 0", "60.5.1", "+60", "-60", ".5", "60.", "6,,0"])(
+    "do not take %s for a number",
+    (text) => {
+      for (const name of ["phTripS", "phFloor"] as const) {
+        expect(firstMessage({ [name]: text })).toBe(messages.numberRequired);
+      }
+    },
+  );
+
+  it("take digits with spaces around them", () => {
+    const parsed = schema.safeParse(
+      values({ phFloor: " 6,25 ", phTripS: " 090 " }),
+    );
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.phFloor).toBeCloseTo(6.25);
+      expect(parsed.data.phTripS).toBe(90);
+    }
   });
 });
 
@@ -134,5 +158,21 @@ describe("toCo2SettingsPatch", () => {
     expect(toCo2SettingsPatch(parse({ phFloor: "6.2" }), current).ph_floor).toBe(
       6.2,
     );
+  });
+
+  it("tells a patch that changes nothing from one that does", () => {
+    expect(isEmptyCo2SettingsPatch(toCo2SettingsPatch(parse(), current))).toBe(
+      true,
+    );
+    expect(
+      isEmptyCo2SettingsPatch(
+        toCo2SettingsPatch(parse({ phFloor: "6,40" }), current),
+      ),
+    ).toBe(true);
+    expect(
+      isEmptyCo2SettingsPatch(
+        toCo2SettingsPatch(parse({ openBeforeSunriseMin: "0" }), current),
+      ),
+    ).toBe(false);
   });
 });

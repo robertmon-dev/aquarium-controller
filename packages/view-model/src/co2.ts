@@ -17,6 +17,9 @@ import type { StatusTone } from "./semantics";
 export const MAX_CO2_OVERRIDE_S = 14_400;
 export const CO2_DEFAULT_OVERRIDE_S = 3_600;
 
+const CO2_WINDOW_REJECTION =
+  "the CO2 window must open before it closes in every month";
+
 export const CO2_REASONS: readonly Co2Reason[] = [
   "manual_lock",
   "ph_low",
@@ -273,6 +276,11 @@ export function describeCo2Failure(error: unknown, t: Translate): string {
   if (error.status === 500) return t("co2.notStored");
 
   const detail = error.detail?.trim();
+
+  if (error.status === 400 && detail === CO2_WINDOW_REJECTION) {
+    return t("co2.validation.windowOrder");
+  }
+
   return detail !== undefined && detail !== "" ? detail : error.message;
 }
 

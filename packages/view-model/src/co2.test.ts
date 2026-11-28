@@ -499,6 +499,22 @@ describe("describeCo2Failure", () => {
     expect(describeCo2Failure(error, t)).toBe(t("deviceForm.tokenRejected"));
   });
 
+  it("translates the refusal of a window that would never open", () => {
+    const error = new ApiError(
+      "status",
+      "device returned 400",
+      400,
+      "the CO2 window must open before it closes in every month",
+    );
+
+    expect(describeCo2Failure(error, t)).toBe(
+      "these offsets would leave a month in which the co2 window does not open before it closes",
+    );
+    expect(describeCo2Failure(error, translator("pl"))).toBe(
+      "przy tych przesunięciach w którymś miesiącu okno CO2 nie otwierałoby się przed zamknięciem",
+    );
+  });
+
   it("says the device could not be reached instead of blaming a refusal", () => {
     const error = new ApiError(
       "transport",

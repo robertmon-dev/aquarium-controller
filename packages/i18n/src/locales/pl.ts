@@ -342,6 +342,8 @@ export const pl: DeepString<typeof en> = {
       offsetRange: "wartość musi mieścić się w zakresie 0–180 minut",
       floorRange: "próg pH musi mieścić się w zakresie 5,5–7,5",
       tripRange: "wartość musi mieścić się w zakresie 10–600 sekund",
+      windowOrder:
+        "przy tych przesunięciach w którymś miesiącu okno CO2 nie otwierałoby się przed zamknięciem",
     },
   },
 
