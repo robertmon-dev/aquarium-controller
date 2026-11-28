@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::domain::calibration::{Calibration, PhCalibration};
-use crate::domain::co2::{Co2Lockout, Co2Settings, PhLatch};
+use crate::domain::co2::{plausible_ph, Co2Lockout, Co2Settings, PhLatch};
 use crate::domain::heater::{HeaterSettings, ZoneSettings};
 use crate::domain::lighting::LightingPalette;
 
@@ -215,12 +215,17 @@ pub fn decode_co2_lockout(bytes: &[u8]) -> Option<Co2Lockout> {
         return None;
     }
 
+    let ph_latch = match record.ph_latch {
+        Some(latch) => Some(PhLatch {
+            tripped_at_epoch_s: latch.tripped_at_epoch_s,
+            ph: plausible_ph(f32::from_bits(latch.ph))?,
+        }),
+        None => None,
+    };
+
     Some(Co2Lockout {
         manual_lock: record.manual_lock,
-        ph_latch: record.ph_latch.map(|latch| PhLatch {
-            tripped_at_epoch_s: latch.tripped_at_epoch_s,
-            ph: f32::from_bits(latch.ph),
-        }),
+        ph_latch,
     })
 }
 
