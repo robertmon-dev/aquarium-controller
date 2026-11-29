@@ -151,7 +151,7 @@
           "co2"
         ],
         "summary": "Set the manual lock",
-        "description": "`{\"locked\":true}` keeps the valve closed until unlocked. The lock is stored in NVS and survives a restart.",
+        "description": "`{\"locked\":true}` keeps the valve closed until unlocked. The lock is stored in NVS and survives a restart. A lock takes effect at once, even when the NVS write fails; an unlock takes effect only once it is stored.",
         "operationId": "set_co2_lock",
         "requestBody": {
           "content": {
@@ -185,7 +185,7 @@
             }
           },
           "500": {
-            "description": "The lock could not be written to NVS",
+            "description": "The change could not be written to NVS. A lock still holds in RAM and the loop retries the write; an unlock leaves the lock on",
             "content": {
               "text/plain": {
                 "schema": {

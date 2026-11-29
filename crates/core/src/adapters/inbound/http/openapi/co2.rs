@@ -67,11 +67,11 @@ pub(super) fn clear_co2_override() {}
     path = "/api/co2/lock",
     tag = "co2",
     summary = "Set the manual lock",
-    description = "`{\"locked\":true}` keeps the valve closed until unlocked. The lock is stored in NVS and survives a restart.",
+    description = "`{\"locked\":true}` keeps the valve closed until unlocked. The lock is stored in NVS and survives a restart. A lock takes effect at once, even when the NVS write fails; an unlock takes effect only once it is stored.",
     request_body = SetCo2LockRequest,
     responses(
         (status = 200, description = "Valve status", body = Co2StatusDto),
-        (status = 500, description = "The lock could not be written to NVS", content_type = "text/plain", body = String)
+        (status = 500, description = "The change could not be written to NVS. A lock still holds in RAM and the loop retries the write; an unlock leaves the lock on", content_type = "text/plain", body = String)
     )
 )]
 pub(super) fn set_co2_lock() {}

@@ -148,13 +148,66 @@ async fn unlocking_is_allowed_under_any_blocker() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_lock_write_changes_nothing() {
+async fn a_failed_lock_write_still_locks_and_wakes_the_loop() {
     let store = VolatileCo2Store::default();
     store.fail_writes(true);
     let service = service_on(&store);
+    let signal = service.change_signal();
+    service.observe_fresh(HEALTHY, Instant::now(), None);
 
     assert!(service.set_lock(true).is_err());
-    assert!(!service.status().manual_lock);
+
+    tokio::time::timeout(Duration::from_millis(10), signal.notified())
+        .await
+        .expect("a lock held in RAM wakes the loop");
+    assert!(service.status().manual_lock);
+    assert_eq!(
+        service.decide(Some(NOON_IN_JUNE), Instant::now()),
+        Decision {
+            open: false,
+            reason: Some(Co2Reason::ManualLock),
+        }
+    );
+    assert_eq!(store.lockout(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lock_that_missed_nvs_is_written_on_a_later_pass() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+    let start = Instant::now();
+    assert!(service.set_lock(true).is_err());
+    service.observe_fresh(HEALTHY, start, None);
+    assert_eq!(store.lockout(), None);
+
+    store.fail_writes(false);
+    service.observe_fresh(HEALTHY, at(start, 1), None);
+
+    assert_eq!(
+        store.lockout(),
+        Some(Co2Lockout {
+            manual_lock: true,
+            ph_latch: None,
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unlock_after_a_lock_that_missed_nvs_is_stored() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+    assert!(service.set_lock(true).is_err());
+    store.fail_writes(false);
+
+    let status = service.set_lock(false).expect("stored");
+
+    assert!(!status.manual_lock);
+    assert_eq!(store.lockout(), Some(Co2Lockout::default()));
+    store.put_lockout(Co2Lockout::SAFE);
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+    assert_eq!(store.lockout(), Some(Co2Lockout::SAFE));
 }
 
 #[tokio::test(start_paused = true)]

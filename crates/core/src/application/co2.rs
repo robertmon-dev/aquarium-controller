@@ -210,7 +210,16 @@ impl<P: Co2Persistence> Co2Service<P> {
                 ..state.lockout
             };
 
-            self.commit_lockout(&mut state, lockout)?;
+            if locked && !state.lockout.manual_lock {
+                state.lockout = lockout;
+                state.lockout_unsaved = true;
+            }
+
+            if let Err(reason) = self.commit_lockout(&mut state, lockout) {
+                drop(state);
+                self.notify.notify_one();
+                return Err(reason);
+            }
             state.status(now)
         };
 

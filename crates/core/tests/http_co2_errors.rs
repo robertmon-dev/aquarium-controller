@@ -214,7 +214,7 @@ async fn a_patch_that_cannot_be_stored_is_a_server_error() {
 }
 
 #[tokio::test]
-async fn a_lock_that_cannot_be_stored_is_a_server_error() {
+async fn a_lock_that_cannot_be_stored_is_a_server_error_but_holds() {
     LocalSet::new()
         .run_until(async {
             let store = VolatileCo2Store::default();
@@ -224,7 +224,7 @@ async fn a_lock_that_cannot_be_stored_is_a_server_error() {
             let response = co2_put(addr, CO2_LOCK, r#"{"locked":true}"#).await;
 
             assert_refused(&response, 500, CO2_REFUSED);
-            assert!(!co2_status(addr).await.manual_lock);
+            assert!(co2_status(addr).await.manual_lock);
             assert_eq!(store.lockout(), None);
         })
         .await;
