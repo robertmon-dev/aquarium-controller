@@ -182,7 +182,7 @@ impl Settings {
                 reservoir: ComponentMode::Off,
                 lighting: ComponentMode::Off,
                 sump_light: ComponentMode::Off,
-                co2: ComponentMode::Running,
+                co2: ComponentMode::Off,
                 health: ComponentMode::Running,
             },
             wifi: WifiSettings {
