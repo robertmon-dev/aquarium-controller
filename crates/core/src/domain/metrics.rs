@@ -5,7 +5,7 @@ use super::heater::HeatersStatus;
 use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
 use super::reservoir::ReservoirTelemetry;
-use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 use std::fmt;
 
@@ -389,6 +389,11 @@ pub struct WaterLevelMetricsDto {
     #[serde(default = "assumed_available")]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
     pub available: bool,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub expander: Option<ExpanderStatus>,
 }
 
 const fn assumed_available() -> bool {
@@ -407,6 +412,7 @@ impl WaterLevelMetricsDto {
         reservoir_full: WaterLevelEntryDto::UNKNOWN,
         sensors_healthy: false,
         available: false,
+        expander: None,
     };
 }
 
@@ -444,6 +450,7 @@ impl From<&WaterLevelSnapshot> for WaterLevelMetricsDto {
             reservoir_full: entry(WaterLevelRole::ReservoirFull),
             sensors_healthy: snapshot.all_healthy(),
             available: true,
+            expander: None,
         }
     }
 }

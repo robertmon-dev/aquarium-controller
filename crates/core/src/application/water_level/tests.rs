@@ -1,8 +1,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use core::time::Duration;
+use tokio::time::Instant;
+
 use super::*;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+use crate::ports::outbound::PinsFault;
 
 struct FakePins {
     levels: Rc<RefCell<[bool; WaterLevelRole::COUNT]>>,
@@ -13,10 +17,11 @@ struct FakePins {
 impl WaterLevelPins for FakePins {
     fn read_raw(
         &mut self,
-    ) -> Result<[(WaterLevelRole, bool); WaterLevelRole::COUNT], &'static str> {
+        _now: Instant,
+    ) -> Result<[(WaterLevelRole, bool); WaterLevelRole::COUNT], PinsFault> {
         *self.reads.borrow_mut() += 1;
         if *self.failing.borrow() {
-            return Err("bus down");
+            return Err(PinsFault::Unavailable);
         }
         let levels = *self.levels.borrow();
         Ok(WaterLevelRole::ALL.map(|role| (role, levels[role.index()])))
@@ -45,6 +50,8 @@ const DEBOUNCE_THREE: FilterConfig = FilterConfig {
     flap_window_samples: 1_000,
     flap_max_transitions: u8::MAX,
 };
+
+const STALE: Duration = Duration::from_secs(1);
 
 struct Harness {
     levels: Rc<RefCell<[bool; WaterLevelRole::COUNT]>>,
@@ -82,8 +89,13 @@ impl Harness {
 fn every_tick_publishes_a_snapshot() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, IMMEDIATE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        IMMEDIATE,
+        STALE,
+    );
 
     sampler.tick();
     sampler.tick();
@@ -100,8 +112,13 @@ fn each_role_carries_its_own_level() {
     harness.set(WaterLevelRole::MainTank, true);
 
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, IMMEDIATE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        IMMEDIATE,
+        STALE,
+    );
 
     sampler.tick();
 
@@ -128,8 +145,13 @@ fn each_role_carries_its_own_level() {
 fn each_reading_is_tagged_with_the_role_it_describes() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, IMMEDIATE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        IMMEDIATE,
+        STALE,
+    );
 
     sampler.tick();
 
@@ -147,8 +169,13 @@ fn each_reading_is_tagged_with_the_role_it_describes() {
 fn the_published_level_is_filtered_not_raw() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, DEBOUNCE_THREE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
 
     for _ in 0..3 {
         sampler.tick();
@@ -179,7 +206,8 @@ fn the_published_level_is_filtered_not_raw() {
 fn polarity_is_applied_to_every_pin() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler = WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveLow, IMMEDIATE);
+    let mut sampler =
+        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveLow, IMMEDIATE, STALE);
 
     sampler.tick();
 
@@ -197,8 +225,13 @@ fn polarity_is_applied_to_every_pin() {
 fn nothing_is_published_until_every_sensor_has_settled() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, DEBOUNCE_THREE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
 
     sampler.tick();
     sampler.tick();
@@ -216,8 +249,13 @@ fn a_sensor_wet_at_boot_is_published_wet_on_the_first_snapshot() {
     let harness = Harness::new();
     harness.set(WaterLevelRole::SumpPump, true);
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, DEBOUNCE_THREE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
 
     for _ in 0..3 {
         sampler.tick();
@@ -235,8 +273,13 @@ fn a_sensor_wet_at_boot_is_published_wet_on_the_first_snapshot() {
 fn a_sensor_that_glitches_at_boot_holds_back_the_first_snapshot() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, DEBOUNCE_THREE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
 
     harness.set(WaterLevelRole::MainTank, true);
     sampler.tick();
@@ -259,8 +302,13 @@ fn an_implausible_pair_is_published_faulty() {
     let harness = Harness::new();
     harness.set(WaterLevelRole::SumpReturnLevel, true);
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, IMMEDIATE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        IMMEDIATE,
+        STALE,
+    );
 
     sampler.tick();
 
@@ -274,8 +322,13 @@ fn an_implausible_pair_is_published_faulty() {
 fn a_failed_read_publishes_nothing() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, IMMEDIATE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        IMMEDIATE,
+        STALE,
+    );
 
     sampler.tick();
     harness.fail(true);
@@ -302,8 +355,13 @@ fn a_failed_read_publishes_nothing() {
 fn a_failed_read_is_not_a_sample() {
     let harness = Harness::new();
     let sink = RecordingSink::default();
-    let mut sampler =
-        WaterLevelSampler::new(harness.pins(), &sink, Polarity::ActiveHigh, DEBOUNCE_THREE);
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
 
     sampler.tick();
     sampler.tick();
@@ -319,4 +377,67 @@ fn a_failed_read_is_not_a_sample() {
         1,
         "only real readings count towards settling"
     );
+}
+
+#[test]
+fn a_read_gap_shorter_than_stale_after_keeps_the_filters() {
+    let harness = Harness::new();
+    let sink = RecordingSink::default();
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
+    let t0 = Instant::now();
+
+    for step in 0..3 {
+        sampler.tick_at(t0 + Duration::from_millis(100 * step));
+    }
+    assert_eq!(sink.published.borrow().len(), 1);
+
+    harness.fail(true);
+    sampler.tick_at(t0 + Duration::from_millis(300));
+    harness.fail(false);
+    sampler.tick_at(t0 + Duration::from_millis(1_100));
+
+    assert_eq!(
+        sink.published.borrow().len(),
+        2,
+        "a gap that never let the levels go stale publishes on the next read"
+    );
+}
+
+#[test]
+fn a_read_gap_of_stale_after_restarts_the_filters() {
+    let harness = Harness::new();
+    let sink = RecordingSink::default();
+    let mut sampler = WaterLevelSampler::new(
+        harness.pins(),
+        &sink,
+        Polarity::ActiveHigh,
+        DEBOUNCE_THREE,
+        STALE,
+    );
+    let t0 = Instant::now();
+
+    for step in 0..3 {
+        sampler.tick_at(t0 + Duration::from_millis(100 * step));
+    }
+    harness.fail(true);
+    sampler.tick_at(t0 + Duration::from_millis(300));
+    harness.fail(false);
+
+    let resumed = t0 + Duration::from_millis(1_200);
+    sampler.tick_at(resumed);
+    sampler.tick_at(resumed + Duration::from_millis(100));
+    assert_eq!(
+        sink.published.borrow().len(),
+        1,
+        "levels that went stale must settle again before they are published"
+    );
+
+    sampler.tick_at(resumed + Duration::from_millis(200));
+    assert_eq!(sink.published.borrow().len(), 2);
 }

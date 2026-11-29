@@ -11,6 +11,7 @@ use crate::domain::reservoir::{
     RunningMarker,
 };
 use crate::domain::sump_light::SumpLightStatus;
+use crate::domain::water::{ExpanderState, ExpanderStatus};
 
 fn populated() -> TankTelemetryDto {
     let mut dto = TankTelemetryDto::empty();
@@ -337,6 +338,44 @@ fn the_leak_flag_and_water_sensor_health_ride_on_the_health_line() {
 
     assert!(health.contains("leak=true"), "got: {health}");
     assert!(health.contains("water_healthy=false"), "got: {health}");
+}
+
+#[test]
+fn the_expander_state_rides_on_the_health_line() {
+    for (state, ready) in [
+        (ExpanderState::Ready, true),
+        (ExpanderState::Unreachable, false),
+        (ExpanderState::Rejected, false),
+    ] {
+        let mut dto = populated();
+        dto.water_level.expander = Some(ExpanderStatus { state, restores: 4 });
+
+        let encoded = encode(&dto).expect("encodes");
+        let health = encoded
+            .lines()
+            .find(|line| line.starts_with("aquarium_health "))
+            .expect("a health line");
+
+        assert!(
+            health.contains(&format!("expander_ready={ready}")),
+            "got: {health}"
+        );
+        assert!(health.contains("expander_restores=4i"), "got: {health}");
+    }
+}
+
+#[test]
+fn no_expander_fields_without_an_expander_state() {
+    let mut dto = populated();
+    dto.water_level.expander = None;
+
+    let encoded = encode(&dto).expect("encodes");
+    let health = encoded
+        .lines()
+        .find(|line| line.starts_with("aquarium_health "))
+        .expect("a health line");
+
+    assert!(!health.contains("expander_"), "got: {health}");
 }
 
 #[test]

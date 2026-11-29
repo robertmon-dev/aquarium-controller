@@ -78,29 +78,25 @@ pub(super) fn analog(bus: SharedI2c<'static>) -> Option<AnalogFrontEnd<'static>>
 pub(super) fn levels(
     i2c: Option<&SharedI2c<'static>>,
     levels: Arc<InMemoryWaterLevelStore>,
-) -> anyhow::Result<Option<impl Future<Output = ()>>> {
+) -> Option<impl Future<Output = ()>> {
     let components = &SETTINGS.components;
-    let sampler = match i2c.filter(|_| components.water_level.is_initialized()) {
-        Some(bus) => Some(WaterLevelSampler::new(
-            Xkc25Adapter::new(level_expander(bus.clone())?, LEVEL_SENSOR_PINS),
-            levels,
-            SETTINGS.sensors.level.polarity,
-            SETTINGS.sensors.level.filter,
-        )),
-        None => None,
-    };
+    let bus = i2c.filter(|_| components.water_level.is_initialized())?;
+    let mut sampler = WaterLevelSampler::new(
+        Xkc25Adapter::new(level_expander(bus.clone()), LEVEL_SENSOR_PINS),
+        levels,
+        SETTINGS.sensors.level.polarity,
+        SETTINGS.sensors.level.filter,
+        SETTINGS.pumps.timing.level_stale,
+    );
 
-    Ok(match (sampler, components.water_level.is_running()) {
-        (Some(sampler), true) => {
-            info!("Water level sensors ready");
-            Some(level_task(sampler))
-        }
-        (Some(_), false) => {
-            info!("Water level inputs initialized but not sampling");
-            None
-        }
-        (None, _) => None,
-    })
+    if components.water_level.is_running() {
+        info!("Water level sensors ready");
+        Some(level_task(sampler))
+    } else {
+        sampler.tick();
+        info!("Water level inputs initialized but not sampling");
+        None
+    }
 }
 
 pub(super) fn calibration(

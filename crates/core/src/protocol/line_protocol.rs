@@ -5,6 +5,7 @@ use crate::domain::pump::{
     OperationEvent, OperationKind, OperationResult, OperationState, PumpsTelemetry, Supervision,
 };
 use crate::domain::reservoir::{FillEvent, FillTrigger};
+use crate::domain::water::ExpanderState;
 
 struct Fields(String);
 
@@ -140,6 +141,10 @@ fn health(snapshot: &TankTelemetryDto) -> Fields {
         fields.boolean("flood_sump", probes.sump);
     }
     fields.boolean("water_healthy", snapshot.water_level.sensors_healthy);
+    if let Some(expander) = snapshot.water_level.expander {
+        fields.boolean("expander_ready", expander.state == ExpanderState::Ready);
+        fields.integer("expander_restores", expander.restores);
+    }
     fields
 }
 

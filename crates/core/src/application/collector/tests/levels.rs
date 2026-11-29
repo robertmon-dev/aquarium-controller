@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::water::{ExpanderState, ExpanderStatus};
 
 #[tokio::test]
 async fn publishes_the_water_levels_from_the_source() {
@@ -212,4 +213,63 @@ async fn republish_keeps_the_last_water_levels() {
 
     let s = sink.last();
     assert!(s.water_level.main_tank.wet);
+}
+
+#[tokio::test]
+async fn the_expander_state_is_reported_without_fresh_levels() {
+    let sink = RecordingSink::default();
+    let status = ExpanderStatus {
+        state: ExpanderState::Unreachable,
+        restores: 2,
+    };
+    with_levels(&sink, FakeLevels::never_sampled().with_expander(status))
+        .sample()
+        .await;
+
+    let s = sink.last();
+    assert!(!s.water_level.available);
+    assert_eq!(s.water_level.expander, Some(status));
+}
+
+#[tokio::test]
+async fn the_expander_state_rides_along_with_fresh_levels() {
+    let sink = RecordingSink::default();
+    let status = ExpanderStatus {
+        state: ExpanderState::Ready,
+        restores: 1,
+    };
+    with_levels(&sink, FakeLevels::all_dry().with_expander(status))
+        .sample()
+        .await;
+
+    let s = sink.last();
+    assert!(s.water_level.available);
+    assert_eq!(s.water_level.expander, Some(status));
+}
+
+#[tokio::test]
+async fn no_expander_state_without_a_source_for_it() {
+    let sink = RecordingSink::default();
+    with_levels(&sink, FakeLevels::all_dry()).sample().await;
+
+    assert_eq!(sink.last().water_level.expander, None);
+}
+
+#[tokio::test]
+async fn the_expander_state_is_reported_with_stale_levels() {
+    let sink = RecordingSink::default();
+    let status = ExpanderStatus {
+        state: ExpanderState::Rejected,
+        restores: 5,
+    };
+    with_levels(
+        &sink,
+        FakeLevels::stale(WaterLevelSnapshot::dry()).with_expander(status),
+    )
+    .sample()
+    .await;
+
+    let s = sink.last();
+    assert!(!s.water_level.available);
+    assert_eq!(s.water_level.expander, Some(status));
 }

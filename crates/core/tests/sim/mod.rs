@@ -21,7 +21,8 @@ use aquarium_core::domain::water::{
 };
 use aquarium_core::ports::inbound::PumpControl;
 use aquarium_core::ports::outbound::{
-    Clock, PumpOutputs, PumpRecord, PumpStore, WaterLevelPins, WaterLevelSink, WaterLevelSource,
+    Clock, PinsFault, PumpOutputs, PumpRecord, PumpStore, WaterLevelPins, WaterLevelSink,
+    WaterLevelSource,
 };
 use aquarium_core::protocol::xkc_y25::{FilterConfig, Polarity};
 
@@ -1115,7 +1116,8 @@ struct SimPins(Water);
 impl WaterLevelPins for SimPins {
     fn read_raw(
         &mut self,
-    ) -> Result<[(WaterLevelRole, bool); WaterLevelRole::COUNT], &'static str> {
+        _now: Instant,
+    ) -> Result<[(WaterLevelRole, bool); WaterLevelRole::COUNT], PinsFault> {
         let mut aquarium = self.0.lock().expect("aquarium poisoned");
         Ok(WaterLevelRole::ALL.map(|role| (role, !aquarium.raw_wet(role))))
     }
@@ -1127,6 +1129,7 @@ struct Publisher {
     water: Water,
     levels: Arc<InMemoryWaterLevelStore>,
     sensors: Sensors,
+    level_stale: Duration,
     sampler: Option<(u32, Sampler)>,
 }
 
@@ -1159,6 +1162,7 @@ impl Publisher {
                             Arc::clone(&self.levels),
                             Polarity::ActiveLow,
                             filter,
+                            self.level_stale,
                         ),
                     ));
                 }
@@ -1283,6 +1287,7 @@ impl Sim {
             water: Arc::clone(&water),
             levels: Arc::clone(&levels),
             sensors: options.sensors,
+            level_stale: options.timing.level_stale,
             sampler: None,
         };
 

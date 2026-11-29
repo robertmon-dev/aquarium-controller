@@ -1,6 +1,7 @@
 pub mod ads1115;
 pub mod ds18b20;
 pub mod line_protocol;
+pub mod mcp23017;
 pub mod ph;
 pub mod pwm;
 pub mod settings_record;

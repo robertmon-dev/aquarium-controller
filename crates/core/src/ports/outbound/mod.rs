@@ -36,4 +36,4 @@ pub use telemetry::{
     TemperatureSampleSink,
 };
 pub use temperature::{TemperatureError, TemperatureReader, TemperatureSensorRole};
-pub use water_level::{LevelSample, WaterLevelPins, WaterLevelSink, WaterLevelSource};
+pub use water_level::{LevelSample, PinsFault, WaterLevelPins, WaterLevelSink, WaterLevelSource};

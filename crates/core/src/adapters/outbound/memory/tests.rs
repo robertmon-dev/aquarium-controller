@@ -98,13 +98,34 @@ mod water_level {
     use std::sync::Arc;
 
     use crate::adapters::outbound::memory::InMemoryWaterLevelStore;
-    use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+    use crate::domain::water::{
+        ExpanderState, ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState,
+    };
     use crate::ports::outbound::{WaterLevelSink, WaterLevelSource};
 
     fn snapshot_with_wet(role: WaterLevelRole) -> WaterLevelSnapshot {
         let mut snapshot = WaterLevelSnapshot::dry();
         snapshot.sensors[role.index()].state = WaterLevelState::Wet;
         snapshot
+    }
+
+    #[test]
+    fn keeps_the_last_reported_expander_status() {
+        let store = Arc::new(InMemoryWaterLevelStore::new());
+        assert_eq!(store.expander(), None);
+
+        let status = ExpanderStatus {
+            state: ExpanderState::Rejected,
+            restores: 2,
+        };
+        store.report_expander(ExpanderStatus {
+            state: ExpanderState::Unreachable,
+            restores: 0,
+        });
+        store.report_expander(status);
+
+        assert_eq!(store.expander(), Some(status));
+        assert_eq!(store.levels(), None, "a status is not a level sample");
     }
 
     #[test]
