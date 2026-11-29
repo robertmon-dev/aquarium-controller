@@ -58,15 +58,54 @@ async fn a_reading_above_the_margin_restarts_the_count() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stale_reading_restarts_the_count() {
+async fn a_stale_reading_pauses_the_count() {
     let mut trip = PhTrip::default();
     let start = Instant::now();
     trip.update(Some(6.2), FLOOR, TRIP, start);
 
     assert!(!trip.update(None, FLOOR, TRIP, at(start, 30)));
-    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 31)));
-    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 90)));
-    assert!(trip.update(Some(6.2), FLOOR, TRIP, at(start, 91)));
+    assert!(!trip.update(None, FLOOR, TRIP, at(start, 100)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 100)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 129)));
+    assert!(trip.update(Some(6.2), FLOOR, TRIP, at(start, 130)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn low_spells_split_by_stale_readings_add_up() {
+    let mut trip = PhTrip::default();
+    let start = Instant::now();
+
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, start));
+    assert!(!trip.update(None, FLOOR, TRIP, at(start, 50)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 70)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 79)));
+    assert!(trip.update(Some(6.2), FLOOR, TRIP, at(start, 80)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reading_inside_the_margin_does_not_resume_a_paused_count() {
+    let mut trip = PhTrip::default();
+    let start = Instant::now();
+    trip.update(Some(6.2), FLOOR, TRIP, start);
+    trip.update(None, FLOOR, TRIP, at(start, 50));
+
+    assert!(!trip.update(Some(6.42), FLOOR, TRIP, at(start, 60)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 100)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 109)));
+    assert!(trip.update(Some(6.2), FLOOR, TRIP, at(start, 110)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reading_above_the_margin_clears_a_paused_count() {
+    let mut trip = PhTrip::default();
+    let start = Instant::now();
+    trip.update(Some(6.2), FLOOR, TRIP, start);
+    trip.update(None, FLOOR, TRIP, at(start, 50));
+    trip.update(Some(6.46), FLOOR, TRIP, at(start, 60));
+
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 70)));
+    assert!(!trip.update(Some(6.2), FLOOR, TRIP, at(start, 129)));
+    assert!(trip.update(Some(6.2), FLOOR, TRIP, at(start, 130)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -123,17 +162,17 @@ async fn noise_around_the_floor_still_latches() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stale_ph_restarts_the_count() {
+async fn a_stale_ph_pauses_the_count() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
 
     service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
-    service.observe_fresh(with_ph(None), at(start, 30), Some(EPOCH));
-    service.observe_fresh(with_ph(Some(6.2)), at(start, 31), Some(EPOCH));
-    service.observe_fresh(with_ph(Some(6.2)), at(start, 90), Some(EPOCH));
+    service.observe_fresh(with_ph(None), at(start, 50), Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 70), Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 79), Some(EPOCH));
     assert_eq!(service.status().ph_latch, None);
 
-    service.observe_fresh(with_ph(Some(6.2)), at(start, 91), Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 80), Some(EPOCH));
     assert!(service.status().ph_latch.is_some());
 }
 

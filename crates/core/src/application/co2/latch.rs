@@ -6,6 +6,7 @@ use crate::domain::co2::PH_RESET_MARGIN;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct PhTrip {
+    counted: Duration,
     below_since: Option<Instant>,
 }
 
@@ -22,14 +23,25 @@ impl PhTrip {
                 self.below_since.get_or_insert(now);
             }
             Some(ph) if ph < floor + PH_RESET_MARGIN => {}
-            _ => self.below_since = None,
+            Some(_) => self.reset(),
+            None => {
+                if let Some(since) = self.below_since.take() {
+                    self.counted += now.saturating_duration_since(since);
+                }
+            }
         }
 
-        self.below_since
-            .is_some_and(|since| now.saturating_duration_since(since) >= trip)
+        self.elapsed(now) >= trip
     }
 
     pub(super) fn reset(&mut self) {
-        self.below_since = None;
+        *self = Self::default();
+    }
+
+    fn elapsed(&self, now: Instant) -> Duration {
+        self.counted
+            + self
+                .below_since
+                .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
     }
 }
