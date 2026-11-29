@@ -104,20 +104,15 @@ impl<P: Co2Persistence> Co2Service<P> {
 
     pub fn observe(&self, observation: Co2Observation, now: Instant, epoch_s: Option<u64>) {
         let mut state = self.lock();
-        state.observation = Some(observation);
-
-        let ph = observation.conditions_at(now).ph;
-        let counted_until = match (ph, observation.ph_valid_until) {
-            (None, Some(expired_at)) => expired_at.min(now),
-            _ => now,
-        };
+        let previous = state.observation.replace(observation);
         let floor = state.settings.ph_floor;
         let trip = Duration::from_secs(u64::from(state.settings.ph_trip_s));
-        let tripped = state.trip.update(ph, floor, trip, counted_until);
+        let tripped = state.trip.observe(previous, observation, floor, trip, now);
 
-        if let Some(ph) = ph.filter(|_| tripped && state.lockout.ph_latch.is_none()) {
+        if let Some((ph, at)) = tripped.filter(|_| state.lockout.ph_latch.is_none()) {
             state.lockout.ph_latch = Some(PhLatch {
-                tripped_at_epoch_s: epoch_s,
+                tripped_at_epoch_s: epoch_s
+                    .and_then(|epoch| epoch.checked_sub((now - at).as_secs())),
                 ph,
             });
             state.write_pending = true;

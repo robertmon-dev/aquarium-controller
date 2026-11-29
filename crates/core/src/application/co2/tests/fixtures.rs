@@ -65,6 +65,16 @@ pub(super) fn running() -> TankTelemetryDto {
 }
 
 impl TestService {
+    pub(super) fn sample_ph_for(&self, ph: f32, start: Instant, seconds: u64, epoch: Option<u64>) {
+        for offset in (0..seconds).step_by(5) {
+            self.observe_fresh(
+                with_ph(Some(ph)),
+                at(start, offset),
+                epoch.map(|s| s + offset),
+            );
+        }
+    }
+
     pub(super) fn observe_fresh(
         &self,
         conditions: Co2Conditions,

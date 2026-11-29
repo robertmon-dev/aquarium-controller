@@ -94,7 +94,7 @@ async fn a_latch_written_after_an_unreadable_boot_keeps_the_stored_reading() {
     let store = latched_store_unreadable_at_boot();
     let service = service_on(&store);
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.1)), start, None);
+    service.sample_ph_for(6.1, start, 60, None);
     store.fail_lockout_reads(false);
 
     service.observe_fresh(with_ph(Some(6.1)), at(start, 60), None);

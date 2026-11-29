@@ -115,7 +115,7 @@ async fn a_low_ph_held_for_the_trip_time_latches_and_is_persisted() {
     let service = service_on(&store);
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 59), Some(EPOCH + 59));
     assert_eq!(service.status().ph_latch, None);
 
@@ -138,9 +138,9 @@ async fn a_dip_shorter_than_the_trip_time_does_not_latch() {
     let service = service_on(&store);
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.5)), at(start, 59), Some(EPOCH));
-    service.observe_fresh(with_ph(Some(6.2)), at(start, 61), Some(EPOCH));
+    service.sample_ph_for(6.2, at(start, 61), 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 120), Some(EPOCH));
 
     assert_eq!(service.status().ph_latch, None);
@@ -152,9 +152,9 @@ async fn noise_around_the_floor_still_latches() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.38)), start, Some(EPOCH));
-    service.observe_fresh(with_ph(Some(6.42)), at(start, 20), Some(EPOCH + 20));
-    service.observe_fresh(with_ph(Some(6.39)), at(start, 40), Some(EPOCH + 40));
+    service.sample_ph_for(6.38, start, 20, Some(EPOCH));
+    service.sample_ph_for(6.42, at(start, 20), 20, Some(EPOCH + 20));
+    service.sample_ph_for(6.39, at(start, 40), 20, Some(EPOCH + 40));
     assert_eq!(service.status().ph_latch, None);
 
     service.observe_fresh(with_ph(Some(6.38)), at(start, 60), Some(EPOCH + 60));
@@ -167,7 +167,7 @@ async fn a_stale_ph_pauses_the_count() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 45, Some(EPOCH));
     service.observe_fresh(with_ph(None), at(start, 50), Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 70), Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 79), Some(EPOCH));
@@ -181,7 +181,7 @@ async fn a_stale_ph_pauses_the_count() {
 async fn a_late_pass_pauses_the_count_when_the_reading_expired() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 45, Some(EPOCH));
     service.observe(
         Co2Observation {
             conditions: with_ph(Some(6.2)),
@@ -201,11 +201,62 @@ async fn a_late_pass_pauses_the_count_when_the_reading_expired() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn reaching_the_trip_at_expiry_persists_the_latch_even_after_recovery() {
+    let store = VolatileCo2Store::default();
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.sample_ph_for(6.2, start, 51, Some(EPOCH));
+    service.observe(
+        Co2Observation {
+            conditions: with_ph(Some(6.2)),
+            ph_valid_until: Some(at(start, 60)),
+            snapshot_valid_until: Some(at(start, 70)),
+        },
+        at(start, 60),
+        Some(EPOCH + 60),
+    );
+
+    assert_eq!(
+        store.lockout().unwrap().ph_latch,
+        latched(6.2, Some(EPOCH + 60))
+    );
+    service.observe_fresh(HEALTHY, at(start, 61), Some(EPOCH + 61));
+    assert_eq!(service.decide(Some(NOON_IN_JUNE), at(start, 61)), PH_LOW);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovery_seen_after_expiry_keeps_the_trip_time_and_last_low_ph() {
+    let store = VolatileCo2Store::default();
+    let service = service_on(&store);
+    let start = Instant::now();
+    service.sample_ph_for(6.2, start, 51, Some(EPOCH));
+    service.observe_fresh(HEALTHY, at(start, 64), Some(EPOCH + 64));
+
+    assert_eq!(
+        store.lockout().unwrap().ph_latch,
+        latched(6.2, Some(EPOCH + 60))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_low_sample_cannot_hide_a_gap_between_readings() {
+    let service = service_on(&VolatileCo2Store::default());
+    let start = Instant::now();
+    service.sample_ph_for(6.2, start, 46, None);
+    service.observe_fresh(with_ph(Some(6.1)), at(start, 65), None);
+    service.observe_fresh(with_ph(Some(6.1)), at(start, 69), None);
+    assert_eq!(service.status().ph_latch, None);
+
+    service.observe_fresh(with_ph(Some(6.1)), at(start, 70), None);
+    assert_eq!(service.status().ph_latch, latched(6.1, None));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_latch_tripped_before_sntp_has_no_timestamp() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.2)), start, None);
+    service.sample_ph_for(6.2, start, 60, None);
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), None);
 
     assert_eq!(service.status().ph_latch, latched(6.2, None));
@@ -215,7 +266,7 @@ async fn a_latch_tripped_before_sntp_has_no_timestamp() {
 async fn the_latch_keeps_its_first_reading() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
 
     service.observe_fresh(with_ph(Some(5.9)), at(start, 120), Some(EPOCH + 120));
@@ -230,7 +281,7 @@ async fn a_failed_latch_write_still_closes_the_valve() {
     let service = service_on(&store);
     let start = Instant::now();
 
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
 
     assert_eq!(service.status().ph_latch, latched(6.2, Some(EPOCH + 60)));
@@ -244,7 +295,7 @@ async fn a_latch_that_missed_nvs_is_written_on_a_later_pass_and_survives_a_resta
     store.fail_writes(true);
     let service = service_on(&store);
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 61), Some(EPOCH + 61));
     assert_eq!(service.status().ph_latch, latched(6.2, Some(EPOCH + 60)));
@@ -271,7 +322,7 @@ async fn a_latch_already_in_nvs_is_not_written_again() {
     let store = VolatileCo2Store::default();
     let service = service_on(&store);
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
     store.put_lockout(Co2Lockout::SAFE);
 
@@ -286,7 +337,7 @@ async fn a_lock_written_later_carries_the_latch_that_missed_nvs() {
     store.fail_writes(true);
     let service = service_on(&store);
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
     store.fail_writes(false);
 
@@ -312,7 +363,7 @@ async fn clearing_a_latch_that_missed_nvs_leaves_nothing_to_write() {
     store.fail_writes(true);
     let service = service_on(&store);
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.sample_ph_for(6.2, start, 59, Some(EPOCH));
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH + 60));
     service.observe_fresh(HEALTHY, at(start, 61), Some(EPOCH + 61));
     store.fail_writes(false);

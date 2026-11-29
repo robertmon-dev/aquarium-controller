@@ -52,7 +52,7 @@ async fn a_new_override_alone_counts_as_a_change() {
 async fn a_tripped_latch_alone_counts_as_a_change() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, None);
+    service.sample_ph_for(6.2, start, 60, None);
     service.record(false, LOCKED, None, None, start);
 
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), None);
@@ -65,7 +65,7 @@ async fn a_tripped_latch_alone_counts_as_a_change() {
 async fn a_cleared_latch_alone_counts_as_a_change() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, None);
+    service.sample_ph_for(6.2, start, 60, None);
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), None);
     service.observe_fresh(with_ph(Some(6.8)), at(start, 61), None);
     service.record(false, LOCKED, None, None, start);

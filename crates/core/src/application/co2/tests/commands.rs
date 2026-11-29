@@ -339,7 +339,7 @@ async fn a_failed_latch_write_keeps_the_latch() {
 async fn clearing_the_latch_restarts_the_ph_count() {
     let service = service_on(&VolatileCo2Store::default());
     let start = Instant::now();
-    service.observe_fresh(with_ph(Some(6.2)), start, None);
+    service.sample_ph_for(6.2, start, 60, None);
     service.observe_fresh(with_ph(Some(6.2)), at(start, 60), None);
     assert!(service.status().ph_latch.is_some());
 
@@ -349,7 +349,7 @@ async fn clearing_the_latch_restarts_the_ph_count() {
         .expect("6.2 is above the lowered floor");
     service.apply_settings(floor(6.4)).unwrap();
 
-    service.observe_fresh(with_ph(Some(6.2)), at(start, 61), None);
+    service.sample_ph_for(6.2, at(start, 61), 59, None);
     service.observe_fresh(with_ph(Some(6.2)), at(start, 120), None);
     assert_eq!(service.status().ph_latch, None);
 
