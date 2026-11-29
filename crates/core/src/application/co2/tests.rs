@@ -3,6 +3,7 @@ mod controller;
 mod fixtures;
 mod harness;
 mod latch;
+mod lockout_record;
 mod republish;
 mod run;
 mod safety;

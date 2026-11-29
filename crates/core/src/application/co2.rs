@@ -18,13 +18,13 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use self::state::{Report, State, StoredOverride};
+use self::state::{LockoutRecord, Report, State, StoredOverride};
 use crate::domain::co2::{
     blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
     Co2Settings, Co2SettingsPatch, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
 };
 use crate::ports::inbound::{Co2LatchError, Co2OverrideError, Co2SettingsError};
-use crate::ports::outbound::Co2Persistence;
+use crate::ports::outbound::{Co2Persistence, Co2RecordError};
 
 pub struct Co2Service<P> {
     state: Mutex<State>,
@@ -34,11 +34,18 @@ pub struct Co2Service<P> {
 
 impl<P: Co2Persistence> Co2Service<P> {
     pub fn new(defaults: Co2Settings, persistence: P) -> Self {
-        let mut lockout = match persistence.load_lockout() {
-            Ok(stored) => stored.unwrap_or_default(),
-            Err(reason) => {
+        let (mut lockout, record) = match persistence.load_lockout() {
+            Ok(stored) => {
+                let stored = stored.unwrap_or_default();
+                (stored, LockoutRecord::Stored(stored))
+            }
+            Err(Co2RecordError::Unreadable(reason)) => {
                 tracing::error!(reason, "CO2 lockout unreadable, starting manually locked");
-                Co2Lockout::SAFE
+                (Co2Lockout::SAFE, LockoutRecord::Unread)
+            }
+            Err(Co2RecordError::Damaged(reason)) => {
+                tracing::error!(reason, "CO2 lockout damaged, starting manually locked");
+                (Co2Lockout::SAFE, LockoutRecord::Damaged)
             }
         };
 
@@ -58,7 +65,7 @@ impl<P: Co2Persistence> Co2Service<P> {
             });
 
         Self {
-            state: Mutex::new(State::new(settings, lockout)),
+            state: Mutex::new(State::new(settings, lockout, record)),
             persistence,
             notify: Arc::new(Notify::new()),
         }
@@ -113,18 +120,16 @@ impl<P: Co2Persistence> Co2Service<P> {
                 tripped_at_epoch_s: epoch_s,
                 ph,
             });
-            state.lockout_unsaved = true;
+            state.write_pending = true;
             tracing::warn!(ph, "CO2 closed by the pH latch");
         }
 
-        if !state.lockout_unsaved {
+        if !state.write_pending {
             return;
         }
 
-        let lockout = state.lockout;
-
-        if let Err(reason) = self.commit_lockout(&mut state, lockout) {
-            tracing::error!(reason, "CO2 pH latch not persisted, holding it in RAM");
+        if let Err(reason) = self.write_back(&mut state, |lockout| lockout) {
+            tracing::error!(reason, "CO2 lockout not persisted, holding it in RAM");
         }
     }
 
@@ -209,17 +214,17 @@ impl<P: Co2Persistence> Co2Service<P> {
         let now = Instant::now();
         let status = {
             let mut state = self.lock();
-            let lockout = Co2Lockout {
-                manual_lock: locked,
-                ..state.lockout
-            };
-
-            if locked && !state.lockout.manual_lock {
-                state.lockout = lockout;
-                state.lockout_unsaved = true;
+            if locked {
+                state.lockout.manual_lock = true;
+                state.write_pending = true;
             }
 
-            if let Err(reason) = self.commit_lockout(&mut state, lockout) {
+            let written = self.write_back(&mut state, |lockout| Co2Lockout {
+                manual_lock: locked,
+                ..lockout
+            });
+
+            if let Err(reason) = written {
                 drop(state);
                 self.notify.notify_one();
                 return Err(reason);
@@ -236,6 +241,8 @@ impl<P: Co2Persistence> Co2Service<P> {
         let now = Instant::now();
         let status = {
             let mut state = self.lock();
+            self.read_back(&mut state)
+                .map_err(Co2LatchError::NotPersisted)?;
 
             if state.lockout.ph_latch.is_none() {
                 return Ok(state.status(now));
@@ -249,12 +256,11 @@ impl<P: Co2Persistence> Co2Service<P> {
                 Some(_) => {}
             }
 
-            let lockout = Co2Lockout {
+            self.write_back(&mut state, |lockout| Co2Lockout {
                 ph_latch: None,
-                ..state.lockout
-            };
-            self.commit_lockout(&mut state, lockout)
-                .map_err(Co2LatchError::NotPersisted)?;
+                ..lockout
+            })
+            .map_err(Co2LatchError::NotPersisted)?;
 
             state.trip.reset();
             state.status(now)
@@ -265,12 +271,44 @@ impl<P: Co2Persistence> Co2Service<P> {
         Ok(status)
     }
 
-    fn commit_lockout(&self, state: &mut State, lockout: Co2Lockout) -> Result<(), &'static str> {
+    fn write_back(
+        &self,
+        state: &mut State,
+        change: impl FnOnce(Co2Lockout) -> Co2Lockout,
+    ) -> Result<(), &'static str> {
+        self.read_back(state)?;
+
+        let lockout = change(state.lockout);
         self.persistence.store_lockout(&lockout)?;
         state.lockout = lockout;
-        state.lockout_unsaved = false;
+        state.record = LockoutRecord::Stored(lockout);
+        state.write_pending = false;
 
         Ok(())
+    }
+
+    fn read_back(&self, state: &mut State) -> Result<(), &'static str> {
+        if state.record != LockoutRecord::Unread {
+            return Ok(());
+        }
+
+        match self.persistence.load_lockout() {
+            Ok(stored) => {
+                let stored = stored.unwrap_or_default();
+                state.lockout = Co2Lockout {
+                    manual_lock: state.lockout.manual_lock || stored.manual_lock,
+                    ph_latch: stored.ph_latch.or(state.lockout.ph_latch),
+                };
+                state.record = LockoutRecord::Stored(stored);
+                Ok(())
+            }
+            Err(Co2RecordError::Damaged(reason)) => {
+                tracing::error!(reason, "CO2 lockout damaged, the next write replaces it");
+                state.record = LockoutRecord::Damaged;
+                Ok(())
+            }
+            Err(Co2RecordError::Unreadable(reason)) => Err(reason),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

@@ -6,7 +6,7 @@ mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
 
     use aquarium_core::domain::co2::{Co2Lockout, Co2Settings};
-    use aquarium_core::ports::outbound::Co2Persistence;
+    use aquarium_core::ports::outbound::{Co2Persistence, Co2RecordError};
     use aquarium_core::protocol::settings_record::{
         decode_co2_lockout, decode_co2_settings, encode_co2_lockout, encode_co2_settings,
         CO2_LOCKOUT_RECORD_KEY, CO2_SETTINGS_RECORD_KEY,
@@ -47,14 +47,18 @@ mod hw {
             &self,
             key: &str,
             decode: impl FnOnce(&[u8]) -> Option<T>,
-        ) -> Result<Option<T>, &'static str> {
-            let blob = read_blob(self.nvs()?, key, MAX_RECORD_BYTES).map_err(|error| {
+        ) -> Result<Option<T>, Co2RecordError> {
+            let nvs = self.nvs().map_err(Co2RecordError::Unreadable)?;
+            let blob = read_blob(nvs, key, MAX_RECORD_BYTES).map_err(|error| {
                 tracing::warn!(%error, key, "CO2 record unreadable");
-                "the CO2 record could not be read from NVS"
+                Co2RecordError::Unreadable("the CO2 record could not be read from NVS")
             })?;
 
-            blob.map(|bytes| decode(bytes.as_slice()).ok_or("the CO2 record in NVS is damaged"))
-                .transpose()
+            blob.map(|bytes| {
+                decode(bytes.as_slice())
+                    .ok_or(Co2RecordError::Damaged("the CO2 record in NVS is damaged"))
+            })
+            .transpose()
         }
 
         fn write(&self, key: &str, bytes: &[u8]) -> Result<(), &'static str> {
@@ -66,13 +70,16 @@ mod hw {
     impl Co2Persistence for NvsCo2Store {
         fn load_settings(&self) -> Result<Option<Co2Settings>, &'static str> {
             self.read(CO2_SETTINGS_RECORD_KEY, decode_co2_settings)
+                .map_err(
+                    |(Co2RecordError::Unreadable(reason) | Co2RecordError::Damaged(reason))| reason,
+                )
         }
 
         fn store_settings(&self, value: &Co2Settings) -> Result<(), &'static str> {
             self.write(CO2_SETTINGS_RECORD_KEY, &encode_co2_settings(value)?)
         }
 
-        fn load_lockout(&self) -> Result<Option<Co2Lockout>, &'static str> {
+        fn load_lockout(&self) -> Result<Option<Co2Lockout>, Co2RecordError> {
             self.read(CO2_LOCKOUT_RECORD_KEY, decode_co2_lockout)
         }
 

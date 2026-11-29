@@ -4,10 +4,16 @@ pub trait Co2Valve {
     fn set(&mut self, open: bool) -> Result<(), &'static str>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Co2RecordError {
+    Unreadable(&'static str),
+    Damaged(&'static str),
+}
+
 pub trait Co2Persistence {
     fn load_settings(&self) -> Result<Option<Co2Settings>, &'static str>;
     fn store_settings(&self, value: &Co2Settings) -> Result<(), &'static str>;
-    fn load_lockout(&self) -> Result<Option<Co2Lockout>, &'static str>;
+    fn load_lockout(&self) -> Result<Option<Co2Lockout>, Co2RecordError>;
     fn store_lockout(&self, value: &Co2Lockout) -> Result<(), &'static str>;
 }
 

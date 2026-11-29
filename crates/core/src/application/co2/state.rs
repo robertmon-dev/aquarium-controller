@@ -14,6 +14,13 @@ pub(super) struct StoredOverride {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum LockoutRecord {
+    Stored(Co2Lockout),
+    Unread,
+    Damaged,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Report {
     pub(super) open: bool,
     pub(super) reason: Option<Co2Reason>,
@@ -26,7 +33,8 @@ pub(super) struct Report {
 pub(super) struct State {
     pub(super) settings: Co2Settings,
     pub(super) lockout: Co2Lockout,
-    pub(super) lockout_unsaved: bool,
+    pub(super) record: LockoutRecord,
+    pub(super) write_pending: bool,
     pub(super) forced: Option<StoredOverride>,
     pub(super) observation: Option<Co2Observation>,
     pub(super) report: Option<Report>,
@@ -34,11 +42,12 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(settings: Co2Settings, lockout: Co2Lockout) -> Self {
+    pub(super) fn new(settings: Co2Settings, lockout: Co2Lockout, record: LockoutRecord) -> Self {
         Self {
             settings,
             lockout,
-            lockout_unsaved: false,
+            record,
+            write_pending: false,
             forced: None,
             observation: None,
             report: None,

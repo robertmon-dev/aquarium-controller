@@ -17,7 +17,7 @@ pub mod water_level;
 
 pub use calibration::{CalibrationPersistence, CalibrationSource};
 pub use clock::Clock;
-pub use co2::{Co2Persistence, Co2StatusSource, Co2Valve};
+pub use co2::{Co2Persistence, Co2RecordError, Co2StatusSource, Co2Valve};
 pub use heater::{HeaterOutputs, HeaterPersistence, HeaterStatusSource};
 pub use lighting::{LightingOutputs, LightingPersistence, LightingStatusSource};
 pub use metrics_export::{ExportError, MetricsWriter};

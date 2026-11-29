@@ -71,7 +71,7 @@ pub(super) fn clear_co2_override() {}
     request_body = SetCo2LockRequest,
     responses(
         (status = 200, description = "Valve status", body = Co2StatusDto),
-        (status = 500, description = "The change could not be written to NVS. A lock still holds in RAM and the loop retries the write; an unlock leaves the lock on", content_type = "text/plain", body = String)
+        (status = 500, description = "The change could not be written to NVS, or a lockout record that could not be read at boot still cannot be read back. A lock still holds in RAM and the loop retries the write; an unlock leaves the lock on", content_type = "text/plain", body = String)
     )
 )]
 pub(super) fn set_co2_lock() {}
@@ -84,7 +84,7 @@ pub(super) fn set_co2_lock() {}
     responses(
         (status = 200, description = "Valve status", body = Co2StatusDto),
         (status = 409, description = "`ph_low` while pH is still below the floor, `ph_unavailable` without a reading", content_type = "text/plain", body = Co2Reason),
-        (status = 500, description = "The change could not be written to NVS", content_type = "text/plain", body = String)
+        (status = 500, description = "The change could not be written to NVS, or a lockout record that could not be read at boot still cannot be read back", content_type = "text/plain", body = String)
     )
 )]
 pub(super) fn clear_co2_ph_latch() {}
