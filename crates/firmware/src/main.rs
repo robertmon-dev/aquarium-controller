@@ -7,14 +7,25 @@ use aquarium_controller::settings::{RunMode, Settings};
 use esp_idf_hal::peripherals::Peripherals;
 use esp_idf_svc::io::vfs::MountedEventfs;
 use esp_idf_svc::sys::link_patches;
+use std::time::Duration;
 use tokio::task::LocalSet;
-use tracing::info;
+use tracing::{error, info};
 
 const SETTINGS: Settings = Settings::from_env();
+
+const STARTUP_RETRY: Duration = Duration::from_secs(10);
 
 fn main() -> anyhow::Result<()> {
     link_patches();
 
+    let result = boot();
+    if SETTINGS.run_mode == RunMode::Normal {
+        restart(result.as_ref().err());
+    }
+    result
+}
+
+fn boot() -> anyhow::Result<()> {
     let board = board::Board::with_co2_valve_closed(
         Peripherals::take().context("Peripherals already taken")?,
     )?;
@@ -34,13 +45,30 @@ fn main() -> anyhow::Result<()> {
     runtime.block_on(local.run_until(Box::pin(run(board))))
 }
 
+fn restart(error: Option<&anyhow::Error>) -> ! {
+    init_logging();
+    match error {
+        Some(error) => error!(
+            error = format!("{error:#}"),
+            retry_in_s = STARTUP_RETRY.as_secs(),
+            "Controller failed, restarting"
+        ),
+        None => error!(
+            retry_in_s = STARTUP_RETRY.as_secs(),
+            "Controller tasks ended, restarting"
+        ),
+    }
+    std::thread::sleep(STARTUP_RETRY);
+    unsafe { esp_idf_svc::sys::esp_restart() }
+}
+
 fn init_logging() {
-    tracing_subscriber::fmt()
+    let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .with_target(false)
         .with_timer(tracing_subscriber::fmt::time::uptime())
         .compact()
-        .init();
+        .try_init();
 }
 
 async fn run(board: board::Board) -> anyhow::Result<()> {
