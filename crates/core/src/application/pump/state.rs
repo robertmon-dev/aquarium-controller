@@ -106,6 +106,39 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn fresh(settings: PumpSettings, flood_latched: bool) -> Self {
+        Self {
+            flood: crate::domain::flood::FloodStatus {
+                probes: None,
+                latched: flood_latched,
+            },
+            flood_pending: false,
+            schedule: Schedule::compile(&settings, None),
+            settings,
+            overrides: [None; 2],
+            pending: Pending::default(),
+            activity: Activity::Idle,
+            fresh_operation: false,
+            levels: None,
+            outputs: [None; 4],
+            runtime_ms: [0; 4],
+            reset_at: [None; 4],
+            reset_instant: [None; 4],
+            last: LastOperations::default(),
+            last_skipped: None,
+            last_fired_minute: None,
+            resume_sync_epoch: None,
+            circulation_starved: false,
+            level_sensors_suspect: false,
+            pending_finish: None,
+            water_change_ended: None,
+            return_held_after_drain: false,
+            supervision: Supervision::Off,
+            checkpoint_failed: false,
+            started_before_boot: [None; 2],
+        }
+    }
+
     pub(super) fn invalidation_pending(&self) -> bool {
         self.pending_finish
             .is_some_and(|finish| finish.next != FinishWrite::CopyHistory)
