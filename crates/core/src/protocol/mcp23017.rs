@@ -133,7 +133,6 @@ impl<R: ExpanderRegisters> Expander<R> {
                 tracing::warn!("MCP23017 stopped responding");
                 self.recovery.lost(now);
                 self.state = ExpanderState::Unreachable;
-                self.failing = true;
                 Err(ExpanderFault::Unavailable)
             }
         }
