@@ -427,13 +427,39 @@ describe("Co2Card", () => {
       lockout_unsaved: true,
     });
 
-    expect(await screen.findByText(/lock is not saved yet/)).toBeTruthy();
+    expect(await screen.findByText(/may be lost on restart/)).toBeTruthy();
     expect(screen.queryByText(/also after a restart/)).toBeNull();
 
-    frame({ ...metrics, reason: "manual_lock", manual_lock: true });
+    frame({
+      ...metrics,
+      reason: "manual_lock",
+      manual_lock: true,
+      lockout_unsaved: false,
+    });
 
     expect(await screen.findByText(/also after a restart/)).toBeTruthy();
-    expect(screen.queryByText(/lock is not saved yet/)).toBeNull();
+    expect(screen.queryByText(/may be lost on restart/)).toBeNull();
+  });
+
+  it("warns about a pH latch held only in RAM with the manual lock off", async () => {
+    const latched = { ...metrics, ph_latched: true, reason: "ph_low" as const };
+    const { frame } = renderCard({ ...latched, lockout_unsaved: true }, status);
+    expect(await screen.findByText(/may be lost on restart/)).toBeTruthy();
+
+    frame({ ...latched, lockout_unsaved: false });
+    expect(screen.queryByText(/may be lost on restart/)).toBeNull();
+    expect(screen.getByRole("button", { name: "clear" })).toBeTruthy();
+  });
+
+  it("shows unknown persistence on firmware that omits the lockout flag", async () => {
+    const legacy = { ...status };
+    delete legacy.lockout_unsaved;
+    renderCard({ ...metrics, manual_lock: true }, legacy);
+    expect(
+      await screen.findByText(/does not report whether it will survive/),
+    ).toBeTruthy();
+    expect(await screen.findByText("05:30–15:15")).toBeTruthy();
+    expect(screen.queryByText(/also after a restart/)).toBeNull();
   });
 
   it("says the device could not be reached when a command gets no answer", async () => {

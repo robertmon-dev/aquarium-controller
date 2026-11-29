@@ -42,7 +42,7 @@ export const Co2Card = ({
     });
   }, [control.confirmingClear, t]);
 
-  const { card, view } = control;
+  const { card, view, lockoutNotice } = control;
 
   return (
     <MetricCard
@@ -77,12 +77,8 @@ export const Co2Card = ({
 
         {view.fault ? <Alert variant="danger">{t("co2.fault")}</Alert> : null}
 
-        {view.manualLock ? (
-          view.lockoutUnsaved ? (
-            <Alert variant="warning">{t("co2.lockedUnsavedBody")}</Alert>
-          ) : (
-            <Alert variant="info">{t("co2.lockedBody")}</Alert>
-          )
+        {lockoutNotice ? (
+          <Alert variant={lockoutNotice.variant}>{lockoutNotice.message}</Alert>
         ) : null}
 
         {control.remaining !== null ? (

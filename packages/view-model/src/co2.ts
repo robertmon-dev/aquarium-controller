@@ -67,7 +67,7 @@ export interface Co2View {
   unknownReason: string | null;
   mode: Co2Mode;
   manualLock: boolean;
-  lockoutUnsaved: boolean;
+  lockoutUnsaved: boolean | null;
   phLatched: boolean;
   latch: PhLatch | null;
   window: Co2Window | null;
@@ -131,7 +131,7 @@ export function co2View(
     unknownReason: reason === null ? rawReason : null,
     mode,
     manualLock: metrics.manual_lock ?? false,
-    lockoutUnsaved: metrics.lockout_unsaved ?? false,
+    lockoutUnsaved: metrics.lockout_unsaved ?? null,
     phLatched,
     latch: phLatched ? (status?.ph_latch ?? null) : null,
     window: status?.window ?? null,
@@ -143,6 +143,22 @@ export function co2View(
   };
 }
 
+export function co2LockoutNotice(
+  view: Co2View,
+  t: Translate,
+): { variant: "info" | "warning"; message: string } | null {
+  if (!view.manualLock && !view.phLatched) return null;
+  if (view.lockoutUnsaved === null) {
+    return { variant: "info", message: t("co2.lockoutPersistenceUnknown") };
+  }
+  if (view.lockoutUnsaved) {
+    return { variant: "warning", message: t("co2.lockedUnsavedBody") };
+  }
+  return view.manualLock
+    ? { variant: "info", message: t("co2.lockedBody") }
+    : null;
+}
+
 export function co2MetricsSignature(metrics: Co2MetricsDto): string {
   return [
     metrics.available === true,
@@ -151,7 +167,7 @@ export function co2MetricsSignature(metrics: Co2MetricsDto): string {
     metrics.mode ?? "auto",
     metrics.manual_lock ?? false,
     metrics.ph_latched ?? false,
-    metrics.lockout_unsaved ?? false,
+    metrics.lockout_unsaved ?? null,
     metrics.fault ?? null,
   ].join("|");
 }

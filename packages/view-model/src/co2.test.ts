@@ -77,8 +77,9 @@ describe("co2View", () => {
     expect(merged.window).toEqual({ opens_at_min: 330, closes_at_min: 915 });
   });
 
-  it("reports an unsaved lockout only when the snapshot says so", () => {
-    expect(view({ manual_lock: true }).lockoutUnsaved).toBe(false);
+  it("distinguishes unknown lockout persistence from a confirmed save", () => {
+    expect(view({ manual_lock: true }).lockoutUnsaved).toBeNull();
+    expect(view({ lockout_unsaved: false }).lockoutUnsaved).toBe(false);
     expect(
       view({ manual_lock: true, lockout_unsaved: true }).lockoutUnsaved,
     ).toBe(true);

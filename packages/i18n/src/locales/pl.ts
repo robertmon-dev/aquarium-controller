@@ -308,7 +308,9 @@ export const pl: DeepString<typeof en> = {
     lockedBody:
       "CO2 pozostaje wyłączone, także po restarcie, dopóki go nie odblokujesz",
     lockedUnsavedBody:
-      "CO2 jest wyłączone, ale blokada nie jest jeszcze zapisana i może nie przetrwać restartu; urządzenie ponawia zapis",
+      "urządzenie nie potwierdziło zapisu blokady CO2. Blokada może zniknąć po restarcie",
+    lockoutPersistenceUnknown:
+      "blokada CO2 jest aktywna. Ta wersja oprogramowania nie podaje, czy blokada przetrwa restart",
     latchTitle: "blokada pH",
     latchBody:
       "pH spadło do {{ph}} o {{time}}; CO2 pozostaje wyłączone do skasowania blokady",

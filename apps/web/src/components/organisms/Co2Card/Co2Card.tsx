@@ -15,7 +15,7 @@ export function Co2Card({
 }) {
   const t = useT();
   const control = useCo2Control(transport, metrics, t);
-  const { card, view } = control;
+  const { card, view, lockoutNotice } = control;
 
   return (
     <MetricCard
@@ -50,12 +50,8 @@ export function Co2Card({
 
         {view.fault ? <Alert variant="danger">{t("co2.fault")}</Alert> : null}
 
-        {view.manualLock ? (
-          view.lockoutUnsaved ? (
-            <Alert variant="warning">{t("co2.lockedUnsavedBody")}</Alert>
-          ) : (
-            <Alert variant="info">{t("co2.lockedBody")}</Alert>
-          )
+        {lockoutNotice ? (
+          <Alert variant={lockoutNotice.variant}>{lockoutNotice.message}</Alert>
         ) : null}
 
         <Co2Override control={control} />

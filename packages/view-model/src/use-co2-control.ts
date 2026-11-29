@@ -14,6 +14,7 @@ import {
   CO2_DEFAULT_OVERRIDE_S,
   co2CardData,
   co2Failure,
+  co2LockoutNotice,
   co2MetricsSignature,
   co2Permissions,
   co2View,
@@ -26,6 +27,7 @@ import { useDeadlineCountdown } from "./use-deadline-countdown";
 export interface Co2Control extends Co2Permissions {
   view: Co2View;
   card: CardData;
+  lockoutNotice: ReturnType<typeof co2LockoutNotice>;
   remaining: number | null;
   duration: number;
   busy: boolean;
@@ -93,6 +95,7 @@ export function useCo2Control(
     ...co2Permissions(view, busy),
     view,
     card: co2CardData(view, t),
+    lockoutNotice: co2LockoutNotice(view, t),
     remaining,
     duration,
     busy,

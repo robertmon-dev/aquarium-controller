@@ -483,6 +483,16 @@ describe("createClient co2", () => {
     expect(fetchImpl.mock.calls[0]![0]).toBe("http://10.0.0.2:80/api/co2");
   });
 
+  it("accepts a successful lock command from firmware without the persistence flag", async () => {
+    const legacy = { ...status, manual_lock: true, lockout_unsaved: undefined };
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(legacy));
+    const client = createClient({ device, fetchImpl });
+
+    const locked = await client.setCo2Lock({ locked: true });
+    expect(locked.manual_lock).toBe(true);
+    expect(locked.lockout_unsaved).toBeUndefined();
+  });
+
   it("reads the co2 settings and patches them with PATCH", async () => {
     const fetchImpl = vi
       .fn()
