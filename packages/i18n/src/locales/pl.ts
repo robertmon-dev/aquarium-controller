@@ -125,6 +125,14 @@ export const pl: DeepString<typeof en> = {
     lighting: "oświetlenie",
     history: "historia",
     settings: "ustawienia",
+    docs: "dokumentacja api",
+  },
+  apiDocs: {
+    loading: "ładowanie dokumentacji api…",
+    noDevice:
+      "brak skonfigurowanego urządzenia — dokumentację można czytać, ale żądania są wyłączone, dopóki nie dodasz adresu i tokenu sterownika.",
+    loadFailed: "nie udało się załadować dokumentacji api.",
+    retry: "spróbuj ponownie",
   },
   common: {
     on: "wł.",

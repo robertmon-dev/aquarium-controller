@@ -123,6 +123,14 @@ export const en = {
     lighting: "lighting",
     history: "history",
     settings: "settings",
+    docs: "api docs",
+  },
+  apiDocs: {
+    loading: "loading the api docs…",
+    noDevice:
+      "no device configured — the docs are readable, but requests are disabled until you add the controller's address and token.",
+    loadFailed: "the api docs failed to load.",
+    retry: "try again",
   },
   common: {
     on: "on",
