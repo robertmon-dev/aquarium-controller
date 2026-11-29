@@ -57,6 +57,12 @@ jobs:
       - name: Contract generates
         run: make types
 
+      - name: Clippy (core, openapi)
+        run: cargo clippy -p aquarium-core --all-targets --features openapi -- -D warnings
+
+      - name: OpenAPI document is current
+        run: make openapi-check
+
       - name: Clippy (firmware)
         working-directory: crates/firmware
         run: cargo clippy --release -- -D warnings
