@@ -5,6 +5,7 @@ use tokio::time::Instant;
 use super::fixtures::{at, service_on, with_ph, HEALTHY, NOON_IN_JUNE};
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::latch::PhTrip;
+use crate::application::co2::Co2Observation;
 use crate::domain::co2::{Co2Lockout, Co2Reason, Decision, PhLatch};
 
 const FLOOR: f32 = 6.4;
@@ -173,6 +174,29 @@ async fn a_stale_ph_pauses_the_count() {
     assert_eq!(service.status().ph_latch, None);
 
     service.observe_fresh(with_ph(Some(6.2)), at(start, 80), Some(EPOCH));
+    assert!(service.status().ph_latch.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_pass_pauses_the_count_when_the_reading_expired() {
+    let service = service_on(&VolatileCo2Store::default());
+    let start = Instant::now();
+    service.observe_fresh(with_ph(Some(6.2)), start, Some(EPOCH));
+    service.observe(
+        Co2Observation {
+            conditions: with_ph(Some(6.2)),
+            snapshot_valid_until: Some(at(start, 80)),
+            ph_valid_until: Some(at(start, 50)),
+        },
+        at(start, 52),
+        Some(EPOCH),
+    );
+
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 60), Some(EPOCH));
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 69), Some(EPOCH));
+    assert_eq!(service.status().ph_latch, None);
+
+    service.observe_fresh(with_ph(Some(6.2)), at(start, 70), Some(EPOCH));
     assert!(service.status().ph_latch.is_some());
 }
 

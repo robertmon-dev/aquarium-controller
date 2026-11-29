@@ -100,9 +100,13 @@ impl<P: Co2Persistence> Co2Service<P> {
         state.observation = Some(observation);
 
         let ph = observation.conditions_at(now).ph;
+        let counted_until = match (ph, observation.ph_valid_until) {
+            (None, Some(expired_at)) => expired_at.min(now),
+            _ => now,
+        };
         let floor = state.settings.ph_floor;
         let trip = Duration::from_secs(u64::from(state.settings.ph_trip_s));
-        let tripped = state.trip.update(ph, floor, trip, now);
+        let tripped = state.trip.update(ph, floor, trip, counted_until);
 
         if let Some(ph) = ph.filter(|_| tripped && state.lockout.ph_latch.is_none()) {
             state.lockout.ph_latch = Some(PhLatch {
