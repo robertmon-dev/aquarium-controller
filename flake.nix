@@ -49,7 +49,7 @@
             mkdir -p "$COREPACK_HOME/bin"
             corepack enable --install-directory "$COREPACK_HOME/bin"
             export PATH="$COREPACK_HOME/bin:$PATH"
-          '' + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+          '' + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           '' + ''
 
