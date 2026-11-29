@@ -9,6 +9,7 @@ mod hold;
 mod observe;
 mod operations;
 mod persistence;
+mod records;
 mod schedule;
 mod service;
 mod state;
