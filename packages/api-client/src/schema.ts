@@ -20,6 +20,7 @@ const heaterStatusGuard = z.object({
 
 const pumpsGuard = z.object({
   return: z.boolean(),
+  return_confirmed: z.boolean().optional(),
   uv: z.boolean(),
   makeup: z.boolean(),
   drain: z.boolean(),

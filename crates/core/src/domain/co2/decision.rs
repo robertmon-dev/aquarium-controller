@@ -88,7 +88,7 @@ impl Co2Conditions {
         Self {
             ph: ph.and_then(plausible_ph),
             pumps_supervised: pumps.supervision == Supervision::Active,
-            return_on: pumps.return_pump,
+            return_on: pumps.return_pump && pumps.return_confirmed,
             drain_on: pumps.drain,
             makeup_on: pumps.makeup,
             operation_active: pumps.operation_state != OperationState::Idle,

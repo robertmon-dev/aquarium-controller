@@ -3806,6 +3806,9 @@
           "return": {
             "type": "boolean"
           },
+          "return_confirmed": {
+            "type": "boolean"
+          },
           "return_held_after_drain": {
             "type": "boolean"
           },

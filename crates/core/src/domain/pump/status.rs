@@ -179,6 +179,11 @@ pub struct PumpsStatus {
 pub struct PumpsTelemetry {
     #[serde(rename = "return")]
     pub return_pump: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub return_confirmed: bool,
+
     pub uv: bool,
     pub makeup: bool,
     pub drain: bool,
@@ -210,6 +215,7 @@ pub struct PumpsTelemetry {
 impl PumpsTelemetry {
     pub const UNAVAILABLE: Self = Self {
         return_pump: false,
+        return_confirmed: false,
         uv: false,
         makeup: false,
         drain: false,

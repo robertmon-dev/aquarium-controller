@@ -55,6 +55,7 @@ pub(super) fn service_on(store: &VolatileCo2Store) -> Arc<TestService> {
 pub(super) fn running() -> TankTelemetryDto {
     let mut snapshot = TankTelemetryDto::empty();
     snapshot.pumps.return_pump = true;
+    snapshot.pumps.return_confirmed = true;
     snapshot.pumps.supervision = Supervision::Active;
     snapshot.flood.probes = Some(FloodProbes {
         reservoir: false,

@@ -6,7 +6,7 @@ use super::harness::{expect_republish, settle, spawn_loop, spawn_with, FixedCloc
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::PumpService;
 use crate::domain::co2::{Co2Mode, Co2OverrideState, Co2Reason, Co2SettingsPatch, Co2Window};
-use crate::domain::pump::{PumpSettings, Supervision};
+use crate::domain::pump::{PumpId, PumpSettings, Supervision};
 use crate::ports::inbound::Co2OverrideError;
 use crate::ports::outbound::PumpStatusSource;
 
@@ -384,6 +384,14 @@ async fn pumps_without_supervision_keep_the_valve_closed() {
     );
 
     pumps.set_supervision(Supervision::Active);
+    snapshot.pumps = pumps.pump_telemetry();
+    subject.snapshots.send_replace(snapshot.clone());
+    settle().await;
+
+    assert!(!subject.valve.is_open());
+    assert_eq!(subject.service.status().reason, Some(Co2Reason::ReturnOff));
+
+    pumps.record(PumpId::Return, true, None, None);
     snapshot.pumps = pumps.pump_telemetry();
     subject.snapshots.send_replace(snapshot);
     settle().await;

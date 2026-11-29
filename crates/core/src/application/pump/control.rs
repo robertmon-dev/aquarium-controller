@@ -270,6 +270,8 @@ impl<S: PumpStore, C: Clock> PumpStatusSource for PumpService<S, C> {
 
         PumpsTelemetry {
             return_pump: on(PumpId::Return),
+            return_confirmed: state.outputs[PumpId::Return.index()]
+                .is_some_and(|output| output.on && output.fault.is_none()),
             uv: on(PumpId::Uv),
             makeup: on(PumpId::Makeup),
             drain: on(PumpId::Drain),

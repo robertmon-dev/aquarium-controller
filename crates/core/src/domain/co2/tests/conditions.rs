@@ -12,6 +12,7 @@ const DRY: FloodProbes = FloodProbes {
 fn running() -> TankTelemetryDto {
     let mut snapshot = TankTelemetryDto::empty();
     snapshot.pumps.return_pump = true;
+    snapshot.pumps.return_confirmed = true;
     snapshot.pumps.supervision = Supervision::Active;
     snapshot.water_level = WaterLevelMetricsDto {
         sensors_healthy: true,
@@ -94,6 +95,20 @@ fn the_return_pump_flag_is_copied() {
     snapshot.pumps.return_pump = false;
 
     assert!(!conditions(&snapshot).return_on);
+}
+
+#[test]
+fn an_unconfirmed_return_pump_counts_as_off() {
+    let mut snapshot = running();
+    snapshot.pumps.return_confirmed = false;
+
+    let mapped = conditions(&snapshot);
+
+    assert!(!mapped.return_on);
+    assert_eq!(
+        blocker(&Co2Lockout::default(), &mapped),
+        Some(Co2Reason::ReturnOff)
+    );
 }
 
 #[test]

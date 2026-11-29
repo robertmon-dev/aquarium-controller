@@ -380,6 +380,7 @@ fn the_pump_state_is_its_own_measurement() {
     let mut dto = populated();
     dto.pumps = PumpsTelemetry {
         return_pump: true,
+        return_confirmed: true,
         uv: true,
         makeup: false,
         drain: true,

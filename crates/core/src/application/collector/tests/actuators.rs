@@ -43,6 +43,7 @@ async fn the_pump_state_is_copied_into_the_snapshot() {
     let sink = RecordingSink::default();
     let pumps = PumpsTelemetry {
         return_pump: true,
+        return_confirmed: true,
         uv: false,
         makeup: true,
         drain: false,
