@@ -1,6 +1,6 @@
 import { useT } from "@aquarium/i18n/use-locale";
 import { streamBadge, useTelemetryStream } from "@aquarium/view-model";
-import { Activity, Gauge, Lightbulb, Settings } from "lucide-react";
+import { Activity, BookOpen, Gauge, Lightbulb, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { Badge } from "@/components/atoms";
@@ -10,7 +10,7 @@ import { useDevice } from "@/providers/AppProviders";
 import { navItems } from "./nav-items";
 import "./Layout.scss";
 
-const ICONS = [Gauge, Lightbulb, Activity, Settings];
+const ICONS = [Gauge, Lightbulb, Activity, Settings, BookOpen];
 
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
