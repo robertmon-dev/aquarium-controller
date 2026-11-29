@@ -18,7 +18,7 @@ use crate::domain::pump::{
 };
 use crate::domain::reservoir::{FillPhase, ReservoirTelemetry};
 use crate::domain::sump_light::SumpLightStatus;
-use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LevelSample,
     LightingStatusSource, PhReader, PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
@@ -135,25 +135,35 @@ impl LightingStatusSource for FakeLighting {
     }
 }
 
-struct FakeLevels(Option<LevelSample>);
+struct FakeLevels(Option<LevelSample>, Option<ExpanderStatus>);
 
 impl FakeLevels {
     fn sampled(levels: WaterLevelSnapshot) -> Self {
-        Self(Some(LevelSample {
-            levels,
-            measured_at: Instant::now(),
-        }))
+        Self(
+            Some(LevelSample {
+                levels,
+                measured_at: Instant::now(),
+            }),
+            None,
+        )
     }
 
     fn never_sampled() -> Self {
-        Self(None)
+        Self(None, None)
     }
 
     fn stale(levels: WaterLevelSnapshot) -> Self {
-        Self(Some(LevelSample {
-            levels,
-            measured_at: Instant::now() - LEVEL_STALE,
-        }))
+        Self(
+            Some(LevelSample {
+                levels,
+                measured_at: Instant::now() - LEVEL_STALE,
+            }),
+            None,
+        )
+    }
+
+    fn with_expander(self, status: ExpanderStatus) -> Self {
+        Self(self.0, Some(status))
     }
 
     fn all_dry() -> Self {
@@ -178,6 +188,10 @@ impl FakeLevels {
 impl WaterLevelSource for FakeLevels {
     fn levels(&self) -> Option<LevelSample> {
         self.0.clone()
+    }
+
+    fn expander(&self) -> Option<ExpanderStatus> {
+        self.1
     }
 }
 

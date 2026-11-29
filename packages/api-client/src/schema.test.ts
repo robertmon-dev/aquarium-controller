@@ -68,6 +68,23 @@ const valid = {
 };
 
 describe("assertTelemetry", () => {
+  it("accepts the level expander state and telemetry from firmware without it", () => {
+    expect(assertTelemetry(valid).water_level.expander).toBeUndefined();
+
+    const expander = { state: "unreachable", restores: 2 };
+    expect(
+      assertTelemetry({ ...valid, water_level: { ...valid.water_level, expander } }).water_level
+        .expander,
+    ).toEqual(expander);
+
+    expect(() =>
+      assertTelemetry({
+        ...valid,
+        water_level: { ...valid.water_level, expander: { state: "ready" } },
+      }),
+    ).toThrow();
+  });
+
   it("preserves both flood inputs and rejects partial readings", () => {
     const flood = { latched: true, probes: { reservoir: true, sump: false } };
     expect(assertTelemetry({ ...valid, flood }).flood).toEqual(flood);

@@ -38,7 +38,53 @@ fn safe_range_is_inclusive_at_both_ends() {
 
 mod water_level {
     use crate::domain::metrics::{TankTelemetryDto, WaterLevelEntryDto, WaterLevelMetricsDto};
-    use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+    use crate::domain::water::{
+        ExpanderState, ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState,
+    };
+
+    #[test]
+    fn levels_from_a_snapshot_carry_no_expander_state() {
+        assert_eq!(
+            WaterLevelMetricsDto::from(&WaterLevelSnapshot::dry()).expander,
+            None
+        );
+    }
+
+    #[test]
+    fn an_absent_expander_state_is_left_out_of_the_json() {
+        let json = serde_json::to_value(WaterLevelMetricsDto::UNAVAILABLE).expect("serializes");
+
+        assert!(json.get("expander").is_none(), "got: {json}");
+    }
+
+    #[test]
+    fn the_expander_state_is_serialized_with_the_levels() {
+        let dto = WaterLevelMetricsDto {
+            expander: Some(ExpanderStatus {
+                state: ExpanderState::Unreachable,
+                restores: 3,
+            }),
+            ..WaterLevelMetricsDto::UNAVAILABLE
+        };
+
+        let json = serde_json::to_value(dto).expect("serializes");
+
+        assert_eq!(
+            json["expander"],
+            serde_json::json!({ "state": "unreachable", "restores": 3 })
+        );
+    }
+
+    #[test]
+    fn levels_from_firmware_without_the_expander_field_still_parse() {
+        let mut json = serde_json::to_value(WaterLevelMetricsDto::UNAVAILABLE).expect("serializes");
+        json.as_object_mut().unwrap().remove("expander");
+        assert!(json.get("expander").is_none());
+
+        let parsed: WaterLevelMetricsDto = serde_json::from_value(json).expect("parses");
+
+        assert_eq!(parsed.expander, None);
+    }
 
     #[test]
     fn an_empty_snapshot_reports_no_water_and_no_health() {

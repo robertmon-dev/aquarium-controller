@@ -207,6 +207,7 @@ where
             dto.ato.reservoir_empty =
                 LevelConditions::from_snapshot(&sample.levels, None).reservoir_empty;
         }
+        dto.water_level.expander = self.sources.levels.expander();
         dto.heaters = self.sources.heaters.heater_status();
         dto.sump_light = self.sources.sump_light.sump_light_status();
         dto.pumps = self.sources.pumps.pump_telemetry();

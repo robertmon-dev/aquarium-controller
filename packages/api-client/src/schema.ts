@@ -45,6 +45,11 @@ const waterLevelEntryGuard = z.object({
   faulty: z.boolean(),
 });
 
+const levelExpanderGuard = z.object({
+  state: z.string(),
+  restores: z.number(),
+});
+
 const reservoirChannelGuard = z.object({
   on: z.boolean(),
   blocked_by: z
@@ -162,6 +167,7 @@ const telemetryGuard = z.object({
     reservoir_full: waterLevelEntryGuard,
     sensors_healthy: z.boolean(),
     available: z.boolean().optional(),
+    expander: levelExpanderGuard.optional(),
   }),
   lighting: z.object({
     profile: z.enum(["off", "sunrise", "daylight", "sunset", "moonlight"]),

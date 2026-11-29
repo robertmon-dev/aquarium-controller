@@ -167,6 +167,10 @@ fn nullable_fields_keep_the_typescript_optionality() {
     assert!(!required("ReservoirTelemetry").contains("channels"));
     assert!(channels.get("oneOf").is_none(), "{channels}");
 
+    let expander = &schemas["WaterLevelMetricsDto"]["properties"]["expander"];
+    assert!(!required("WaterLevelMetricsDto").contains("expander"));
+    assert!(expander.get("oneOf").is_none(), "{expander}");
+
     let reservoir = required("ReservoirSettings");
     assert!(reservoir.contains("target_tds_ppm"), "{reservoir:?}");
 }

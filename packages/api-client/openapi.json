@@ -2674,6 +2674,31 @@
           }
         }
       },
+      "ExpanderState": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "unreachable",
+          "rejected"
+        ]
+      },
+      "ExpanderStatus": {
+        "type": "object",
+        "required": [
+          "state",
+          "restores"
+        ],
+        "properties": {
+          "restores": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExpanderState"
+          }
+        }
+      },
       "FaultRecord": {
         "type": "object",
         "required": [
@@ -4962,6 +4987,9 @@
         "properties": {
           "available": {
             "type": "boolean"
+          },
+          "expander": {
+            "$ref": "#/components/schemas/ExpanderStatus"
           },
           "main_tank": {
             "$ref": "#/components/schemas/WaterLevelEntryDto"
