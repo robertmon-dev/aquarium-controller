@@ -34,6 +34,7 @@ const status: Co2StatusDto = {
   override_expires_in_s: null,
   manual_lock: false,
   ph_latch: null,
+  lockout_unsaved: false,
   window: { opens_at_min: 330, closes_at_min: 915 },
   fault: null,
 };
@@ -407,6 +408,32 @@ describe("Co2Card", () => {
       expect(screen.queryByText("refused: pH below the floor")).toBeNull(),
     );
     expect(screen.queryByText("the device refused that")).toBeNull();
+  });
+
+  it("does not promise a lock survives a restart until the device has saved it", async () => {
+    const { frame } = renderCard(metrics, status, (url) =>
+      url.endsWith("/api/co2/lock")
+        ? new Response("not stored", { status: 500 })
+        : undefined,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "lock co2" }));
+    expect(await screen.findByText(/could not store it/)).toBeTruthy();
+
+    frame({
+      ...metrics,
+      reason: "manual_lock",
+      manual_lock: true,
+      lockout_unsaved: true,
+    });
+
+    expect(await screen.findByText(/lock is not saved yet/)).toBeTruthy();
+    expect(screen.queryByText(/also after a restart/)).toBeNull();
+
+    frame({ ...metrics, reason: "manual_lock", manual_lock: true });
+
+    expect(await screen.findByText(/also after a restart/)).toBeTruthy();
+    expect(screen.queryByText(/lock is not saved yet/)).toBeNull();
   });
 
   it("says the device could not be reached when a command gets no answer", async () => {

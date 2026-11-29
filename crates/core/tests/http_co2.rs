@@ -65,6 +65,7 @@ async fn the_status_starts_closed_in_auto_without_a_lockout() {
                     "override_expires_in_s": null,
                     "manual_lock": false,
                     "ph_latch": null,
+                    "lockout_unsaved": false,
                     "window": null,
                     "fault": null,
                 })

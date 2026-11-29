@@ -49,6 +49,7 @@ fn status() -> Co2StatusDto {
         override_expires_in_s: Some(600),
         manual_lock: false,
         ph_latch: None,
+        lockout_unsaved: false,
         window: None,
         fault: None,
     }
@@ -64,6 +65,7 @@ async fn an_open_valve_is_copied_into_the_snapshot() {
     assert_eq!(co2.reason, None);
     assert!(!co2.manual_lock);
     assert!(!co2.ph_latched);
+    assert!(!co2.lockout_unsaved);
     assert_eq!(co2.fault, None);
 }
 
@@ -93,6 +95,7 @@ async fn a_closed_valve_carries_its_reason_lock_and_latch() {
             tripped_at_epoch_s: Some(1_750_000_000),
             ph: 6.2,
         }),
+        lockout_unsaved: true,
         ..status()
     })))
     .await
@@ -104,6 +107,7 @@ async fn a_closed_valve_carries_its_reason_lock_and_latch() {
     assert_eq!(co2.mode, Co2Mode::Auto);
     assert!(co2.manual_lock);
     assert!(co2.ph_latched);
+    assert!(co2.lockout_unsaved);
 }
 
 #[tokio::test]

@@ -67,6 +67,7 @@ export interface Co2View {
   unknownReason: string | null;
   mode: Co2Mode;
   manualLock: boolean;
+  lockoutUnsaved: boolean;
   phLatched: boolean;
   latch: PhLatch | null;
   window: Co2Window | null;
@@ -130,6 +131,7 @@ export function co2View(
     unknownReason: reason === null ? rawReason : null,
     mode,
     manualLock: metrics.manual_lock ?? false,
+    lockoutUnsaved: metrics.lockout_unsaved ?? false,
     phLatched,
     latch: phLatched ? (status?.ph_latch ?? null) : null,
     window: status?.window ?? null,
@@ -149,6 +151,7 @@ export function co2MetricsSignature(metrics: Co2MetricsDto): string {
     metrics.mode ?? "auto",
     metrics.manual_lock ?? false,
     metrics.ph_latched ?? false,
+    metrics.lockout_unsaved ?? false,
     metrics.fault ?? null,
   ].join("|");
 }

@@ -47,6 +47,7 @@ const status: Co2StatusDto = {
   override_expires_in_s: null,
   manual_lock: false,
   ph_latch: null,
+  lockout_unsaved: false,
   window: { opens_at_min: 330, closes_at_min: 915 },
   fault: null,
 };
@@ -74,6 +75,13 @@ describe("co2View", () => {
     expect(merged.mode).toBe("manual_off");
     expect(merged.manualLock).toBe(true);
     expect(merged.window).toEqual({ opens_at_min: 330, closes_at_min: 915 });
+  });
+
+  it("reports an unsaved lockout only when the snapshot says so", () => {
+    expect(view({ manual_lock: true }).lockoutUnsaved).toBe(false);
+    expect(
+      view({ manual_lock: true, lockout_unsaved: true }).lockoutUnsaved,
+    ).toBe(true);
   });
 
   it("shows a latch from the snapshot while the cached status still says open", () => {
@@ -601,6 +609,9 @@ describe("co2MetricsSignature", () => {
     expect(co2MetricsSignature({ ...metrics, manual_lock: true })).not.toBe(
       co2MetricsSignature(metrics),
     );
+    expect(
+      co2MetricsSignature({ ...metrics, lockout_unsaved: true }),
+    ).not.toBe(co2MetricsSignature(metrics));
     expect(
       co2MetricsSignature({
         ...metrics,

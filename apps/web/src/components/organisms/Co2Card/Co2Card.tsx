@@ -51,7 +51,11 @@ export function Co2Card({
         {view.fault ? <Alert variant="danger">{t("co2.fault")}</Alert> : null}
 
         {view.manualLock ? (
-          <Alert variant="info">{t("co2.lockedBody")}</Alert>
+          view.lockoutUnsaved ? (
+            <Alert variant="warning">{t("co2.lockedUnsavedBody")}</Alert>
+          ) : (
+            <Alert variant="info">{t("co2.lockedBody")}</Alert>
+          )
         ) : null}
 
         <Co2Override control={control} />

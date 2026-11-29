@@ -8,6 +8,7 @@ const status = {
   override_expires_in_s: null,
   manual_lock: false,
   ph_latch: { tripped_at_epoch_s: 1_796_380_000, ph: 6.31 },
+  lockout_unsaved: false,
   window: { opens_at_min: 330, closes_at_min: 915 },
   fault: null,
 };

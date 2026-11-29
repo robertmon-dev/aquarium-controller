@@ -163,6 +163,7 @@ impl<P: Co2Persistence> Co2Service<P> {
             window,
             mode: Co2Mode::from_override(forced),
             ph_latched: state.lockout.ph_latch.is_some(),
+            lockout_unsaved: state.lockout_unsaved(),
         };
 
         state.report.replace(next) != Some(next)

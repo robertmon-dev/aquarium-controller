@@ -28,6 +28,7 @@ pub(super) struct Report {
     pub(super) window: Option<Co2Window>,
     pub(super) mode: Co2Mode,
     pub(super) ph_latched: bool,
+    pub(super) lockout_unsaved: bool,
 }
 
 pub(super) struct State {
@@ -62,6 +63,10 @@ impl State {
             })
     }
 
+    pub(super) fn lockout_unsaved(&self) -> bool {
+        self.record != LockoutRecord::Stored(self.lockout)
+    }
+
     pub(super) fn live_override(&mut self, now: Instant) -> Option<StoredOverride> {
         if self.forced.is_some_and(|forced| now >= forced.expires_at) {
             self.forced = None;
@@ -87,6 +92,7 @@ impl State {
             }),
             manual_lock: self.lockout.manual_lock,
             ph_latch: self.lockout.ph_latch,
+            lockout_unsaved: self.lockout_unsaved(),
             window: self.report.and_then(|report| report.window),
             fault: self.report.and_then(|report| report.fault),
         }

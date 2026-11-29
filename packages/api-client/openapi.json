@@ -2445,6 +2445,9 @@
               }
             ]
           },
+          "lockout_unsaved": {
+            "type": "boolean"
+          },
           "manual_lock": {
             "type": "boolean"
           },
@@ -2585,6 +2588,7 @@
           "override_expires_in_s",
           "manual_lock",
           "ph_latch",
+          "lockout_unsaved",
           "window",
           "fault"
         ],
@@ -2598,6 +2602,9 @@
                 "$ref": "#/components/schemas/Co2Fault"
               }
             ]
+          },
+          "lockout_unsaved": {
+            "type": "boolean"
           },
           "manual_lock": {
             "type": "boolean"

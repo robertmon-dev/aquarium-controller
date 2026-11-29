@@ -126,6 +126,7 @@ const co2MetricsGuard = z.object({
   mode: co2ModeGuard.optional(),
   manual_lock: z.boolean().optional(),
   ph_latched: z.boolean().optional(),
+  lockout_unsaved: z.boolean().optional(),
   fault: co2FaultGuard.nullable().optional(),
   available: z.boolean().optional(),
 });

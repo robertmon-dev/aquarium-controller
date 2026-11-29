@@ -210,6 +210,7 @@ impl TankTelemetryDto {
                 mode: Co2Mode::Auto,
                 manual_lock: false,
                 ph_latched: false,
+                lockout_unsaved: false,
                 fault: None,
                 available: false,
             },
@@ -284,6 +285,10 @@ pub struct Co2MetricsDto {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
     pub ph_latched: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub lockout_unsaved: bool,
 
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional = nullable))]

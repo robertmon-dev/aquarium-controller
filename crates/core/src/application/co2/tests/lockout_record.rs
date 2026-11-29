@@ -130,3 +130,38 @@ async fn locking_the_forced_lock_again_is_retried_until_stored() {
     );
     assert!(service_on(&store).status().manual_lock);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stored_lockout_is_reported_as_saved() {
+    let store = VolatileCo2Store::default();
+    let service = service_on(&store);
+    assert!(!service.status().lockout_unsaved);
+
+    service.set_lock(true).expect("stored");
+
+    assert!(!service.status().lockout_unsaved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lock_that_missed_nvs_is_reported_unsaved_until_the_retry_stores_it() {
+    let store = VolatileCo2Store::default();
+    store.fail_writes(true);
+    let service = service_on(&store);
+
+    assert!(service.set_lock(true).is_err());
+    assert!(service.status().lockout_unsaved);
+
+    store.fail_writes(false);
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+    assert!(!service.status().lockout_unsaved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn locks_that_live_only_in_ram_are_reported_unsaved() {
+    let unreadable = latched_store_unreadable_at_boot();
+    assert!(service_on(&unreadable).status().lockout_unsaved);
+
+    let forced = VolatileCo2Store::default();
+    forced.fail_settings_reads(true);
+    assert!(service_on(&forced).status().lockout_unsaved);
+}

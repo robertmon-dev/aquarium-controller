@@ -10,6 +10,7 @@ const SPEC_EXAMPLE: &str = r#"{
   "override_expires_in_s": null,
   "manual_lock": false,
   "ph_latch": { "tripped_at_epoch_s": 1796380000, "ph": 6.31 },
+  "lockout_unsaved": false,
   "window": { "opens_at_min": 330, "closes_at_min": 915 },
   "fault": null
 }"#;
@@ -115,6 +116,7 @@ fn the_spec_status_example_parses() {
     assert_eq!(status.mode, Co2Mode::Auto);
     assert_eq!(status.override_expires_in_s, None);
     assert!(!status.manual_lock);
+    assert!(!status.lockout_unsaved);
     assert_eq!(
         status.window,
         Some(Co2Window {
@@ -142,6 +144,7 @@ fn a_status_serializes_back_to_the_spec_shape() {
         "mode",
         "override_expires_in_s",
         "manual_lock",
+        "lockout_unsaved",
         "window",
         "fault",
     ] {

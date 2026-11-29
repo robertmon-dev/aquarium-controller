@@ -81,6 +81,7 @@ pub struct Co2StatusDto {
     pub manual_lock: bool,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ph_latch: Option<PhLatch>,
+    pub lockout_unsaved: bool,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub window: Option<Co2Window>,
     #[cfg_attr(feature = "openapi", schema(required = true))]

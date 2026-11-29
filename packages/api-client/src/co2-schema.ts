@@ -19,6 +19,7 @@ const co2StatusGuard = z.object({
       ph: z.number(),
     })
     .nullable(),
+  lockout_unsaved: z.boolean(),
   window: z
     .object({
       opens_at_min: z.number(),

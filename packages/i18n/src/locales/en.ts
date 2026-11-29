@@ -304,6 +304,8 @@ export const en = {
     lock: "lock co2",
     unlock: "unlock co2",
     lockedBody: "co2 stays off until you unlock it, also after a restart",
+    lockedUnsavedBody:
+      "co2 is off, but the lock is not saved yet and may not survive a restart; the device keeps retrying",
     latchTitle: "pH latch",
     latchBody:
       "pH fell to {{ph}} at {{time}}; co2 stays off until you clear the latch",

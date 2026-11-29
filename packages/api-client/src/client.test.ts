@@ -463,6 +463,7 @@ describe("createClient co2", () => {
     override_expires_in_s: null,
     manual_lock: false,
     ph_latch: null,
+    lockout_unsaved: false,
     window: { opens_at_min: 330, closes_at_min: 915 },
     fault: null,
   };
