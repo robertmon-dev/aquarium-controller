@@ -341,7 +341,7 @@ The panel refuses to capture a point while the reading is still moving. That gat
 * **Water level with fault detection:** eight XKC-Y25 inputs read through an MCP23017 expander and sampled at 10 Hz, debounced over a sample window, with flap detection that marks a chattering sensor faulty instead of acting on it.
 * **pH and TDS on one external ADC:** an ADS1115 over I2C serves both probes; 16 averaged samples per reading at 16-bit resolution. pH goes through a two-point calibration with a nominal Nernst slope and sump-temperature compensation; TDS through DFRobot's polynomial with a hand-entered compensation temperature and a correction factor.
 * **Calibration over the API, persisted in NVS:** buffer points, the top-up tank temperature and the TDS factor are set from the apps and survive a reboot. The write goes to flash before the value takes effect, so a calibration that cannot be stored is refused rather than silently lost at the next power cycle.
-* **HTTP API + SSE:** a bearer-token-guarded `picoserve` router serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, CO2 control, and pump control.
+* **HTTP API + SSE:** a bearer-token-guarded `picoserve` router serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, CO2 control, and pump control. An OpenAPI 3.1 document generated from the Rust types describes every route, and the web app serves it with Swagger UI at `/docs`.
 * **Lighting:** an RGBW main light follows a seasonal schedule whose sunrise, daylight, sunset and moonlight colours live in NVS and are set over the API. Overrides take a profile (`off`, `sunrise`, `daylight`, `sunset`, `moonlight`) or explicit RGBW percentages, optionally time-boxed, and reach the outputs and telemetry immediately.
 * **Sump light:** a 24 V light in the sump chamber, switched over the API with an optional auto-off time, independent of the main lighting schedule. The apps disable switching it on while its control reports `available: false`; switching it off stays possible.
 * **CO2:** a normally closed solenoid on a relay opens for a daily window tied to the lighting schedule's sunrise and sunset, and closes on a pH latch, a manual lock, a leak, missing pH, flood-probe or telemetry data, unsupervised pump control, a stopped return pump, an overflowing tank, starved circulation or moving water. The pH latch and the manual lock live in NVS and survive a reboot; timed overrides last up to 4 h.
@@ -387,6 +387,8 @@ make flash         # build release, flash the board, attach the serial monitor
 * `make clean` / `make clean-idf` — drop cargo artifacts, or also the ESP-IDF build tree
 * `make types` — regenerate the TypeScript contract from the Rust DTOs
 * `make types-check` — regenerate it and verify the mobile client still type-checks against it
+* `make openapi` — regenerate `packages/api-client/openapi.json` from the Rust routes (runs the OpenAPI tests first)
+* `make openapi-check` — fail when the committed OpenAPI document is stale
 * `make app-install` / `make app-start` — install JavaScript dependencies, start the Expo dev server
 * `make js-lint` / `make js-test` — lint and test the JavaScript workspaces
 
@@ -427,55 +429,18 @@ Barrel control is opt-in. Set `components.reservoir`, `water_level`, `tds` and `
 
 ## HTTP API
 
-All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`. `/api/events` additionally accepts `?token=` — a deliberate exception for `EventSource`, which cannot set headers — and that fallback is rejected on every other route.
+All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`. `/api/events` additionally accepts `?token=` — a deliberate exception for `EventSource`, which cannot set headers — and that fallback is rejected on every other route. Error bodies are plain text.
 
-| Method | Route | Description |
-|---|---|---|
-| `GET` | `/api/telemetry` | Latest telemetry snapshot as JSON |
-| `GET` | `/api/events` | SSE stream (`event: telemetry`) pushed on every change, with periodic keepalives |
-| `GET` | `/api/health` | Liveness/health probe |
-| `GET` | `/api/probe` | Raw probe voltages (`ph`, `tds`) with the epoch second they were sampled; `0` means the device has not sampled yet |
-| `GET` | `/api/calibration` | Stored calibration: pH buffer points, top-up tank temperature, TDS factor |
-| `PATCH` | `/api/calibration` | Partial update, merged onto the stored values; `400` on values the device rejects, `500` when it cannot write them to NVS |
-| `GET` | `/api/lighting/override` | Current override, or `204` when none is active |
-| `PUT` | `/api/lighting/override` | Set an override; `400` on an invalid target or a zero duration |
-| `DELETE` | `/api/lighting/override` | Clear the override (`204`) |
-| `GET` | `/api/lighting/palette` | Stored sunrise, daylight, sunset and moonlight colours (RGBW percentages) |
-| `PATCH` | `/api/lighting/palette` | Partial update, merged and validated as a whole; each colour present must carry all four channels. `400` on a channel above 100, `500` when it cannot write them to NVS |
-| `GET` | `/api/lighting/schedule/{month}` | Schedule preview for a month (1-12, `400` otherwise) in 5-minute steps, one array per RGBW channel, computed from the stored palette |
-| `GET` | `/api/sump-light` | Sump light state: `on` (the output as driven), `expires_in_s` (only while the light is on), `available` |
-| `PUT` | `/api/sump-light` | `{"on":true}`, `{"on":true,"duration_s":1800}` (60–86400 s) or `{"on":false}`; `400` otherwise. The response shows `on` as the output is driven right now, so straight after a request it can still show the previous value, with `expires_in_s` null until the light is on: the loop switches the output a moment later and republishes telemetry. The state lives in RAM: the light is off after a restart |
-| `GET` | `/api/heaters` | Status of both heaters (`tank`, `sump`) |
-| `GET` | `/api/heaters/settings` | Stored thermostat settings: per-heater target and hysteresis, shared cutoff |
-| `PATCH` | `/api/heaters/settings` | Partial update, merged and validated as a whole; `400` on values the device rejects, `500` when it cannot write them to NVS |
-| `PUT` | `/api/heaters/{tank\|sump}/override` | Force a heater `on` or `off`; `on` needs `duration_s` of 1–3600, `off` without one lasts until cleared; `400` otherwise, `404` on an unknown heater |
-| `DELETE` | `/api/heaters/{tank\|sump}/override` | Return the heater to the thermostat (`204`) |
-| `GET` | `/api/co2` | CO2 status: `open`, `reason`, `mode`, `override_expires_in_s`, `manual_lock`, `ph_latch`, today's `window`, `fault` |
-| `GET` | `/api/co2/settings` | Stored CO2 settings: `open_before_sunrise_min`, `close_before_sunset_min`, `ph_floor`, `ph_trip_s` |
-| `PATCH` | `/api/co2/settings` | Partial update, merged and validated as a whole; returns the stored settings. `400` on values the device rejects, `500` when it cannot write them to NVS |
-| `PUT` | `/api/co2/override` | `{"state":"on"\|"off","duration_s":…}` with 1–14400 s; `400` on a missing or out-of-range duration, `409` with the blocker's name when `on` is blocked |
-| `DELETE` | `/api/co2/override` | Return the valve to the daily cycle (`204`) |
-| `PUT` | `/api/co2/lock` | `{"locked":true}` or `{"locked":false}`; the manual lock, stored in NVS. `500` when it cannot be written |
-| `DELETE` | `/api/co2/ph-latch` | Clear the pH latch and return the status; `409` with `ph_low` or `ph_unavailable`, `500` when NVS cannot be written |
-| `GET` | `/api/pumps` | Status of the four channels, the current operation, the last top-off and water change, and the last skipped window |
-| `GET` | `/api/pumps/settings` | Stored pump settings: top-off and water-change cron windows, flow rates, resume window, refill-stop sensor, minimum gap between water changes, usable reservoir volume |
-| `PATCH` | `/api/pumps/settings` | Partial update, merged and validated as a whole; `400` on values the device rejects, `500` when it cannot write them to NVS |
-| `PUT` | `/api/pumps/{return\|uv}/override` | Force a channel OFF; `duration_s` is required for `return` (60–7200 s) and optional for `uv` (60–2592000 s; without it the override lasts until cleared); `400` otherwise, `404` on `makeup` or `drain` |
-| `DELETE` | `/api/pumps/{return\|uv}/override` | Clear the override (`204`); `404` on `makeup` or `drain` |
-| `POST` | `/api/pumps/{id}/runtime/reset` | Zero the channel's runtime counter (`204`) |
-| `POST` | `/api/pumps/top-off` | Start a top-off of `duration_s` seconds (`202`); `400` on an invalid duration, `409` while another operation runs, `423` when blocked |
-| `POST` | `/api/pumps/top-off/resume` | Resume a suspended top-off (`202`); `409` when none is suspended, `423` when blocked |
-| `DELETE` | `/api/pumps/top-off` | Cancel the top-off (`204`) |
-| `POST` | `/api/water-change` | Start a water change from `drain_s`, `settle_s` and `refill_s` (`202`); `400` on an invalid plan or a drain larger than `reservoir_ready_l`, `409` while another operation runs, `423` when blocked or water levels are unavailable |
-| `POST` | `/api/water-change/resume` | Resume a suspended water change (`202`); `409` when none is suspended, `423` when blocked |
-| `DELETE` | `/api/water-change` | Cancel the water change (`204`) |
-| `GET` | `/api/reservoir` | Channel states, interlocks, runtime, active fill, last result, fault and restart holds |
-| `GET` / `PATCH` | `/api/reservoir/settings` | Read or update settings in NVS. Set `target_tds_ppm` to `null` for RO only |
-| `PUT` / `DELETE` | `/api/reservoir/{ro\|tap\|mixer}/override` | Set an override with `{"on":true,"duration_s":60}` or clear it (`204`). An OFF override without a duration lasts until cleared or rebooted |
-| `POST` | `/api/reservoir/{channel}/runtime/reset` | Zero the counter for `ro_valve`, `booster`, `tap_valve` or `mixer` (`204`) |
-| `POST` / `DELETE` | `/api/reservoir/fill` | Start a manual fill (`202`) or cancel it (`204`) |
-| `DELETE` | `/api/flood/alarm` | Acknowledge the pump lockout after both zones report dry (204, 423 while wet or unavailable, 503 on a persistence error) |
-| `DELETE` | `/api/reservoir/fault` | Clear the persistent lockout (`204`) |
+The reference for every route, body, status code and refusal is the OpenAPI 3.1 document [`packages/api-client/openapi.json`](packages/api-client/openapi.json), generated from the Rust routes and types. The web app renders it at `/docs` with Swagger UI; with a device configured in Settings, every operation there runs against the controller with its token. After changing a route or a DTO, run `make openapi` and commit the file; `make openapi-check`, part of `make ci`, fails while it is stale.
+
+* **system** — `/api/health`: uptime, WiFi RSSI and free heap.
+* **telemetry** — `/api/telemetry` and the `/api/events` SSE stream: the snapshot described below.
+* **calibration** — `/api/calibration` and `/api/probe`: pH and TDS calibration stored in NVS, and the raw probe voltages it is based on.
+* **lighting** — `/api/lighting/*` and `/api/sump-light`: overrides, the palette, the monthly schedule preview and the sump light.
+* **heaters** — `/api/heaters/*`: status, thermostat settings and overrides.
+* **pumps** — `/api/pumps/*`, `/api/water-change/*` and `/api/flood/alarm`: channels, settings, overrides, top-offs, water changes and the flood lockout.
+* **reservoir** — `/api/reservoir/*`: barrel status, settings, overrides, manual fills and the fill fault.
+* **co2** — `/api/co2/*`: valve status, settings, override, manual lock and pH latch.
 
 ```bash
 curl -H "Authorization: Bearer $API_TOKEN" http://192.168.1.50/api/telemetry
@@ -484,54 +449,14 @@ curl -X PUT http://192.168.1.50/api/lighting/override \
   -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
   -d '{"target":{"profile":"moonlight"},"duration_s":600}'
 
-curl -X PUT http://192.168.1.50/api/lighting/override \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"target":{"channels":{"red_pct":10,"green_pct":10,"blue_pct":30,"white_pct":40}}}'
-
-curl -X PATCH http://192.168.1.50/api/lighting/palette \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"moonlight":{"red_pct":6,"green_pct":0,"blue_pct":12,"white_pct":0}}'
-
-curl -X PUT http://192.168.1.50/api/sump-light \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"on":true,"duration_s":1800}'
-
-curl -H "Authorization: Bearer $API_TOKEN" http://192.168.1.50/api/probe
-
-curl -X PATCH http://192.168.1.50/api/calibration \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"makeup_tank_celsius":22.0,"tds_factor":1.23}'
-
-curl -X PUT http://192.168.1.50/api/heaters/tank/override \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"state":"on","duration_s":600}'
-
-curl -X PATCH http://192.168.1.50/api/heaters/settings \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"sump":{"target_celsius":26.5,"hysteresis_celsius":0.3}}'
-
 curl -X PUT http://192.168.1.50/api/co2/override \
   -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
   -d '{"state":"on","duration_s":1800}'
 
-curl -X PATCH http://192.168.1.50/api/co2/settings \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"open_before_sunrise_min":90,"ph_floor":6.3}'
-
-curl -X PUT http://192.168.1.50/api/co2/lock \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"locked":true}'
-
 curl -X POST http://192.168.1.50/api/water-change \
   -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
   -d '{"drain_s":300,"settle_s":30,"refill_s":420}'
-
-curl -X PATCH http://192.168.1.50/api/pumps/settings \
-  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"water_change":[{"cron":"0 10 * * sun","drain_s":300,"refill_s":420}],"flow_lph":{"makeup":300,"drain":600},"reservoir_ready_l":60}'
 ```
-
-A `PATCH` carries only the fields being changed. The three pH points are one unit: send all of them or none, because the device validates them together and will not accept half a calibration. The same holds for a heater zone in `/api/heaters/settings`: `target_celsius` and `hysteresis_celsius` travel together.
 
 Limits: targets 15–32 °C, hysteresis 0.1–2.0 °C, and a cutoff of at most 35 °C that must sit above both targets. A manual `on` never beats the safeguards — at or above the cutoff, or without a temperature reading, the heater stays off and its status says why. Overrides live in RAM; with `components.heaters` not running the API still accepts them, but nothing acts on them and the status reports `unavailable`.
 
@@ -616,7 +541,7 @@ Every `200` from `/api/co2`, `/api/co2/override`, `/api/co2/lock` and `/api/co2/
 
 `mode` is `auto`, `manual_on` or `manual_off`; `window` is `null` without local time; `fault` is `output_error` or `null`; `override_expires_in_s` rounds up to whole seconds. Until the loop has made its first pass, and while it is not running, `open` is `false`, `reason` is the current blocker and `window` is `null`.
 
-### Barrel fill operation and API responses
+### Barrel fill operation
 
 * `auto_fill` defaults to false. Once enabled, it starts a fill after the full sensor has been continuously dry for `refill_debounce_s` (default 10 min). Wet, faulty or unavailable readings reset the timer.
 * With a target TDS, RO primes an empty barrel until the mixer is submerged. After mixing, a fresh TDS reading below target selects a tap pulse. At or above target the controller selects RO. At full level it stops the inlets and checks the mixed water against the tolerance.
@@ -624,37 +549,7 @@ Every `200` from `/api/co2`, `/api/co2/override`, `/api/co2/lock` and `/api/co2/
 * Measure `empty_fill_s` with RO alone. If combined valve-open time exceeds 120% of that value while the full sensor is dry, all outputs stop and NVS retains an `overtime` fault. A detected leak also locks all outputs. Inspect the cause before clearing a fault.
 * An interrupted fill sets `held_after_reboot` until an accepted manual fill. An automatic fill ending in `timeout`, `blocked`, `tds_unavailable` or `aborted` sets `auto_latched`, which survives restarts. A faulty full sensor during a fill closes the inlets and ends the fill as `blocked`. An accepted manual fill or a healthy wet full sensor clears that latch.
 
-For each request, the controller returns the first applicable refusal in order.
-
-| Manual fill request | HTTP | Response body |
-|---|---|---|
-| Fill already running | 409 | `a barrel fill is already running` |
-| Stored fault | 423 | `the barrel fill is locked by a fault; clear it with DELETE /api/reservoir/fault` |
-| Wet leak sensor | 423 | `the leak sensor is wet` |
-| Watchdog unavailable | 423 | `the controller watchdog is not supervising the barrel` |
-| Levels unavailable | 423 | `barrel level readings are unavailable` |
-| Uncertain inlet output | 423 | `the other inlet valve may still be open` |
-| Full or faulty full sensor | 423 | `the barrel is full` |
-| Water change running | 423 | `a water change is running; the barrel fills after it` |
-| TDS target set and no fresh reading in 30 s | 423 | `no fresh TDS reading for the target` |
-| Start marker write failed | 503 | `the fill could not be recorded` |
-| Accepted | 202 | Empty |
-
-| Override request | HTTP | Response body |
-|---|---|---|
-| Unknown target | 404 | |
-| ON without a duration | 400 | `an ON override needs duration_s` |
-| Duration outside 1–600 s | 400 | `an override lasts 1 to 600 s` |
-| ON during a fill | 409 | `a barrel fill is running; cancel it before overriding` |
-| ON with a stored fault, wet leak sensor, missing supervision or unavailable levels | 423 | Same reason as for a manual fill |
-| Inlet ON with uncertain output or the other inlet forced on | 423 | `the other inlet valve may still be open` |
-| Inlet ON when full | 423 | `the barrel is full` |
-| Inlet ON during a water change | 423 | `a water change is running; the barrel fills after it` |
-| Inlet ON during its rest period | 423 | `the inlet is resting after a long run` |
-| Mixer ON when empty | 423 | `the barrel is empty, the mixer would run dry` |
-| Accepted ON or OFF | 200 | Updated barrel status |
-
-Cancelling an idle or active fill returns `204`. If NVS cannot retire the marker it returns `503` with `cancelled, but not recorded; the controller keeps retrying`. Clearing a fault returns `204`, including when already clear, `423 the leak sensor is wet` during a leak, or `503 the fault could not be cleared in storage` on a write failure.
+Refusals and status codes for each barrel request are in the OpenAPI document (`/docs` in the web app).
 
 ## Project Structure
 
@@ -685,7 +580,8 @@ Cancelling an idle or active fill returns `204`. If NVS cannot retire the marker
 │       └── sdkconfig.defaults   # CPU/PSRAM/stack/socket tuning
 ├── packages/
 │   ├── api-client/              # typed HTTP + SSE client, generated from the Rust DTOs
-│   │   └── src/generated/       # ts-rs output — not committed, run `make types`
+│   │   ├── src/generated/       # ts-rs output — not committed, run `make types`
+│   │   └── openapi.json         # OpenAPI 3.1 document — committed, run `make openapi`
 │   ├── view-model/              # client-side view models shared by the apps
 │   ├── i18n/                    # translations
 │   └── theme/                   # design tokens
@@ -729,6 +625,22 @@ make types-check   # regenerate, then type-check the client against it
 
 A fresh checkout has to run `make types` once before the mobile client will
 type-check or bundle.
+
+The OpenAPI document `packages/api-client/openapi.json` is generated from the
+same types plus the route descriptions in
+`crates/core/src/adapters/inbound/http/openapi/`, and **is** committed, so an
+API change shows up in the pull request diff. Tests check it in both
+directions: every documented operation reaches a route of the real router, and
+every `GET` response validates against its documented schema
+(`crates/core/tests/openapi_*.rs`); `packages/api-client/src/openapi.test.ts`
+checks that every call the client makes is documented. A route that exists in
+the router but in neither the document nor the client goes unnoticed, because
+picoserve does not expose its route list.
+
+```bash
+make openapi        # regenerate after changing a route or a DTO
+make openapi-check  # what CI runs
+```
 
 ### Mobile client
 
@@ -779,7 +691,7 @@ sizes as on the web.
 
 Two workflows, split by toolchain and by path:
 
-* `rust_ci.yml` — formatting, clippy (core on host, firmware on xtensa), host tests, contract generation, and a release firmware build, via `esp-rs/xtensa-toolchain`.
+* `rust_ci.yml` — formatting, clippy (core on host, firmware on xtensa), host tests, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
 * `js_ci.yml` — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
 
 ## Support
