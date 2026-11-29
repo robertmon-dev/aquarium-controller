@@ -239,3 +239,16 @@ fn transitions_across_a_long_gap_in_the_level_data_are_not_simultaneous() {
     short_gap.update(None, ms(2900));
     assert!(short_gap.update(Some(&WaterLevelSnapshot::dry()), ms(100)));
 }
+
+#[test]
+fn the_expander_status_serializes_in_snake_case() {
+    let status = ExpanderStatus {
+        state: ExpanderState::Unreachable,
+        restores: 3,
+    };
+
+    assert_eq!(
+        serde_json::to_value(status).expect("serializes"),
+        serde_json::json!({ "state": "unreachable", "restores": 3 })
+    );
+}

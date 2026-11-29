@@ -12,7 +12,7 @@ use crate::domain::heater::HeaterSettings;
 use crate::domain::lighting::LightingPalette;
 use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto};
 use crate::domain::reservoir::ReservoirTelemetry;
-use crate::domain::water::WaterLevelSnapshot;
+use crate::domain::water::{ExpanderStatus, WaterLevelSnapshot};
 use crate::ports::inbound::{ProbeVoltageQuery, TelemetryQuery};
 use crate::ports::outbound::{
     CalibrationPersistence, HeaterPersistence, LeakSource, LevelSample, LightingPersistence,
@@ -141,12 +141,14 @@ impl ProbeVoltageQuery for InMemoryTelemetryStore {
 
 pub struct InMemoryWaterLevelStore {
     tx: watch::Sender<Option<LevelSample>>,
+    expander: Mutex<Option<ExpanderStatus>>,
 }
 
 impl InMemoryWaterLevelStore {
     pub fn new() -> Self {
         Self {
             tx: watch::channel(None).0,
+            expander: Mutex::new(None),
         }
     }
 
@@ -168,11 +170,19 @@ impl WaterLevelSink for InMemoryWaterLevelStore {
             measured_at: Instant::now(),
         }));
     }
+
+    fn report_expander(&self, status: ExpanderStatus) {
+        *self.expander.lock().unwrap_or_else(|e| e.into_inner()) = Some(status);
+    }
 }
 
 impl WaterLevelSource for InMemoryWaterLevelStore {
     fn levels(&self) -> Option<LevelSample> {
         self.tx.borrow().clone()
+    }
+
+    fn expander(&self) -> Option<ExpanderStatus> {
+        *self.expander.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -180,11 +190,19 @@ impl WaterLevelSink for Arc<InMemoryWaterLevelStore> {
     fn publish(&self, snapshot: WaterLevelSnapshot) {
         self.as_ref().publish(snapshot);
     }
+
+    fn report_expander(&self, status: ExpanderStatus) {
+        self.as_ref().report_expander(status);
+    }
 }
 
 impl WaterLevelSource for Arc<InMemoryWaterLevelStore> {
     fn levels(&self) -> Option<LevelSample> {
         self.as_ref().levels()
+    }
+
+    fn expander(&self) -> Option<ExpanderStatus> {
+        self.as_ref().expander()
     }
 }
 

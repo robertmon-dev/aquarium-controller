@@ -97,7 +97,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let i2c = needs_i2c.then(|| board.i2c.open()).transpose()?;
 
     let levels = Arc::new(InMemoryWaterLevelStore::new());
-    let level_loop = sensors::levels(i2c.as_ref(), Arc::clone(&levels))?;
+    let level_loop = sensors::levels(i2c.as_ref(), Arc::clone(&levels));
 
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
