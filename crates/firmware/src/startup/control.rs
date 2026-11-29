@@ -40,7 +40,7 @@ pub(super) struct Control<S> {
 }
 
 impl<S> Control<S> {
-    fn new(service: S, automated: bool) -> Self {
+    pub(super) fn new(service: S, automated: bool) -> Self {
         Self {
             service: Arc::new(service),
             automated,

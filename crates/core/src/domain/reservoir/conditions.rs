@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirConditions {
@@ -10,6 +11,7 @@ pub struct ReservoirConditions {
     pub ready: bool,
     pub full: bool,
     pub full_faulty: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub leak: Option<bool>,
 }
 

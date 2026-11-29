@@ -6,14 +6,15 @@ use crate::domain::calibration::{Calibration, PhCalibration};
 use crate::domain::metrics::{TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, ProbeVoltageSink,
-    PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider,
-    TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSample,
-    TemperatureSampleSink, TemperatureSensorRole, WaterLevelSource,
+    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
+    PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource,
+    SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink,
+    TelemetrySink, TemperatureReader, TemperatureSample, TemperatureSampleSink,
+    TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::{ph, tds};
 
-pub struct TelemetrySources<R, C, H, O, W, A, K, T, P, V, U> {
+pub struct TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G> {
     pub temperature: R,
     pub clock: C,
     pub health: H,
@@ -25,6 +26,7 @@ pub struct TelemetrySources<R, C, H, O, W, A, K, T, P, V, U> {
     pub pumps: P,
     pub reservoir: V,
     pub sump_light: U,
+    pub co2: G,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -42,19 +44,20 @@ struct Readings {
     tds_volts: Option<f32>,
 }
 
-pub struct TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U> {
-    sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U>,
+pub struct TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G> {
+    sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G>,
     sink: S,
     config: TelemetryConfig,
     last: Readings,
 }
 
-impl<R, C, H, S, O, W, A, K, T, P, V, U> TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U>
+impl<R, C, H, S, O, W, A, K, T, P, V, U, G>
+    TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G>
 where
     R: TemperatureReader,
     C: Clock,
     H: SystemHealthProvider,
-    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink,
+    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink + PhSampleSink,
     O: LightingStatusSource,
     W: WaterLevelSource,
     A: PhReader + TdsReader,
@@ -63,9 +66,10 @@ where
     P: PumpStatusSource,
     V: ReservoirStatusSource,
     U: SumpLightStatusSource,
+    G: Co2StatusSource,
 {
     pub fn new(
-        sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U>,
+        sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G>,
         sink: S,
         config: TelemetryConfig,
     ) -> Self {
@@ -97,6 +101,10 @@ where
 
         let snapshot = self.compose(self.last);
 
+        self.sink.publish_ph(PhSample {
+            ph: snapshot.co2.current_ph,
+            measured_at,
+        });
         self.sink.publish_volts(
             self.last.ph_volts,
             self.last.tds_volts,
@@ -172,6 +180,16 @@ where
 
         dto.co2.current_ph = self.resolve_ph(ph_volts, sump, &calibration.ph);
         dto.co2.ph_electrode_health = self.electrode_health(&calibration.ph);
+        if let Some(status) = self.sources.co2.co2_status() {
+            dto.co2.solenoid_open = status.open;
+            dto.co2.reason = status.reason;
+            dto.co2.mode = status.mode;
+            dto.co2.manual_lock = status.manual_lock;
+            dto.co2.ph_latched = status.ph_latch.is_some();
+            dto.co2.lockout_unsaved = status.lockout_unsaved;
+            dto.co2.fault = status.fault;
+            dto.co2.available = true;
+        }
 
         if let Some(reading) = self.resolve_tds(tds_volts, &calibration) {
             dto.tds.ppm = Some(reading.ppm.as_ppm());

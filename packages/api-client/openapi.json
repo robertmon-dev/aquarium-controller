@@ -1,0 +1,5077 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aquarium controller API",
+    "description": "HTTP API of the aquarium controller. Every route needs `Authorization: Bearer <API_TOKEN>`; `/api/events` also accepts `?token=`. Error bodies are plain text.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://{device}",
+      "description": "The controller on the local network",
+      "variables": {
+        "device": {
+          "default": "192.168.1.50",
+          "description": "Address of the controller, with :port when it is not 80"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/api/calibration": {
+      "get": {
+        "tags": [
+          "calibration"
+        ],
+        "summary": "Stored calibration",
+        "description": "pH buffer points, top-up tank temperature and TDS factor.",
+        "operationId": "get_calibration",
+        "responses": {
+          "200": {
+            "description": "Stored calibration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "calibration"
+        ],
+        "summary": "Update the calibration",
+        "description": "Partial update merged onto the stored values. The three pH points travel together: send all of them or none, because the device validates them as one unit.",
+        "operationId": "patch_calibration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrationPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored calibration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value the device rejects",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The values could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/co2": {
+      "get": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "CO2 valve status",
+        "description": "`open`, `reason` (the rule keeping the valve closed, `null` while it is open), `mode`, `override_expires_in_s`, `manual_lock`, `ph_latch`, today's `window` and `fault`.",
+        "operationId": "get_co2",
+        "responses": {
+          "200": {
+            "description": "Valve status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2StatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/co2/lock": {
+      "put": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "Set the manual lock",
+        "description": "`{\"locked\":true}` keeps the valve closed until unlocked. The lock is stored in NVS and survives a restart. A lock takes effect at once, even when the NVS write fails; an unlock takes effect only once it is stored.",
+        "operationId": "set_co2_lock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCo2LockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Valve status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2StatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be written to NVS, or a lockout record that could not be read at boot still cannot be read back. A lock still holds in RAM and the loop retries the write; an unlock leaves the lock on",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/co2/override": {
+      "put": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "Force the valve open or closed",
+        "description": "`{\"state\":\"on\"|\"off\",\"duration_s\":…}` with 1-14400 s. Switching on is refused while a safety rule keeps the valve closed.",
+        "operationId": "set_co2_override",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCo2OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Valve status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2StatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A missing or out-of-range duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`on` is blocked; the body is the blocking reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2Reason"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "Clear the valve override",
+        "operationId": "clear_co2_override",
+        "responses": {
+          "204": {
+            "description": "Back to the daily cycle"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/co2/ph-latch": {
+      "delete": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "Clear the pH latch",
+        "operationId": "clear_co2_ph_latch",
+        "responses": {
+          "200": {
+            "description": "Valve status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2StatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ph_low` while pH is still below the floor, `ph_unavailable` without a reading",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2Reason"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be written to NVS, or a lockout record that could not be read at boot still cannot be read back",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/co2/settings": {
+      "get": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "CO2 settings",
+        "description": "`open_before_sunrise_min`, `close_before_sunset_min`, `ph_floor` and `ph_trip_s`.",
+        "operationId": "get_co2_settings",
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "co2"
+        ],
+        "summary": "Update the CO2 settings",
+        "description": "Partial update, merged and validated as a whole.",
+        "operationId": "patch_co2_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Co2SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Co2Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value the device rejects",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The settings could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "Telemetry stream (SSE)",
+        "description": "Server-sent events: one `telemetry` event with the snapshot right after connecting, another on every change, and keepalive comments in between. `EventSource` cannot set headers, so this route also accepts the token as `?token=`; every other route rejects that fallback.",
+        "operationId": "stream_events",
+        "responses": {
+          "200": {
+            "description": "`event: telemetry` frames, each carrying a snapshot",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/TankTelemetryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/flood/alarm": {
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Acknowledge the flood lockout",
+        "description": "Clears the persistent pump lockout once both flood zones report dry.",
+        "operationId": "reset_flood_alarm",
+        "responses": {
+          "204": {
+            "description": "Lockout cleared"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "A flood probe is still wet, or no probe reading has arrived since boot; the body says which",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The acknowledgement could not be stored",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Device health",
+        "description": "Uptime, WiFi RSSI and free heap: the `system_health` block of the telemetry snapshot.",
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "Device health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHealthDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/heaters": {
+      "get": {
+        "tags": [
+          "heaters"
+        ],
+        "summary": "Heater status",
+        "description": "Both heaters (`tank`, `sump`): output, mode, fault, override expiry and target.",
+        "operationId": "get_heaters",
+        "responses": {
+          "200": {
+            "description": "Heater status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeatersStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/heaters/settings": {
+      "get": {
+        "tags": [
+          "heaters"
+        ],
+        "summary": "Thermostat settings",
+        "description": "Per-heater target and hysteresis, and the shared cutoff.",
+        "operationId": "get_heater_settings",
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeaterSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "heaters"
+        ],
+        "summary": "Update the thermostat settings",
+        "description": "Partial update, merged and validated as a whole. A zone's `target_celsius` and `hysteresis_celsius` travel together. Limits: targets 15-32 °C, hysteresis 0.1-2.0 °C, a cutoff of at most 35 °C above both targets.",
+        "operationId": "patch_heater_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeaterSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeaterSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value the device rejects",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The settings could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/heaters/{id}/override": {
+      "put": {
+        "tags": [
+          "heaters"
+        ],
+        "summary": "Force a heater on or off",
+        "description": "`on` needs `duration_s` of 1-3600; `off` without one lasts until cleared. A manual `on` never beats the safeguards: at or above the cutoff, or without a temperature reading, the heater stays off and its status says why. Overrides live in RAM.",
+        "operationId": "set_heater_override",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Heater",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HeaterId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHeaterOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Heater status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeaterStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A missing or out-of-range duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "heaters"
+        ],
+        "summary": "Clear a heater override",
+        "operationId": "clear_heater_override",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Heater",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HeaterId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Back to the thermostat"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lighting/override": {
+      "get": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Current lighting override",
+        "operationId": "get_lighting_override",
+        "responses": {
+          "200": {
+            "description": "The active override",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingOverride"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No override is active"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Override the lighting",
+        "description": "Show a profile (`off`, `sunrise`, `daylight`, `sunset`, `moonlight`) or explicit RGBW percentages, optionally for `duration_s` seconds. The override reaches the outputs and telemetry immediately.",
+        "operationId": "set_lighting_override",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The override now active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingOverride"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid target or a zero duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Clear the lighting override",
+        "operationId": "clear_lighting_override",
+        "responses": {
+          "204": {
+            "description": "Back to the schedule"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lighting/palette": {
+      "get": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Stored lighting palette",
+        "description": "Sunrise, daylight, sunset and moonlight colours as RGBW percentages.",
+        "operationId": "get_lighting_palette",
+        "responses": {
+          "200": {
+            "description": "Stored palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingPalette"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Update the lighting palette",
+        "description": "Partial update, merged and validated as a whole; each colour present carries all four channels.",
+        "operationId": "patch_lighting_palette",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LightingPalettePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingPalette"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A channel above 100",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The palette could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lighting/schedule/{month}": {
+      "get": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Lighting schedule preview",
+        "description": "One day of the month's schedule in 5-minute steps, one array per RGBW channel, computed from the stored palette.",
+        "operationId": "get_lighting_schedule",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "description": "Month, 1-12",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 12,
+              "minimum": 1
+            },
+            "example": 6
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingScheduleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Month outside 1-12",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/probe": {
+      "get": {
+        "tags": [
+          "calibration"
+        ],
+        "summary": "Raw probe voltages",
+        "description": "pH and TDS probe voltages with the epoch second they were sampled; `sampled_at_epoch_s` 0 means nothing has been sampled yet. Diagnostics for the calibration screen, not exported to InfluxDB.",
+        "operationId": "get_probe_voltages",
+        "responses": {
+          "200": {
+            "description": "Probe voltages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeVoltagesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps": {
+      "get": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Pump status",
+        "description": "The four channels, the running operation, the last top-off and water change, and the last skipped window.",
+        "operationId": "get_pumps",
+        "responses": {
+          "200": {
+            "description": "Pump status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PumpsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps/settings": {
+      "get": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Pump settings",
+        "description": "Top-off and water-change cron windows, flow rates, resume window, refill-stop sensor, minimum gap between water changes and usable reservoir volume.",
+        "operationId": "get_pump_settings",
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PumpSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Update the pump settings",
+        "description": "Partial update, merged and validated as a whole. For `refill_stop_sensor` and `reservoir_ready_l`, leaving the field out keeps it and `null` clears it. A change after which a stored water-change window would drain more than `reservoir_ready_l` holds is refused.",
+        "operationId": "patch_pump_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PumpSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PumpSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value the device rejects",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The settings could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps/top-off": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Start a top-off",
+        "operationId": "start_top_off",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTopOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "An invalid duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the reason, e.g. `the sump is full`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Cancel the top-off",
+        "operationId": "cancel_top_off",
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cancelled, but not recorded; the controller keeps retrying",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps/top-off/resume": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Resume a suspended top-off",
+        "operationId": "resume_top_off",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "None is suspended, or another operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps/{id}/override": {
+      "put": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Force a pump channel off",
+        "description": "`duration_s` is required for `return` (60-7200 s) and optional for `uv` (60-2592000 s; without it the override lasts until cleared). While the return pump is forced off the makeup pump is blocked and top-offs and water changes do not start.",
+        "operationId": "set_pump_override",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Channel that takes overrides",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OverridablePump"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPumpOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Channel status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A missing or out-of-range duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`makeup` or `drain`, which take no overrides",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The override could not be stored",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Clear a pump override",
+        "operationId": "clear_pump_override",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Channel that takes overrides",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OverridablePump"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Override cleared"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`makeup` or `drain`, which take no overrides",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be stored",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pumps/{id}/runtime/reset": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Zero a runtime counter",
+        "operationId": "reset_pump_runtime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PumpId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Counter zeroed"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir": {
+      "get": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Barrel status",
+        "description": "Channel states, interlocks, runtime, the active fill, the last result, the fault and restart holds.",
+        "operationId": "get_reservoir",
+        "responses": {
+          "200": {
+            "description": "Barrel status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservoirStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir/fault": {
+      "delete": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Clear the fill fault",
+        "description": "Clears the persistent fill lockout. Inspect the cause before clearing it.",
+        "operationId": "clear_reservoir_fault",
+        "responses": {
+          "204": {
+            "description": "Cleared, also when already clear"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "`the leak sensor is wet`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`the fault could not be cleared in storage`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir/fill": {
+      "post": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Start a manual fill",
+        "description": "Start a manual fill. The controller returns the first refusal that applies, in this order:\n\n| Condition | Status | Body |\n|---|---|---|\n| a fill is already running | 409 | `a barrel fill is already running` |\n| stored fault | 423 | `the barrel fill is locked by a fault; clear it with DELETE /api/reservoir/fault` |\n| wet leak sensor | 423 | `the leak sensor is wet` |\n| watchdog unavailable | 423 | `the controller watchdog is not supervising the barrel` |\n| levels unavailable | 423 | `barrel level readings are unavailable` |\n| uncertain inlet output | 423 | `the other inlet valve may still be open` |\n| full or faulty full sensor | 423 | `the barrel is full` |\n| water change running | 423 | `a water change is running; the barrel fills after it` |\n| TDS target set and no fresh reading in 30 s | 423 | `no fresh TDS reading for the target` |\n| start marker write failed | 503 | `the fill could not be recorded` |\n",
+        "operationId": "start_fill",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A fill is already running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The fill could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Cancel the fill",
+        "operationId": "cancel_fill",
+        "responses": {
+          "204": {
+            "description": "Cancelled, also when no fill was running"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cancelled, but not recorded; the controller keeps retrying",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir/settings": {
+      "get": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Barrel settings",
+        "operationId": "get_reservoir_settings",
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservoirSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Update the barrel settings",
+        "description": "Partial update stored in NVS. Set `target_tds_ppm` to `null` to fill with RO only.",
+        "operationId": "patch_reservoir_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservoirSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservoirSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value the device rejects",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings could not be written to NVS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir/{channel}/runtime/reset": {
+      "post": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Zero a barrel runtime counter",
+        "operationId": "reset_reservoir_runtime",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "description": "Channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReservoirChannel"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Counter zeroed"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservoir/{target}/override": {
+      "put": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Override a barrel output",
+        "description": "Force an output on or off. ON needs `duration_s` (1-600 s); an OFF override without a duration lasts until cleared or rebooted. The controller returns the first refusal that applies, in this order:\n\n| Condition | Status | Body |\n|---|---|---|\n| ON without a duration | 400 | `an ON override needs duration_s` |\n| duration outside 1-600 s | 400 | `an override lasts 1 to 600 s` |\n| ON during a fill | 409 | `a barrel fill is running; cancel it before overriding` |\n| ON with a stored fault, a wet leak sensor, missing supervision or unavailable levels | 423 | the same reason as for a manual fill |\n| inlet ON with uncertain output or the other inlet forced on | 423 | `the other inlet valve may still be open` |\n| inlet ON when full | 423 | `the barrel is full` |\n| inlet ON during a water change | 423 | `a water change is running; the barrel fills after it` |\n| inlet ON during its rest period | 423 | `the inlet is resting after a long run` |\n| mixer ON when empty | 423 | `the barrel is empty, the mixer would run dry` |\n",
+        "operationId": "set_reservoir_override",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Output; `ro` drives the RO valve and the booster together",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OverrideTarget"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReservoirOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Barrel status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservoirStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A missing or out-of-range duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A barrel fill is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reservoir"
+        ],
+        "summary": "Clear a barrel override",
+        "operationId": "clear_reservoir_override",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Output",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OverrideTarget"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Override cleared"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sump-light": {
+      "get": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Sump light state",
+        "description": "`on` is the output as driven, `expires_in_s` is reported only while the light is on.",
+        "operationId": "get_sump_light",
+        "responses": {
+          "200": {
+            "description": "Sump light state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SumpLightStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "lighting"
+        ],
+        "summary": "Switch the sump light",
+        "description": "`{\"on\":true}`, `{\"on\":true,\"duration_s\":1800}` (60-86400 s) or `{\"on\":false}`. The response shows the output as driven right now, so straight after a request it can still show the previous value, with `expires_in_s` null until the light is on: the loop switches the output a moment later and republishes telemetry. The state lives in RAM: the light is off after a restart.",
+        "operationId": "set_sump_light",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSumpLightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sump light state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SumpLightStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A duration outside 60-86400 s",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telemetry": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "Latest telemetry snapshot",
+        "description": "The snapshot the controller last published. Raw probe voltages are not part of it; see `GET /api/probe`.",
+        "operationId": "get_telemetry",
+        "responses": {
+          "200": {
+            "description": "Telemetry snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TankTelemetryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/water-change": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Start a water change",
+        "description": "Runs from `drain_s`, `settle_s` and `refill_s`. Needs a wet, healthy `reservoir_ready` sensor and respects `min_water_change_gap_h`.",
+        "operationId": "start_water_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterChangePlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "An invalid plan, or a drain larger than `reservoir_ready_l`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked, or water levels are unavailable; the body names the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Cancel the water change",
+        "operationId": "cancel_water_change",
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cancelled, but not recorded; the controller keeps retrying",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/water-change/resume": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Resume a suspended water change",
+        "operationId": "resume_water_change",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "None is suspended, or another operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AtoMetricsDto": {
+        "type": "object",
+        "required": [
+          "sump_water_low",
+          "reservoir_empty",
+          "pump_active",
+          "last_fill_duration_ms"
+        ],
+        "properties": {
+          "last_fill_duration_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "pump_active": {
+            "type": "boolean"
+          },
+          "reservoir_empty": {
+            "type": "boolean"
+          },
+          "sump_water_low": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Blocker": {
+        "type": "string",
+        "enum": [
+          "leak",
+          "sump_low",
+          "reservoir_empty",
+          "tank_overflow",
+          "levels_unavailable",
+          "return_off",
+          "sump_full",
+          "recent_water_change",
+          "reservoir_low",
+          "water_change",
+          "sump_high",
+          "interlock",
+          "levels_unavailable_after_drain",
+          "supervision_unavailable",
+          "storage_unavailable"
+        ]
+      },
+      "Calibration": {
+        "type": "object",
+        "required": [
+          "ph",
+          "makeup_tank_celsius",
+          "tds_factor"
+        ],
+        "properties": {
+          "makeup_tank_celsius": {
+            "type": "number",
+            "format": "float"
+          },
+          "ph": {
+            "$ref": "#/components/schemas/PhCalibration"
+          },
+          "tds_factor": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "CalibrationPatch": {
+        "type": "object",
+        "properties": {
+          "makeup_tank_celsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "ph": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PhCalibration"
+              }
+            ]
+          },
+          "tds_factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "ChannelFault": {
+        "type": "string",
+        "enum": [
+          "output_error",
+          "unavailable"
+        ]
+      },
+      "ChannelLevels": {
+        "type": "object",
+        "required": [
+          "red_pct",
+          "green_pct",
+          "blue_pct",
+          "white_pct"
+        ],
+        "properties": {
+          "blue_pct": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "green_pct": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "red_pct": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "white_pct": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ChannelMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "manual_off"
+        ]
+      },
+      "ChannelStatus": {
+        "type": "object",
+        "required": [
+          "on",
+          "mode",
+          "override_expires_in_s",
+          "fault",
+          "blocked_by",
+          "runtime_s",
+          "runtime_reset_at"
+        ],
+        "properties": {
+          "blocked_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Blocker"
+              }
+            ]
+          },
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelFault"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ChannelMode"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "override_expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "runtime_reset_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "runtime_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ChannelsStatus": {
+        "type": "object",
+        "required": [
+          "return",
+          "uv",
+          "makeup",
+          "drain"
+        ],
+        "properties": {
+          "drain": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
+          "makeup": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
+          "return": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
+          "uv": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          }
+        }
+      },
+      "Co2Fault": {
+        "type": "string",
+        "enum": [
+          "output_error"
+        ]
+      },
+      "Co2MetricsDto": {
+        "type": "object",
+        "required": [
+          "solenoid_open",
+          "current_ph",
+          "ph_electrode_health"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "current_ph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Co2Fault"
+              }
+            ]
+          },
+          "lockout_unsaved": {
+            "type": "boolean"
+          },
+          "manual_lock": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Co2Mode"
+          },
+          "ph_electrode_health": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "ph_latched": {
+            "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Co2Reason"
+              }
+            ]
+          },
+          "solenoid_open": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Co2Mode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "manual_on",
+          "manual_off"
+        ]
+      },
+      "Co2OverrideState": {
+        "type": "string",
+        "enum": [
+          "on",
+          "off"
+        ]
+      },
+      "Co2Reason": {
+        "type": "string",
+        "enum": [
+          "manual_lock",
+          "ph_low",
+          "leak",
+          "snapshot_stale",
+          "flood_unavailable",
+          "ph_unavailable",
+          "pumps_unsupervised",
+          "return_off",
+          "tank_overflow",
+          "circulation_starved",
+          "water_moving",
+          "manual_off",
+          "time_unavailable",
+          "outside_window"
+        ]
+      },
+      "Co2Settings": {
+        "type": "object",
+        "required": [
+          "open_before_sunrise_min",
+          "close_before_sunset_min",
+          "ph_floor",
+          "ph_trip_s"
+        ],
+        "properties": {
+          "close_before_sunset_min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "open_before_sunrise_min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ph_floor": {
+            "type": "number",
+            "format": "float"
+          },
+          "ph_trip_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Co2SettingsPatch": {
+        "type": "object",
+        "properties": {
+          "close_before_sunset_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "open_before_sunrise_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ph_floor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "ph_trip_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Co2StatusDto": {
+        "type": "object",
+        "required": [
+          "open",
+          "reason",
+          "mode",
+          "override_expires_in_s",
+          "manual_lock",
+          "ph_latch",
+          "lockout_unsaved",
+          "window",
+          "fault"
+        ],
+        "properties": {
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Co2Fault"
+              }
+            ]
+          },
+          "lockout_unsaved": {
+            "type": "boolean"
+          },
+          "manual_lock": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Co2Mode"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "override_expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ph_latch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PhLatch"
+              }
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Co2Reason"
+              }
+            ]
+          },
+          "window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Co2Window"
+              }
+            ]
+          }
+        }
+      },
+      "Co2Window": {
+        "type": "object",
+        "required": [
+          "opens_at_min",
+          "closes_at_min"
+        ],
+        "properties": {
+          "closes_at_min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "opens_at_min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FaultRecord": {
+        "type": "object",
+        "required": [
+          "fault",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fault": {
+            "$ref": "#/components/schemas/FillFault"
+          }
+        }
+      },
+      "FillFault": {
+        "type": "string",
+        "enum": [
+          "overtime",
+          "leak",
+          "unreadable"
+        ]
+      },
+      "FillPhase": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "priming",
+          "mixing",
+          "measuring",
+          "dosing"
+        ]
+      },
+      "FillRecord": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "started_at",
+          "finished_at",
+          "result",
+          "ro_s",
+          "tap_s",
+          "mix_s",
+          "ro_pulses",
+          "tap_pulses",
+          "duration_s"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "final_tds_ppm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "finished_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "mix_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "result": {
+            "$ref": "#/components/schemas/FillResult"
+          },
+          "ro_pulses": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ro_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "tap_pulses": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tap_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/FillTrigger"
+          }
+        }
+      },
+      "FillResult": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "off_target",
+          "overtime",
+          "timeout",
+          "aborted",
+          "tds_unavailable",
+          "leak",
+          "blocked",
+          "interrupted_by_reboot"
+        ]
+      },
+      "FillStatus": {
+        "type": "object",
+        "required": [
+          "phase",
+          "dosing",
+          "trigger",
+          "elapsed_s",
+          "tds_ppm",
+          "ro_s",
+          "tap_s"
+        ],
+        "properties": {
+          "dosing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Inlet"
+              }
+            ]
+          },
+          "elapsed_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "phase": {
+            "$ref": "#/components/schemas/FillPhase"
+          },
+          "ro_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tap_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tds_ppm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/FillTrigger"
+          }
+        }
+      },
+      "FillTrigger": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "auto"
+        ]
+      },
+      "FiltrationMetricsDto": {
+        "type": "object",
+        "required": [
+          "flow_rate_lph",
+          "flow_ok",
+          "filter_relay_active"
+        ],
+        "properties": {
+          "filter_relay_active": {
+            "type": "boolean"
+          },
+          "flow_ok": {
+            "type": "boolean"
+          },
+          "flow_rate_lph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "FloodProbes": {
+        "type": "object",
+        "required": [
+          "reservoir",
+          "sump"
+        ],
+        "properties": {
+          "reservoir": {
+            "type": "boolean"
+          },
+          "sump": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FloodStatus": {
+        "type": "object",
+        "required": [
+          "probes",
+          "latched"
+        ],
+        "properties": {
+          "latched": {
+            "type": "boolean"
+          },
+          "probes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FloodProbes"
+              }
+            ]
+          }
+        }
+      },
+      "FlowRates": {
+        "type": "object",
+        "properties": {
+          "drain": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "makeup": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "HeaterFault": {
+        "type": "string",
+        "enum": [
+          "sensor_fault",
+          "over_temperature",
+          "unavailable",
+          "output_error"
+        ]
+      },
+      "HeaterId": {
+        "type": "string",
+        "enum": [
+          "tank",
+          "sump"
+        ]
+      },
+      "HeaterMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "manual_on",
+          "manual_off"
+        ]
+      },
+      "HeaterSettings": {
+        "type": "object",
+        "required": [
+          "tank",
+          "sump",
+          "cutoff_celsius"
+        ],
+        "properties": {
+          "cutoff_celsius": {
+            "type": "number",
+            "format": "float"
+          },
+          "sump": {
+            "$ref": "#/components/schemas/ZoneSettings"
+          },
+          "tank": {
+            "$ref": "#/components/schemas/ZoneSettings"
+          }
+        }
+      },
+      "HeaterSettingsPatch": {
+        "type": "object",
+        "properties": {
+          "cutoff_celsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "sump": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZoneSettings"
+              }
+            ]
+          },
+          "tank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZoneSettings"
+              }
+            ]
+          }
+        }
+      },
+      "HeaterStatus": {
+        "type": "object",
+        "required": [
+          "active",
+          "mode",
+          "fault",
+          "override_expires_in_s",
+          "target_celsius"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HeaterFault"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/HeaterMode"
+          },
+          "override_expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "target_celsius": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "HeatersStatus": {
+        "type": "object",
+        "required": [
+          "tank",
+          "sump"
+        ],
+        "properties": {
+          "sump": {
+            "$ref": "#/components/schemas/HeaterStatus"
+          },
+          "tank": {
+            "$ref": "#/components/schemas/HeaterStatus"
+          }
+        }
+      },
+      "Inlet": {
+        "type": "string",
+        "enum": [
+          "ro",
+          "tap"
+        ]
+      },
+      "InletFlows": {
+        "type": "object",
+        "properties": {
+          "ro": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tap": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "InletRest": {
+        "type": "object",
+        "required": [
+          "ro",
+          "tap"
+        ],
+        "properties": {
+          "ro": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tap": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LightingMetricsDto": {
+        "type": "object",
+        "required": [
+          "profile",
+          "channels",
+          "override_active",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "channels": {
+            "$ref": "#/components/schemas/ChannelLevels"
+          },
+          "override_active": {
+            "type": "boolean"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/LightingProfile"
+          }
+        }
+      },
+      "LightingOverride": {
+        "type": "object",
+        "required": [
+          "target",
+          "expires_in_s"
+        ],
+        "properties": {
+          "expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "target": {
+            "$ref": "#/components/schemas/LightingTarget"
+          }
+        }
+      },
+      "LightingPalette": {
+        "type": "object",
+        "required": [
+          "sunrise",
+          "daylight",
+          "sunset",
+          "moonlight"
+        ],
+        "properties": {
+          "daylight": {
+            "$ref": "#/components/schemas/ChannelLevels"
+          },
+          "moonlight": {
+            "$ref": "#/components/schemas/ChannelLevels"
+          },
+          "sunrise": {
+            "$ref": "#/components/schemas/ChannelLevels"
+          },
+          "sunset": {
+            "$ref": "#/components/schemas/ChannelLevels"
+          }
+        }
+      },
+      "LightingPalettePatch": {
+        "type": "object",
+        "properties": {
+          "daylight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelLevels"
+              }
+            ]
+          },
+          "moonlight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelLevels"
+              }
+            ]
+          },
+          "sunrise": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelLevels"
+              }
+            ]
+          },
+          "sunset": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelLevels"
+              }
+            ]
+          }
+        }
+      },
+      "LightingProfile": {
+        "type": "string",
+        "enum": [
+          "off",
+          "sunrise",
+          "daylight",
+          "sunset",
+          "moonlight"
+        ]
+      },
+      "LightingScheduleDto": {
+        "type": "object",
+        "required": [
+          "month",
+          "step_minutes",
+          "red_pct",
+          "green_pct",
+          "blue_pct",
+          "white_pct"
+        ],
+        "properties": {
+          "blue_pct": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "green_pct": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "red_pct": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "step_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "white_pct": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "LightingTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "profile"
+            ],
+            "properties": {
+              "profile": {
+                "$ref": "#/components/schemas/LightingProfile"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "channels"
+            ],
+            "properties": {
+              "channels": {
+                "$ref": "#/components/schemas/ChannelLevels"
+              }
+            }
+          }
+        ]
+      },
+      "OperationKind": {
+        "type": "string",
+        "enum": [
+          "top_off",
+          "water_change"
+        ]
+      },
+      "OperationRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "started_at",
+          "drain_ran_s",
+          "settle_ran_s",
+          "refill_ran_s",
+          "result",
+          "resumed"
+        ],
+        "properties": {
+          "drain_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "finished_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OperationKind"
+          },
+          "refill_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "result": {
+            "$ref": "#/components/schemas/OperationResult"
+          },
+          "resumed": {
+            "type": "boolean"
+          },
+          "settle_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "OperationResult": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "overflow",
+          "sump_full",
+          "reservoir_empty",
+          "aborted",
+          "interrupted_by_reboot",
+          "refill_timeout",
+          "incomplete",
+          "drain_timeout"
+        ]
+      },
+      "OperationState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "draining",
+          "settling",
+          "refilling",
+          "resuming",
+          "suspended"
+        ]
+      },
+      "OperationStatus": {
+        "type": "object",
+        "required": [
+          "kind",
+          "state",
+          "phase_remaining_s",
+          "drain_ran_s",
+          "settle_ran_s",
+          "refill_ran_s",
+          "drained_l",
+          "refilled_l"
+        ],
+        "properties": {
+          "drain_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "drained_l": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationKind"
+              }
+            ]
+          },
+          "phase_remaining_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "refilled_l": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "settle_ran_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/OperationState"
+          }
+        }
+      },
+      "OverridablePump": {
+        "type": "string",
+        "enum": [
+          "return",
+          "uv"
+        ]
+      },
+      "OverrideState": {
+        "type": "string",
+        "enum": [
+          "on",
+          "off"
+        ]
+      },
+      "OverrideTarget": {
+        "type": "string",
+        "enum": [
+          "ro",
+          "tap",
+          "mixer"
+        ]
+      },
+      "PhCalibration": {
+        "type": "object",
+        "required": [
+          "neutral_volts",
+          "acid_volts",
+          "calibrated_at_celsius"
+        ],
+        "properties": {
+          "acid_volts": {
+            "type": "number",
+            "format": "float"
+          },
+          "calibrated_at_celsius": {
+            "type": "number",
+            "format": "float"
+          },
+          "neutral_volts": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "PhLatch": {
+        "type": "object",
+        "required": [
+          "tripped_at_epoch_s",
+          "ph"
+        ],
+        "properties": {
+          "ph": {
+            "type": "number",
+            "format": "float"
+          },
+          "tripped_at_epoch_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ProbeVoltagesDto": {
+        "type": "object",
+        "required": [
+          "ph",
+          "tds",
+          "sampled_at_epoch_s"
+        ],
+        "properties": {
+          "ph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "sampled_at_epoch_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "PumpId": {
+        "type": "string",
+        "enum": [
+          "return",
+          "uv",
+          "makeup",
+          "drain"
+        ]
+      },
+      "PumpSettings": {
+        "type": "object",
+        "required": [
+          "top_off",
+          "water_change",
+          "flow_lph",
+          "resume_window_s"
+        ],
+        "properties": {
+          "flow_lph": {
+            "$ref": "#/components/schemas/FlowRates"
+          },
+          "min_water_change_gap_h": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_stop_sensor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaterLevelRole"
+              }
+            ]
+          },
+          "reservoir_ready_l": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "resume_window_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "top_off": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopOffWindow"
+            }
+          },
+          "water_change": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaterChangeWindow"
+            }
+          }
+        }
+      },
+      "PumpSettingsPatch": {
+        "type": "object",
+        "properties": {
+          "flow_lph": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FlowRates"
+              }
+            ]
+          },
+          "min_water_change_gap_h": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_stop_sensor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaterLevelRole"
+              }
+            ]
+          },
+          "reservoir_ready_l": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "resume_window_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "top_off": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TopOffWindow"
+            }
+          },
+          "water_change": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WaterChangeWindow"
+            }
+          }
+        }
+      },
+      "PumpsStatus": {
+        "type": "object",
+        "required": [
+          "channels",
+          "operation",
+          "last_top_off",
+          "last_water_change",
+          "last_skipped",
+          "circulation_starved",
+          "level_sensors_suspect",
+          "return_held_after_drain",
+          "invalidation_pending",
+          "supervision"
+        ],
+        "properties": {
+          "channels": {
+            "$ref": "#/components/schemas/ChannelsStatus"
+          },
+          "circulation_starved": {
+            "type": "boolean"
+          },
+          "invalidation_pending": {
+            "type": "boolean"
+          },
+          "last_skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SkippedWindow"
+              }
+            ]
+          },
+          "last_top_off": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationRecord"
+              }
+            ]
+          },
+          "last_water_change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationRecord"
+              }
+            ]
+          },
+          "level_sensors_suspect": {
+            "type": "boolean"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/OperationStatus"
+          },
+          "return_held_after_drain": {
+            "type": "boolean"
+          },
+          "supervision": {
+            "$ref": "#/components/schemas/Supervision"
+          }
+        }
+      },
+      "PumpsTelemetry": {
+        "type": "object",
+        "required": [
+          "return",
+          "uv",
+          "makeup",
+          "drain",
+          "operation_kind",
+          "operation_state"
+        ],
+        "properties": {
+          "circulation_starved": {
+            "type": "boolean"
+          },
+          "drain": {
+            "type": "boolean"
+          },
+          "invalidation_pending": {
+            "type": "boolean"
+          },
+          "level_sensors_suspect": {
+            "type": "boolean"
+          },
+          "makeup": {
+            "type": "boolean"
+          },
+          "operation_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationKind"
+              }
+            ]
+          },
+          "operation_state": {
+            "$ref": "#/components/schemas/OperationState"
+          },
+          "return": {
+            "type": "boolean"
+          },
+          "return_confirmed": {
+            "type": "boolean"
+          },
+          "return_held_after_drain": {
+            "type": "boolean"
+          },
+          "supervision": {
+            "$ref": "#/components/schemas/Supervision"
+          },
+          "uv": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReservoirBlocker": {
+        "type": "string",
+        "enum": [
+          "supervision_unavailable",
+          "levels_unavailable",
+          "leak",
+          "fault",
+          "interlock",
+          "reservoir_full",
+          "water_change",
+          "duty_rest",
+          "reservoir_empty",
+          "tds_unavailable"
+        ]
+      },
+      "ReservoirChannel": {
+        "type": "string",
+        "enum": [
+          "ro_valve",
+          "booster",
+          "tap_valve",
+          "mixer"
+        ]
+      },
+      "ReservoirChannelMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "manual_on",
+          "manual_off"
+        ]
+      },
+      "ReservoirChannelStatus": {
+        "type": "object",
+        "required": [
+          "on",
+          "mode",
+          "override_expires_in_s",
+          "blocked_by",
+          "output_error",
+          "runtime_s"
+        ],
+        "properties": {
+          "blocked_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReservoirBlocker"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ReservoirChannelMode"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "output_error": {
+            "type": "boolean"
+          },
+          "override_expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "runtime_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ReservoirChannels": {
+        "type": "object",
+        "required": [
+          "ro_valve",
+          "booster",
+          "tap_valve",
+          "mixer"
+        ],
+        "properties": {
+          "booster": {
+            "$ref": "#/components/schemas/ReservoirChannelStatus"
+          },
+          "mixer": {
+            "$ref": "#/components/schemas/ReservoirChannelStatus"
+          },
+          "ro_valve": {
+            "$ref": "#/components/schemas/ReservoirChannelStatus"
+          },
+          "tap_valve": {
+            "$ref": "#/components/schemas/ReservoirChannelStatus"
+          }
+        }
+      },
+      "ReservoirChannels_ReservoirChannelTelemetry": {
+        "type": "object",
+        "required": [
+          "ro_valve",
+          "booster",
+          "tap_valve",
+          "mixer"
+        ],
+        "properties": {
+          "booster": {
+            "type": "object",
+            "required": [
+              "on",
+              "blocked_by",
+              "output_error"
+            ],
+            "properties": {
+              "blocked_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReservoirBlocker"
+                  }
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "output_error": {
+                "type": "boolean"
+              }
+            }
+          },
+          "mixer": {
+            "type": "object",
+            "required": [
+              "on",
+              "blocked_by",
+              "output_error"
+            ],
+            "properties": {
+              "blocked_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReservoirBlocker"
+                  }
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "output_error": {
+                "type": "boolean"
+              }
+            }
+          },
+          "ro_valve": {
+            "type": "object",
+            "required": [
+              "on",
+              "blocked_by",
+              "output_error"
+            ],
+            "properties": {
+              "blocked_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReservoirBlocker"
+                  }
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "output_error": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tap_valve": {
+            "type": "object",
+            "required": [
+              "on",
+              "blocked_by",
+              "output_error"
+            ],
+            "properties": {
+              "blocked_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReservoirBlocker"
+                  }
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "output_error": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "ReservoirConditions": {
+        "type": "object",
+        "required": [
+          "empty",
+          "ready",
+          "full",
+          "full_faulty",
+          "leak"
+        ],
+        "properties": {
+          "empty": {
+            "type": "boolean"
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "full_faulty": {
+            "type": "boolean"
+          },
+          "leak": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReservoirSettings": {
+        "type": "object",
+        "required": [
+          "auto_fill",
+          "refill_debounce_s",
+          "empty_fill_s",
+          "target_tds_ppm",
+          "tolerance_ppm",
+          "tap_pulse_s",
+          "ro_pulse_s",
+          "mix_s",
+          "max_duration_s",
+          "inlet_max_on_s",
+          "inlet_rest_s",
+          "flow_lph"
+        ],
+        "properties": {
+          "auto_fill": {
+            "type": "boolean",
+            "default": false
+          },
+          "empty_fill_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 7200,
+            "minimum": 0
+          },
+          "flow_lph": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InletFlows"
+              }
+            ],
+            "default": {
+              "ro": null,
+              "tap": null
+            }
+          },
+          "inlet_max_on_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 5400,
+            "minimum": 0
+          },
+          "inlet_rest_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 900,
+            "minimum": 0
+          },
+          "max_duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 25200,
+            "minimum": 0
+          },
+          "mix_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 60,
+            "minimum": 0
+          },
+          "refill_debounce_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 600,
+            "minimum": 0
+          },
+          "ro_pulse_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 120,
+            "minimum": 0
+          },
+          "tap_pulse_s": {
+            "type": "integer",
+            "format": "int32",
+            "default": 5,
+            "minimum": 0
+          },
+          "target_tds_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "default": null,
+            "minimum": 0
+          },
+          "tolerance_ppm": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10,
+            "minimum": 0
+          }
+        }
+      },
+      "ReservoirSettingsPatch": {
+        "type": "object",
+        "properties": {
+          "auto_fill": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "empty_fill_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "flow_lph": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InletFlows"
+              }
+            ]
+          },
+          "inlet_max_on_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "inlet_rest_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "mix_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_debounce_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ro_pulse_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tap_pulse_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "target_tds_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tolerance_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ReservoirSkipReason": {
+        "type": "string",
+        "enum": [
+          "held_after_reboot",
+          "auto_latched",
+          "fault",
+          "leak",
+          "supervision_unavailable",
+          "water_change",
+          "storage"
+        ]
+      },
+      "ReservoirStatus": {
+        "type": "object",
+        "required": [
+          "channels",
+          "fill",
+          "conditions",
+          "water_change_active",
+          "target_tds_ppm",
+          "fault",
+          "held_after_reboot",
+          "auto_latched",
+          "invalidation_pending",
+          "supervision",
+          "rest_remaining_s",
+          "last",
+          "last_skipped"
+        ],
+        "properties": {
+          "auto_latched": {
+            "type": "boolean"
+          },
+          "channels": {
+            "$ref": "#/components/schemas/ReservoirChannels"
+          },
+          "conditions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReservoirConditions"
+              }
+            ]
+          },
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FaultRecord"
+              }
+            ]
+          },
+          "fill": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FillStatus"
+              }
+            ]
+          },
+          "held_after_reboot": {
+            "type": "boolean"
+          },
+          "invalidation_pending": {
+            "type": "boolean"
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FillRecord"
+              }
+            ]
+          },
+          "last_skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SkippedFill"
+              }
+            ]
+          },
+          "rest_remaining_s": {
+            "$ref": "#/components/schemas/InletRest"
+          },
+          "supervision": {
+            "$ref": "#/components/schemas/Supervision"
+          },
+          "target_tds_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "water_change_active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReservoirTelemetry": {
+        "type": "object",
+        "required": [
+          "ro_valve",
+          "booster",
+          "tap_valve",
+          "mixer",
+          "phase",
+          "tds_ppm",
+          "target_tds_ppm",
+          "elapsed_s",
+          "water_change_active",
+          "held_after_reboot",
+          "auto_latched",
+          "fault",
+          "supervision",
+          "last_result"
+        ],
+        "properties": {
+          "auto_latched": {
+            "type": "boolean"
+          },
+          "booster": {
+            "type": "boolean"
+          },
+          "channels": {
+            "$ref": "#/components/schemas/ReservoirChannels_ReservoirChannelTelemetry"
+          },
+          "dosing_water": {
+            "$ref": "#/components/schemas/Inlet"
+          },
+          "elapsed_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fault": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FillFault"
+              }
+            ]
+          },
+          "held_after_reboot": {
+            "type": "boolean"
+          },
+          "last_result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FillResult"
+              }
+            ]
+          },
+          "mixer": {
+            "type": "boolean"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/FillPhase"
+          },
+          "ro_valve": {
+            "type": "boolean"
+          },
+          "supervision": {
+            "$ref": "#/components/schemas/Supervision"
+          },
+          "tap_valve": {
+            "type": "boolean"
+          },
+          "target_tds_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tds_ppm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "water_change_active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetCo2LockRequest": {
+        "type": "object",
+        "required": [
+          "locked"
+        ],
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetCo2OverrideRequest": {
+        "type": "object",
+        "required": [
+          "state",
+          "duration_s"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/Co2OverrideState"
+          }
+        }
+      },
+      "SetHeaterOverrideRequest": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/OverrideState"
+          }
+        }
+      },
+      "SetOverrideRequest": {
+        "type": "object",
+        "required": [
+          "target",
+          "duration_s"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "target": {
+            "$ref": "#/components/schemas/LightingTarget"
+          }
+        }
+      },
+      "SetPumpOverrideRequest": {
+        "type": "object",
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SetReservoirOverrideRequest": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetSumpLightRequest": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SkipReason": {
+        "type": "string",
+        "enum": [
+          "busy",
+          "blocked",
+          "storage"
+        ]
+      },
+      "SkippedFill": {
+        "type": "object",
+        "required": [
+          "reason",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReservoirSkipReason"
+          }
+        }
+      },
+      "SkippedWindow": {
+        "type": "object",
+        "required": [
+          "kind",
+          "index",
+          "reason",
+          "blocked_by",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "blocked_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Blocker"
+              }
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OperationKind"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          }
+        }
+      },
+      "StartTopOffRequest": {
+        "type": "object",
+        "required": [
+          "duration_s"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SumpLightStatus": {
+        "type": "object",
+        "required": [
+          "on",
+          "expires_in_s",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "expires_in_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Supervision": {
+        "type": "string",
+        "enum": [
+          "active",
+          "unavailable",
+          "off"
+        ]
+      },
+      "SystemHealthDto": {
+        "type": "object",
+        "required": [
+          "uptime_seconds",
+          "wifi_rssi_dbm",
+          "free_heap_kb"
+        ],
+        "properties": {
+          "free_heap_kb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "uptime_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "wifi_rssi_dbm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SystemMode": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "maintenance",
+          "emergency_lockout"
+        ]
+      },
+      "TankTelemetryDto": {
+        "type": "object",
+        "required": [
+          "timestamp_epoch_s",
+          "system_mode",
+          "system_health",
+          "temperature",
+          "filtration",
+          "co2",
+          "tds",
+          "ato",
+          "lighting",
+          "water_level",
+          "heaters",
+          "pumps",
+          "leak_detected"
+        ],
+        "properties": {
+          "ato": {
+            "$ref": "#/components/schemas/AtoMetricsDto"
+          },
+          "co2": {
+            "$ref": "#/components/schemas/Co2MetricsDto"
+          },
+          "filtration": {
+            "$ref": "#/components/schemas/FiltrationMetricsDto"
+          },
+          "flood": {
+            "$ref": "#/components/schemas/FloodStatus"
+          },
+          "heaters": {
+            "$ref": "#/components/schemas/HeatersStatus"
+          },
+          "leak_detected": {
+            "type": "boolean"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/LightingMetricsDto"
+          },
+          "pumps": {
+            "$ref": "#/components/schemas/PumpsTelemetry"
+          },
+          "reservoir": {
+            "$ref": "#/components/schemas/ReservoirTelemetry"
+          },
+          "sump_light": {
+            "$ref": "#/components/schemas/SumpLightStatus"
+          },
+          "system_health": {
+            "$ref": "#/components/schemas/SystemHealthDto"
+          },
+          "system_mode": {
+            "$ref": "#/components/schemas/SystemMode"
+          },
+          "tds": {
+            "$ref": "#/components/schemas/TdsMetricsDto"
+          },
+          "temperature": {
+            "$ref": "#/components/schemas/TemperatureMetricsDto"
+          },
+          "timestamp_epoch_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "water_level": {
+            "$ref": "#/components/schemas/WaterLevelMetricsDto"
+          }
+        }
+      },
+      "TdsMetricsDto": {
+        "type": "object",
+        "required": [
+          "ppm",
+          "ec_us_cm"
+        ],
+        "properties": {
+          "ec_us_cm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "ppm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "TemperatureMetricsDto": {
+        "type": "object",
+        "required": [
+          "tank_celsius",
+          "sump_celsius",
+          "sensors_healthy"
+        ],
+        "properties": {
+          "sensors_healthy": {
+            "type": "boolean"
+          },
+          "sump_celsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "tank_celsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "TopOffWindow": {
+        "type": "object",
+        "required": [
+          "cron",
+          "duration_s"
+        ],
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "WaterChangePlan": {
+        "type": "object",
+        "required": [
+          "drain_s",
+          "refill_s"
+        ],
+        "properties": {
+          "drain_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "settle_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "WaterChangeWindow": {
+        "type": "object",
+        "required": [
+          "cron",
+          "drain_s",
+          "refill_s"
+        ],
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "drain_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "refill_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "settle_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "WaterLevelEntryDto": {
+        "type": "object",
+        "required": [
+          "wet",
+          "faulty"
+        ],
+        "properties": {
+          "faulty": {
+            "type": "boolean"
+          },
+          "wet": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WaterLevelMetricsDto": {
+        "type": "object",
+        "required": [
+          "sump_mechanical",
+          "sump_biological",
+          "sump_pump",
+          "main_tank",
+          "sump_reserve",
+          "sump_return_level",
+          "reservoir_ready",
+          "reservoir_full",
+          "sensors_healthy"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "main_tank": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "reservoir_full": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "reservoir_ready": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "sensors_healthy": {
+            "type": "boolean"
+          },
+          "sump_biological": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "sump_mechanical": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "sump_pump": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "sump_reserve": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          },
+          "sump_return_level": {
+            "$ref": "#/components/schemas/WaterLevelEntryDto"
+          }
+        }
+      },
+      "WaterLevelRole": {
+        "type": "string",
+        "enum": [
+          "sump_mechanical",
+          "sump_biological",
+          "sump_pump",
+          "main_tank",
+          "sump_reserve",
+          "sump_return_level",
+          "reservoir_ready",
+          "reservoir_full"
+        ]
+      },
+      "ZoneSettings": {
+        "type": "object",
+        "required": [
+          "target_celsius",
+          "hysteresis_celsius"
+        ],
+        "properties": {
+          "hysteresis_celsius": {
+            "type": "number",
+            "format": "float"
+          },
+          "target_celsius": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "token": {
+        "type": "apiKey",
+        "in": "query",
+        "name": "token"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "system",
+      "description": "Device health"
+    },
+    {
+      "name": "telemetry",
+      "description": "Telemetry snapshot and its live stream"
+    },
+    {
+      "name": "calibration",
+      "description": "pH and TDS calibration and raw probe voltages"
+    },
+    {
+      "name": "lighting",
+      "description": "Main light overrides, palette and schedule, and the sump light"
+    },
+    {
+      "name": "heaters",
+      "description": "Heater status, thermostat settings and overrides"
+    },
+    {
+      "name": "pumps",
+      "description": "Pump channels, settings, overrides, top-off, water change and the flood lockout"
+    },
+    {
+      "name": "reservoir",
+      "description": "Makeup barrel status, settings, overrides, fill and fault"
+    },
+    {
+      "name": "co2",
+      "description": "CO2 valve status, settings, override, manual lock and pH latch"
+    }
+  ]
+}

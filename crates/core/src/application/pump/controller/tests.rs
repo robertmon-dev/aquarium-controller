@@ -92,6 +92,42 @@ fn a_failed_return_pump_forces_the_uv_off() {
     assert_eq!(channels.return_pump.fault, Some(ChannelFault::OutputError));
 }
 
+#[test]
+fn the_return_pump_is_confirmed_only_after_a_successful_write() {
+    let mut rig = Rig::new();
+    let before = rig.service.pump_telemetry();
+    assert!(before.return_pump);
+    assert!(!before.return_confirmed);
+
+    rig.tick(Some(&healthy()));
+    assert!(rig.service.pump_telemetry().return_confirmed);
+
+    *rig.outputs.failing.lock().unwrap() = Some(PumpId::Return);
+    rig.now += Duration::from_millis(100);
+    rig.tick(Some(&healthy()));
+
+    let telemetry = rig.service.pump_telemetry();
+    assert!(telemetry.return_pump);
+    assert!(!telemetry.return_confirmed);
+}
+
+#[test]
+fn a_failed_return_off_command_is_not_confirmed() {
+    let mut rig = Rig::new();
+    rig.tick(Some(&healthy()));
+    rig.service
+        .set_override(PumpId::Return, Some(600))
+        .expect("return accepts an override");
+    *rig.outputs.failing.lock().unwrap() = Some(PumpId::Return);
+    rig.now += Duration::from_millis(100);
+
+    rig.tick(Some(&healthy()));
+
+    let telemetry = rig.service.pump_telemetry();
+    assert!(telemetry.return_pump);
+    assert!(!telemetry.return_confirmed);
+}
+
 fn spawn_loop(levels: &InMemoryWaterLevelStore) -> (Arc<Service>, RecordingOutputs, Arc<Notify>) {
     let (service, outputs, republish, _heartbeat) = spawn_loop_with_heartbeat(levels.subscribe());
     (service, outputs, republish)

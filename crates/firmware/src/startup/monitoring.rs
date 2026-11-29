@@ -1,3 +1,4 @@
+use aquarium_controller::settings::Settings;
 use aquarium_core::application::{PumpService, ReservoirService};
 use aquarium_core::domain::pump::Supervision;
 use aquarium_core::ports::outbound::{Clock, PumpStore, ReservoirStore};
@@ -15,6 +16,16 @@ const NVS_ALARM_INTERVAL: Duration = Duration::from_secs(30);
 
 const WATCHDOG_TIMEOUT: Duration = Duration::from_secs(10);
 const WATCHDOG_CHECK: Duration = Duration::from_secs(2);
+
+const CO2_STALE_CHECK: Duration = {
+    const SETTINGS: &Settings = &crate::SETTINGS;
+    SETTINGS.co2.stale_check
+};
+
+const _: () = assert!(
+    CO2_STALE_CHECK.as_nanos() < WATCHDOG_CHECK.as_nanos(),
+    "the CO2 stale check must beat between two watchdog checks"
+);
 
 fn log_health() {
     unsafe {
@@ -49,7 +60,8 @@ pub(super) async fn nvs_unavailable_alarm(error: EspError) {
         error!(
             %error,
             "NVS partition unusable and left untouched: defaults in use, nothing is saved, \
-             pump and barrel automation stopped; erase it deliberately as described in the README"
+             pump and barrel automation stopped, CO2 locked; erase it deliberately as described \
+             in the README"
         );
     }
 }

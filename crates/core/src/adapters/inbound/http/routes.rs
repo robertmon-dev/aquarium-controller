@@ -11,11 +11,11 @@ use crate::domain::heater::HeaterId;
 use crate::domain::pump::PumpId;
 use crate::domain::reservoir::{OverrideTarget, ReservoirChannel};
 use crate::ports::inbound::{
-    CalibrationControl, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
+    CalibrationControl, Co2Control, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
     ReservoirControl, SumpLightControl, TelemetryQuery,
 };
 
-pub struct AppState<Q, L, C, H, P, R, S> {
+pub struct AppState<Q, L, C, H, P, R, S, G> {
     pub telemetry: Arc<Q>,
     pub lighting: Arc<L>,
     pub calibration: Arc<C>,
@@ -23,6 +23,7 @@ pub struct AppState<Q, L, C, H, P, R, S> {
     pub pumps: Arc<P>,
     pub reservoir: Arc<R>,
     pub sump_light: Arc<S>,
+    pub co2: Arc<G>,
 }
 
 pub struct LightingState<L>(pub Arc<L>);
@@ -37,50 +38,58 @@ pub struct ReservoirState<R>(pub Arc<R>);
 
 pub struct SumpLightState<S>(pub Arc<S>);
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for Arc<Q> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+pub struct Co2State<G>(pub Arc<G>);
+
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for Arc<Q> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         Arc::clone(&input.telemetry)
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for LightingState<L> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for LightingState<L> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         LightingState(Arc::clone(&input.lighting))
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for HeaterState<H> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for HeaterState<H> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         HeaterState(Arc::clone(&input.heaters))
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for PumpState<P> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for PumpState<P> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         PumpState(Arc::clone(&input.pumps))
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for CalibrationState<C> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for CalibrationState<C> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         CalibrationState(Arc::clone(&input.calibration))
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for ReservoirState<R> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for ReservoirState<R> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         ReservoirState(Arc::clone(&input.reservoir))
     }
 }
 
-impl<Q, L, C, H, P, R, S> FromRef<AppState<Q, L, C, H, P, R, S>> for SumpLightState<S> {
-    fn from_ref(input: &AppState<Q, L, C, H, P, R, S>) -> Self {
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for SumpLightState<S> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         SumpLightState(Arc::clone(&input.sump_light))
     }
 }
 
-pub fn router<Q, L, C, H, P, R, S>(
-    state: AppState<Q, L, C, H, P, R, S>,
+impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for Co2State<G> {
+    fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
+        Co2State(Arc::clone(&input.co2))
+    }
+}
+
+pub fn router<Q, L, C, H, P, R, S, G>(
+    state: AppState<Q, L, C, H, P, R, S, G>,
     token: &'static str,
     sse_keepalive: Duration,
     cors_origin: &'static str,
@@ -93,6 +102,7 @@ where
     P: PumpControl + 'static,
     R: ReservoirControl + 'static,
     S: SumpLightControl + 'static,
+    G: Co2Control + 'static,
 {
     let lighting = Router::new()
         .route(
@@ -168,6 +178,19 @@ where
         .route("/fault", delete(handlers::reservoir::clear_fault::<R>))
         .layer(BoxLayer);
 
+    let co2 = Router::new()
+        .route(
+            "/settings",
+            get(handlers::co2::settings::<G>).patch(handlers::co2::patch_settings::<G>),
+        )
+        .route(
+            "/override",
+            put(handlers::co2::set_override::<G>).delete(handlers::co2::clear_override::<G>),
+        )
+        .route("/lock", put(handlers::co2::set_lock::<G>))
+        .route("/ph-latch", delete(handlers::co2::clear_ph_latch::<G>))
+        .layer(BoxLayer);
+
     Router::new()
         .route("/api/telemetry", get(handlers::telemetry::snapshot::<Q>))
         .route(
@@ -202,10 +225,12 @@ where
             "/api/sump-light",
             get(handlers::sump_light::status::<S>).put(handlers::sump_light::set::<S>),
         )
+        .route("/api/co2", get(handlers::co2::status::<G>))
         .nest("/api/lighting", lighting)
         .nest("/api/heaters", heaters)
         .nest("/api/pumps", pumps)
         .nest("/api/reservoir", reservoir)
+        .nest("/api/co2", co2)
         .layer(ApiLayer::new(token, cors_origin))
         .with_state(state)
 }

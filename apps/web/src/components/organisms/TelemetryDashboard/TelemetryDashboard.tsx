@@ -2,7 +2,6 @@ import type { TankTelemetryDto } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import {
   atoCard,
-  co2Card,
   filtrationCard,
   floodMessage,
   lightingCard,
@@ -14,19 +13,21 @@ import {
 } from "@aquarium/view-model";
 import { Alert } from "@/components/atoms";
 import { MetricCard, MetricGrid, WaterLevelGrid } from "@/components/molecules";
+import type { ReactNode } from "react";
 import { HeroCard } from "./HeroCard";
 
 export function TelemetryDashboard({
   snapshot,
+  children,
 }: {
   snapshot: TankTelemetryDto;
+  children?: ReactNode;
 }) {
   const t = useT();
   const levels = waterLevelCard(snapshot.water_level, t);
   const alarm = floodMessage(snapshot, t);
   const cards = [
     filtrationCard(snapshot, t),
-    co2Card(snapshot, t),
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),
@@ -58,6 +59,8 @@ export function TelemetryDashboard({
         >
           <WaterLevelGrid chips={levels.chips} />
         </MetricCard>
+
+        {children}
 
         {cards.map((card) => (
           <MetricCard

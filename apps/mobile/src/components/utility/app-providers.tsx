@@ -9,11 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import { useFocusReset } from "@/components/utility/focus-reset";
+import { watchAppFocus } from "@/components/utility/query-focus";
 import { deviceFetch } from "@/device/transport";
 import { loadDevice, saveDevice } from "@/device/store";
 import { LocaleProvider } from "@/i18n/use-locale";
 
 const queryClient = new QueryClient();
+
+watchAppFocus();
 
 interface DeviceContextValue {
   device: DeviceConfig | null;

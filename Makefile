@@ -210,6 +210,7 @@ lint: lint-core lint-firmware ## Run clippy on core and firmware
 lint-core: ## Run clippy on aquarium-core (host target)
 	@$(MSG) "Clippy: $(CORE_CRATE)"
 	@cargo clippy -p $(CORE_CRATE) --all-targets -- -D warnings
+	@cargo clippy -p $(CORE_CRATE) --all-targets --features openapi -- -D warnings
 
 .PHONY: lint-firmware
 lint-firmware: check-env ## Run clippy on the firmware crate
@@ -217,7 +218,7 @@ lint-firmware: check-env ## Run clippy on the firmware crate
 	@$(LOAD_ENV) $(ESP_ENV) cd $(FW_DIR) && cargo clippy --release -- -D warnings
 
 .PHONY: ci
-ci: fmt-check lint test types-check js-lint js-test ## Everything CI should gate on
+ci: fmt-check lint test openapi-check types-check js-lint js-test ## Everything CI should gate on
 	@$(OK) "CI passed"
 
 # ==============================================================================
@@ -249,6 +250,35 @@ partitions: ## Dump the partition table ESP-IDF actually generated
 	t={0:'app',1:'data'}; \
 	[print('  {:10} {:5} {:>9} {:>9}  {:6.2f} MiB'.format(e[12:28].rstrip(b'\0').decode(), t.get(e[2],e[2]), hex(struct.unpack('<I',e[4:8])[0]), hex(struct.unpack('<I',e[8:12])[0]), struct.unpack('<I',e[8:12])[0]/1048576)) for e in (d[i:i+32] for i in range(0,len(d),32)) if e[:2]==b'\xaaP']" "$$bin"
 	@$(SUB) "espflash writes the table from $(FW_DIR)/partitions.csv - these two must agree"
+
+# ==============================================================================
+# OpenAPI
+# ==============================================================================
+
+OPENAPI_FILE := packages/api-client/openapi.json
+OPENAPI_GEN  := cargo run -q -p $(CORE_CRATE) --features openapi --example openapi
+
+.PHONY: openapi-test
+openapi-test: ## Check the OpenAPI document against the router and its own schemas
+	@$(MSG) "OpenAPI tests"
+	@cargo test -q -p $(CORE_CRATE) --features openapi --test openapi_document --test openapi_routes
+
+.PHONY: openapi
+openapi: openapi-test ## Regenerate packages/api-client/openapi.json from the Rust routes
+	@$(MSG) "Generating $(OPENAPI_FILE)"
+	@$(OPENAPI_GEN) > $(OPENAPI_FILE).tmp && mv $(OPENAPI_FILE).tmp $(OPENAPI_FILE) \
+		|| { rm -f $(OPENAPI_FILE).tmp; exit 1; }
+	@$(OK) "OpenAPI document generated"
+
+.PHONY: openapi-check
+openapi-check: openapi-test ## Fail when the committed OpenAPI document is stale
+	@$(MSG) "Checking $(OPENAPI_FILE)"
+	@tmp=$$(mktemp); $(OPENAPI_GEN) > "$$tmp" || { rm -f "$$tmp"; exit 1; }; \
+	if ! diff -q $(OPENAPI_FILE) "$$tmp" >/dev/null; then \
+		diff -u $(OPENAPI_FILE) "$$tmp" | head -40; rm -f "$$tmp"; \
+		$(ERR) "$(OPENAPI_FILE) is stale - run make openapi"; exit 1; \
+	fi; rm -f "$$tmp"
+	@$(OK) "OpenAPI document is current"
 
 # ==============================================================================
 # Mobile client

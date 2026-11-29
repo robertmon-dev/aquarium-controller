@@ -1,12 +1,15 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::domain::calibration::{Calibration, PhCalibration};
+use crate::domain::co2::{plausible_ph, Co2Lockout, Co2Settings, PhLatch};
 use crate::domain::heater::{HeaterSettings, ZoneSettings};
 use crate::domain::lighting::LightingPalette;
 
 pub const HEATER_RECORD_KEY: &str = "heat_rec";
 pub const CALIBRATION_RECORD_KEY: &str = "cal_rec";
 pub const LIGHTING_RECORD_KEY: &str = "light_rec";
+pub const CO2_SETTINGS_RECORD_KEY: &str = "co2_settings";
+pub const CO2_LOCKOUT_RECORD_KEY: &str = "co2_lockout";
 
 const RECORD_VERSION: u8 = 1;
 const LEGACY_LAYOUT_VERSION: u8 = 1;
@@ -58,6 +61,37 @@ struct CalibrationRecord {
 struct LightingRecord {
     version: u8,
     palette: LightingPalette,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Co2SettingsRecord {
+    version: u8,
+    open_before_sunrise_min: u16,
+    close_before_sunset_min: u16,
+    ph_floor: u32,
+    ph_trip_s: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PhLatchRecord {
+    tripped_at_epoch_s: Option<u64>,
+    ph: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Co2LockoutRecord {
+    version: u8,
+    manual_lock: bool,
+    #[serde(deserialize_with = "present_or_null")]
+    ph_latch: Option<PhLatchRecord>,
+}
+
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
 }
 
 fn encode<T: Serialize>(record: &T) -> Result<Vec<u8>, &'static str> {
@@ -143,6 +177,65 @@ pub fn decode_lighting(bytes: &[u8]) -> Option<LightingPalette> {
     }
 
     record.palette.validate().ok().map(|()| record.palette)
+}
+
+pub fn encode_co2_settings(settings: &Co2Settings) -> Result<Vec<u8>, &'static str> {
+    encode(&Co2SettingsRecord {
+        version: RECORD_VERSION,
+        open_before_sunrise_min: settings.open_before_sunrise_min,
+        close_before_sunset_min: settings.close_before_sunset_min,
+        ph_floor: settings.ph_floor.to_bits(),
+        ph_trip_s: settings.ph_trip_s,
+    })
+}
+
+pub fn decode_co2_settings(bytes: &[u8]) -> Option<Co2Settings> {
+    let record = serde_json::from_slice::<Co2SettingsRecord>(bytes).ok()?;
+
+    if record.version != RECORD_VERSION {
+        return None;
+    }
+
+    let settings = Co2Settings {
+        open_before_sunrise_min: record.open_before_sunrise_min,
+        close_before_sunset_min: record.close_before_sunset_min,
+        ph_floor: f32::from_bits(record.ph_floor),
+        ph_trip_s: record.ph_trip_s,
+    };
+
+    settings.validate().ok().map(|()| settings)
+}
+
+pub fn encode_co2_lockout(lockout: &Co2Lockout) -> Result<Vec<u8>, &'static str> {
+    encode(&Co2LockoutRecord {
+        version: RECORD_VERSION,
+        manual_lock: lockout.manual_lock,
+        ph_latch: lockout.ph_latch.map(|latch| PhLatchRecord {
+            tripped_at_epoch_s: latch.tripped_at_epoch_s,
+            ph: latch.ph.to_bits(),
+        }),
+    })
+}
+
+pub fn decode_co2_lockout(bytes: &[u8]) -> Option<Co2Lockout> {
+    let record = serde_json::from_slice::<Co2LockoutRecord>(bytes).ok()?;
+
+    if record.version != RECORD_VERSION {
+        return None;
+    }
+
+    let ph_latch = match record.ph_latch {
+        Some(latch) => Some(PhLatch {
+            tripped_at_epoch_s: latch.tripped_at_epoch_s,
+            ph: plausible_ph(f32::from_bits(latch.ph))?,
+        }),
+        None => None,
+    };
+
+    Some(Co2Lockout {
+        manual_lock: record.manual_lock,
+        ph_latch,
+    })
 }
 
 pub fn legacy_heater(

@@ -11,5 +11,6 @@ export function navItems(t: Translate): NavItem[] {
     { to: "/lighting", label: t("nav.lighting") },
     { to: "/history", label: t("nav.history") },
     { to: "/settings", label: t("nav.settings") },
+    { to: "/docs", label: t("nav.docs") },
   ];
 }

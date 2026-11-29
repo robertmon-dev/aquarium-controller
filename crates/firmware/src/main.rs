@@ -14,6 +14,11 @@ const SETTINGS: Settings = Settings::from_env();
 
 fn main() -> anyhow::Result<()> {
     link_patches();
+
+    let board = board::Board::with_co2_valve_closed(
+        Peripherals::take().context("Peripherals already taken")?,
+    )?;
+
     init_logging();
 
     info!("Booted system controller");
@@ -26,7 +31,7 @@ fn main() -> anyhow::Result<()> {
         .context("Failed to build tokio runtime")?;
 
     let local = LocalSet::new();
-    runtime.block_on(local.run_until(Box::pin(run())))
+    runtime.block_on(local.run_until(Box::pin(run(board))))
 }
 
 fn init_logging() {
@@ -38,8 +43,7 @@ fn init_logging() {
         .init();
 }
 
-async fn run() -> anyhow::Result<()> {
-    let board = board::Board::from(Peripherals::take().context("Peripherals already taken")?);
+async fn run(board: board::Board) -> anyhow::Result<()> {
     match SETTINGS.run_mode {
         RunMode::Normal => startup::run(board).await,
         RunMode::RomDiscovery => diagnostics::discover_roms(&mut board.temperature.open()?).await,

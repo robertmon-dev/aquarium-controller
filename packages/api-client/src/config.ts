@@ -26,6 +26,11 @@ export type ApiPath =
   | "/api/lighting/override"
   | "/api/lighting/palette"
   | "/api/sump-light"
+  | "/api/co2"
+  | "/api/co2/settings"
+  | "/api/co2/override"
+  | "/api/co2/lock"
+  | "/api/co2/ph-latch"
   | `/api/lighting/schedule/${number}`;
 
 export const EVENTS_PATH = "/api/events";

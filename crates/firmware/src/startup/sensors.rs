@@ -5,10 +5,10 @@ use anyhow::Context;
 use aquarium_core::adapters::outbound::memory::InMemoryWaterLevelStore;
 use aquarium_core::application::{CalibrationService, TelemetryCollector, WaterLevelSampler};
 use aquarium_core::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LightingStatusSource, PhReader, ProbeVoltageSink,
-    PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider,
-    TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSampleSink,
-    WaterLevelPins, WaterLevelSink, WaterLevelSource,
+    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
+    PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
+    SystemHealthProvider, TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader,
+    TemperatureSampleSink, WaterLevelPins, WaterLevelSink, WaterLevelSource,
 };
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::Notify;
@@ -134,18 +134,20 @@ where
     }
 }
 
-pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
-    mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U>,
+#[allow(clippy::type_complexity)]
+pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
+    mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G>,
     lighting_changed: Arc<Notify>,
     sump_light_changed: Arc<Notify>,
     heaters_changed: Arc<Notify>,
     pumps_changed: Arc<Notify>,
     reservoir_changed: Arc<Notify>,
+    co2_changed: Arc<Notify>,
 ) where
     R: TemperatureReader,
     C: Clock,
     H: SystemHealthProvider,
-    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink,
+    S: TelemetrySink + ProbeVoltageSink + TemperatureSampleSink + TdsSampleSink + PhSampleSink,
     O: LightingStatusSource,
     W: WaterLevelSource,
     A: PhReader + TdsReader,
@@ -154,6 +156,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
     P: PumpStatusSource,
     V: ReservoirStatusSource,
     U: SumpLightStatusSource,
+    G: Co2StatusSource,
 {
     let mut ticker = tokio::time::interval(SETTINGS.sensors.read_interval);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -166,6 +169,7 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U>(
             _ = heaters_changed.notified() => collector.republish(),
             _ = pumps_changed.notified() => collector.republish(),
             _ = reservoir_changed.notified() => collector.republish(),
+            _ = co2_changed.notified() => collector.republish(),
         }
     }
 }

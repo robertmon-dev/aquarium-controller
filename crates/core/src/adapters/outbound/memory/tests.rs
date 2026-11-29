@@ -312,3 +312,26 @@ fn the_volatile_reservoir_store_keeps_records_apart() {
     store.erase(ReservoirRecord::Fault).expect("erased");
     assert_eq!(store.load(ReservoirRecord::Fault).unwrap(), None);
 }
+
+#[test]
+fn the_ph_channel_hands_out_the_latest_sample() {
+    use crate::ports::outbound::{PhSample, PhSampleSink};
+
+    let store = Arc::new(InMemoryTelemetryStore::new());
+    let receiver = store.subscribe_ph();
+    assert_eq!(*receiver.borrow(), None);
+
+    let first = PhSample {
+        ph: Some(6.8),
+        measured_at: Instant::now(),
+    };
+    let second = PhSample {
+        ph: None,
+        measured_at: Instant::now(),
+    };
+    store.publish_ph(first);
+    assert_eq!(*receiver.borrow(), Some(first));
+
+    store.as_ref().publish_ph(second);
+    assert_eq!(*receiver.borrow(), Some(second));
+}

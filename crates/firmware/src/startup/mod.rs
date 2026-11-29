@@ -1,3 +1,4 @@
+mod co2;
 mod control;
 mod lighting;
 mod monitoring;
@@ -17,6 +18,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing::info;
 
+use self::co2::Co2;
 use self::control::{Heaters, Pumps, Reservoir};
 use self::lighting::{Lighting, SumpLight};
 use self::monitoring::{health_watch, nvs_unavailable_alarm, Supervised};
@@ -100,6 +102,8 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
     let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store)?;
+    let co2 = Co2::load(nvs_partition.clone());
+    let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock));
 
     let (fill_events, fill_events_rx) = network::export_events();
     let reservoir = Reservoir::load(nvs_partition, Arc::clone(&clock), fill_events);
@@ -112,6 +116,9 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     }
     if heater_task.is_some() {
         heartbeats.push(Arc::clone(&heaters.heartbeat));
+    }
+    if co2_task.is_some() {
+        heartbeats.push(Arc::clone(&co2.heartbeat));
     }
     if pumps.automated && relays.is_some() {
         heartbeats.push(Arc::clone(&pumps.heartbeat));
@@ -147,6 +154,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                 pumps: Arc::clone(&pumps.service),
                 reservoir: Arc::clone(&reservoir.service),
                 sump_light: Arc::clone(&sump_light.service),
+                co2: co2.status_source(),
             },
             Arc::clone(&store),
             TelemetryConfig {
@@ -167,6 +175,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&heaters.republish),
             Arc::clone(&pumps.republish),
             Arc::clone(&reservoir.republish),
+            Arc::clone(&co2.republish),
         )),
         (Some(_), false) => {
             info!("Telemetry collector built but not sampling");
@@ -195,6 +204,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&pumps.service),
             Arc::clone(&reservoir.service),
             Arc::clone(&sump_light.service),
+            Arc::clone(&co2.service),
             HttpConfig {
                 token: SETTINGS.http.token.expose(),
                 max_connections: SETTINGS.http.max_connections,
@@ -220,6 +230,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         optional(export_loop),
         optional(server),
         optional(heater_task),
+        optional(co2_task),
         flood_task,
         optional(pump_task),
         optional(reservoir_task),

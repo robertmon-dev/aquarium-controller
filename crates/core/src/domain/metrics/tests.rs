@@ -201,3 +201,44 @@ fn rejects_non_finite_readings() {
     assert!(Tds::new(f32::NAN).is_err());
     assert!(Tds::new(f32::INFINITY).is_err());
 }
+
+use super::Co2MetricsDto;
+use crate::domain::co2::{Co2Fault, Co2Mode};
+
+#[test]
+fn co2_metrics_from_older_firmware_default_to_unavailable() {
+    let old = serde_json::json!({
+        "solenoid_open": false,
+        "current_ph": 6.9,
+        "drop_checker_ph_target": null,
+        "ph_electrode_health": 0.98
+    });
+
+    let metrics: Co2MetricsDto = serde_json::from_value(old).expect("older shape parses");
+
+    assert!(!metrics.available);
+    assert_eq!(metrics.mode, Co2Mode::Auto);
+    assert_eq!(metrics.reason, None);
+    assert!(!metrics.manual_lock);
+    assert!(!metrics.ph_latched);
+    assert_eq!(metrics.fault, None);
+}
+
+#[test]
+fn co2_metrics_carry_the_valve_fault() {
+    let frame = serde_json::json!({
+        "solenoid_open": true,
+        "current_ph": 6.9,
+        "ph_electrode_health": 0.98,
+        "available": true,
+        "fault": "output_error"
+    });
+
+    let metrics: Co2MetricsDto = serde_json::from_value(frame).expect("parses");
+
+    assert_eq!(metrics.fault, Some(Co2Fault::OutputError));
+    assert_eq!(
+        serde_json::to_value(&metrics).expect("serializes")["fault"],
+        "output_error"
+    );
+}

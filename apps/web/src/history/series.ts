@@ -29,7 +29,6 @@ export const CHARTS: ChartSpec[] = [
     id: "ph",
     measurement: "aquarium_co2",
     fields: ["ph"],
-    reference: "ph_target",
     unit: "pH",
     kind: "line",
   },
@@ -78,7 +77,7 @@ export const CHARTS: ChartSpec[] = [
   {
     id: "co2Valve",
     measurement: "aquarium_co2",
-    fields: ["solenoid_open"],
+    fields: ["solenoid_open", "manual_lock", "ph_latched"],
     unit: "",
     kind: "strip",
   },

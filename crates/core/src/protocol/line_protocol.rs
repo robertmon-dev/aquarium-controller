@@ -161,11 +161,16 @@ fn lighting(snapshot: &TankTelemetryDto) -> Fields {
 }
 
 fn co2(snapshot: &TankTelemetryDto) -> Fields {
+    let co2 = &snapshot.co2;
     let mut fields = Fields::new();
-    fields.optional_float("ph", snapshot.co2.current_ph);
-    fields.optional_float("electrode_health", snapshot.co2.ph_electrode_health);
-    fields.optional_float("ph_target", snapshot.co2.drop_checker_ph_target);
-    fields.boolean("solenoid_open", snapshot.co2.solenoid_open);
+    fields.optional_float("ph", co2.current_ph);
+    fields.optional_float("electrode_health", co2.ph_electrode_health);
+    if co2.available {
+        fields.boolean("solenoid_open", co2.solenoid_open);
+        fields.boolean("manual_lock", co2.manual_lock);
+        fields.boolean("ph_latched", co2.ph_latched);
+        fields.boolean("fault", co2.fault.is_some());
+    }
     fields
 }
 

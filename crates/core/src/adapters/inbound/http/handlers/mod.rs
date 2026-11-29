@@ -1,4 +1,5 @@
 pub mod calibration;
+pub mod co2;
 pub mod events;
 pub mod health;
 pub mod heaters;

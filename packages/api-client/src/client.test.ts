@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "./client";
+import { ApiError } from "./transport";
 
 const device = { host: "10.0.0.2", port: 80, token: "tok" };
 
@@ -450,6 +451,164 @@ describe("createClient calibration", () => {
     await expect(client.pumps()).rejects.toMatchObject({
       kind: "malformed",
       detail: expect.stringContaining("channels.drain.fault"),
+    });
+  });
+});
+
+describe("createClient co2", () => {
+  const status = {
+    open: false,
+    reason: "outside_window",
+    mode: "auto",
+    override_expires_in_s: null,
+    manual_lock: false,
+    ph_latch: null,
+    lockout_unsaved: false,
+    window: { opens_at_min: 330, closes_at_min: 915 },
+    fault: null,
+  };
+
+  const settings = {
+    open_before_sunrise_min: 60,
+    close_before_sunset_min: 60,
+    ph_floor: 6.4,
+    ph_trip_s: 60,
+  };
+
+  it("reads the co2 status", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.co2()).resolves.toEqual(status);
+    expect(fetchImpl.mock.calls[0]![0]).toBe("http://10.0.0.2:80/api/co2");
+  });
+
+  it("accepts a successful lock command from firmware without the persistence flag", async () => {
+    const legacy = { ...status, manual_lock: true, lockout_unsaved: undefined };
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(legacy));
+    const client = createClient({ device, fetchImpl });
+
+    const locked = await client.setCo2Lock({ locked: true });
+    expect(locked.manual_lock).toBe(true);
+    expect(locked.lockout_unsaved).toBeUndefined();
+  });
+
+  it("reads the co2 settings and patches them with PATCH", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(settings))
+      .mockResolvedValueOnce(jsonResponse({ ...settings, ph_floor: 6.2 }));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.co2Settings()).resolves.toEqual(settings);
+    await client.patchCo2Settings({
+      open_before_sunrise_min: null,
+      close_before_sunset_min: null,
+      ph_floor: 6.2,
+      ph_trip_s: null,
+    });
+
+    expect(fetchImpl.mock.calls[0]![0]).toBe(
+      "http://10.0.0.2:80/api/co2/settings",
+    );
+    const [url, init] = fetchImpl.mock.calls[1]!;
+    expect(url).toBe("http://10.0.0.2:80/api/co2/settings");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({
+      open_before_sunrise_min: null,
+      close_before_sunset_min: null,
+      ph_floor: 6.2,
+      ph_trip_s: null,
+    });
+  });
+
+  it("holds the valve with a PUT carrying the state and the duration", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ...status,
+        open: true,
+        reason: null,
+        mode: "manual_on",
+        override_expires_in_s: 3600,
+      }),
+    );
+    const client = createClient({ device, fetchImpl });
+
+    const held = await client.setCo2Override({
+      state: "on",
+      duration_s: 3600,
+    });
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe("http://10.0.0.2:80/api/co2/override");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ state: "on", duration_s: 3600 });
+    expect(held.mode).toBe("manual_on");
+  });
+
+  it("returns to the cycle with a DELETE and treats 204 as done", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.clearCo2Override()).resolves.toBeUndefined();
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe("http://10.0.0.2:80/api/co2/override");
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("locks co2 with a PUT and returns the status", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      jsonResponse({ ...status, manual_lock: true, reason: "manual_lock" }),
+    );
+    const client = createClient({ device, fetchImpl });
+
+    const locked = await client.setCo2Lock({ locked: true });
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe("http://10.0.0.2:80/api/co2/lock");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ locked: true });
+    expect(locked.manual_lock).toBe(true);
+  });
+
+  it("clears the pH latch with a DELETE that returns the status", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.clearCo2PhLatch()).resolves.toEqual(status);
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe("http://10.0.0.2:80/api/co2/ph-latch");
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("keeps the blocking reason from a 409", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(new Response("leak", { status: 409 }));
+    const client = createClient({ device, fetchImpl });
+
+    const failure = await client
+      .setCo2Override({ state: "on", duration_s: 900 })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(409);
+    expect((failure as ApiError).detail).toBe("leak");
+  });
+
+  it("names the malformed co2 status fields", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ ...status, mode: "turbo" }));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.co2()).rejects.toMatchObject({
+      kind: "malformed",
+      detail: expect.stringContaining("mode"),
     });
   });
 });

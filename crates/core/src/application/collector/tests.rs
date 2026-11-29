@@ -6,6 +6,7 @@ use tokio::time::Instant;
 use super::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use crate::adapters::outbound::memory::NoReservoir;
 use crate::domain::calibration::{Calibration, PhCalibration};
+use crate::domain::co2::Co2StatusDto;
 use crate::domain::cron::CivilTime;
 use crate::domain::heater::{HeaterMode, HeaterStatus, HeatersStatus};
 use crate::domain::lighting::ChannelLevels;
@@ -19,11 +20,11 @@ use crate::domain::reservoir::{FillPhase, ReservoirTelemetry};
 use crate::domain::sump_light::SumpLightStatus;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::outbound::{
-    CalibrationSource, Clock, HeaterStatusSource, LevelSample, LightingStatusSource, PhReader,
-    ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
-    SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureError,
-    TemperatureReader, TemperatureSample, TemperatureSampleSink, TemperatureSensorRole,
-    WaterLevelSource,
+    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LevelSample,
+    LightingStatusSource, PhReader, PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
+    ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample,
+    TdsSampleSink, TelemetrySink, TemperatureError, TemperatureReader, TemperatureSample,
+    TemperatureSampleSink, TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::ph::{self, PhError};
 use crate::protocol::tds::{self, TdsError};
@@ -257,6 +258,14 @@ impl PumpStatusSource for FakePumps {
     }
 }
 
+struct FakeCo2(Option<Co2StatusDto>);
+
+impl Co2StatusSource for FakeCo2 {
+    fn co2_status(&self) -> Option<Co2StatusDto> {
+        self.0
+    }
+}
+
 struct FakeHeaters(HeatersStatus);
 
 impl HeaterStatusSource for FakeHeaters {
@@ -311,6 +320,7 @@ struct RecordingSink {
     volts: Mutex<Vec<ProbeVoltagesDto>>,
     temperatures: Mutex<Vec<TemperatureSample>>,
     tds: Mutex<Vec<TdsSample>>,
+    ph: Mutex<Vec<PhSample>>,
 }
 
 impl RecordingSink {
@@ -359,6 +369,12 @@ impl TdsSampleSink for &RecordingSink {
     }
 }
 
+impl PhSampleSink for &RecordingSink {
+    fn publish_ph(&self, sample: PhSample) {
+        self.ph.lock().unwrap().push(sample);
+    }
+}
+
 impl ProbeVoltageSink for &RecordingSink {
     fn publish_volts(&self, ph: Option<f32>, tds: Option<f32>, sampled_at_epoch_s: u64) {
         self.volts.lock().unwrap().push(ProbeVoltagesDto {
@@ -382,6 +398,7 @@ type Subject<'a> = TelemetryCollector<
     FakePumps,
     NoReservoir,
     FakeSumpLight,
+    FakeCo2,
 >;
 
 fn collector(reader: FakeReader, clock: FakeClock, sink: &RecordingSink) -> Subject<'_> {
@@ -444,6 +461,7 @@ fn with_analog(
             pumps: FakePumps(PumpsTelemetry::UNAVAILABLE, None),
             reservoir: NoReservoir,
             sump_light: FakeSumpLight(SumpLightStatus::UNAVAILABLE),
+            co2: FakeCo2(None),
         },
         sink,
         config(),
@@ -489,6 +507,7 @@ fn build_with_sump_light(sump_light: FakeSumpLight, sink: &RecordingSink) -> Sub
             pumps: FakePumps(PumpsTelemetry::UNAVAILABLE, None),
             reservoir: NoReservoir,
             sump_light,
+            co2: FakeCo2(None),
         },
         sink,
         config(),
@@ -503,6 +522,7 @@ fn assert_close(actual: f32, expected: f32) {
 }
 
 mod actuators;
+mod co2;
 mod levels;
 mod lighting;
 mod ph_probe;

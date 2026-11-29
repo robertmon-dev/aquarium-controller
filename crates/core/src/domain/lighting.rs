@@ -8,6 +8,7 @@ const RAMP_MINUTES: u16 = 60;
 const HALF_RAMP_MINUTES: u16 = RAMP_MINUTES / 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ChannelLevels {
@@ -54,6 +55,7 @@ impl ChannelLevels {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct LightingPalette {
@@ -87,6 +89,7 @@ impl Default for LightingPalette {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct LightingPalettePatch {
@@ -116,6 +119,7 @@ impl LightingPalettePatch {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum LightingTarget {
@@ -140,10 +144,12 @@ impl LightingTarget {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct LightingOverride {
     pub target: LightingTarget,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub expires_in_s: Option<u32>,
 }
 
@@ -166,7 +172,7 @@ impl LightingSchedule {
         Self
     }
 
-    fn get_solar_bounds(month: u8) -> (u16, u16) {
+    pub const fn solar_bounds(month: u8) -> (u16, u16) {
         match month {
             1 => (7 * 60 + 45, 16 * 60 + 10),
             2 => (7 * 60 + 15, 16 * 60 + 55),
@@ -191,7 +197,7 @@ impl LightingSchedule {
         palette: &LightingPalette,
     ) -> LightingMetricsDto {
         let minute = current_minute % 1440;
-        let (sunrise, sunset) = Self::get_solar_bounds(current_month);
+        let (sunrise, sunset) = Self::solar_bounds(current_month);
         let daylight_start = sunrise + RAMP_MINUTES;
         let sunset_start = sunset.saturating_sub(RAMP_MINUTES);
 

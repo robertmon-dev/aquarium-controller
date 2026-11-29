@@ -9,6 +9,7 @@ use crate::domain::heater::{
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetHeaterOverrideRequest {

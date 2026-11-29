@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@aquarium/api-client": "workspace:*",
-    "@aquarium/i18n": "workspace:*"
+    "@aquarium/i18n": "workspace:*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@tanstack/react-query": "*",

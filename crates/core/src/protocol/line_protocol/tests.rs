@@ -239,50 +239,6 @@ fn no_line_is_left_empty_or_trailing() {
 }
 
 #[test]
-fn ph_and_electrode_health_are_exported() {
-    let mut dto = populated();
-    dto.co2.current_ph = Some(6.85);
-    dto.co2.ph_electrode_health = Some(0.94);
-
-    let encoded = encode(&dto).expect("encodes");
-
-    assert!(
-        encoded.contains("aquarium_co2 ph=6.85,electrode_health=0.94"),
-        "got: {encoded}"
-    );
-}
-
-#[test]
-fn an_absent_ph_reading_omits_the_field() {
-    let mut dto = populated();
-    dto.co2.current_ph = None;
-    dto.co2.ph_electrode_health = Some(0.94);
-
-    let encoded = encode(&dto).expect("encodes");
-
-    assert!(!encoded.contains("ph="), "got: {encoded}");
-    assert!(encoded.contains("electrode_health=0.94"), "got: {encoded}");
-}
-
-#[test]
-fn an_unconfigured_co2_section_still_reports_the_solenoid() {
-    let mut dto = populated();
-    dto.co2.current_ph = None;
-    dto.co2.ph_electrode_health = None;
-    dto.co2.drop_checker_ph_target = None;
-    dto.co2.solenoid_open = true;
-
-    let encoded = encode(&dto).expect("encodes");
-
-    assert!(
-        encoded.contains("aquarium_co2 solenoid_open=true"),
-        "the valve state is known even with no probe: {encoded}"
-    );
-    assert!(!encoded.contains("ph="), "got: {encoded}");
-    assert!(!encoded.contains("electrode_health="), "got: {encoded}");
-}
-
-#[test]
 fn filtration_is_exported() {
     let mut dto = populated();
     dto.filtration.flow_rate_lph = Some(420.5);
@@ -351,23 +307,6 @@ fn an_output_error_counts_as_a_heater_fault() {
     let encoded = encode(&dto).expect("encodes");
 
     assert!(encoded.contains("heater_fault=2i"), "got: {encoded}");
-}
-
-#[test]
-fn the_ph_target_is_exported_when_configured() {
-    let mut dto = populated();
-    dto.co2.current_ph = Some(6.85);
-    dto.co2.ph_electrode_health = Some(0.94);
-    dto.co2.drop_checker_ph_target = Some(6.8);
-
-    let encoded = encode(&dto).expect("encodes");
-
-    assert!(
-        encoded.contains(
-            "aquarium_co2 ph=6.85,electrode_health=0.94,ph_target=6.8,solenoid_open=false"
-        ),
-        "got: {encoded}"
-    );
 }
 
 #[test]
@@ -441,6 +380,7 @@ fn the_pump_state_is_its_own_measurement() {
     let mut dto = populated();
     dto.pumps = PumpsTelemetry {
         return_pump: true,
+        return_confirmed: true,
         uv: true,
         makeup: false,
         drain: true,
@@ -755,3 +695,5 @@ fn a_fill_finished_before_clock_sync_is_not_exported() {
     event.record.finished_at = None;
     assert_eq!(encode_fill(&event), None);
 }
+
+mod co2;

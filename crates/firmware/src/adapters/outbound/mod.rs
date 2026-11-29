@@ -6,6 +6,7 @@ pub mod influx;
 pub mod lighting;
 pub mod nvs_blob;
 pub mod nvs_calibration;
+pub mod nvs_co2;
 pub mod nvs_heater;
 pub mod nvs_lighting;
 pub mod nvs_pump;

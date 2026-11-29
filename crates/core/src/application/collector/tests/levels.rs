@@ -130,6 +130,7 @@ async fn ato_with(
             pumps: FakePumps(pumps, last_top_off),
             reservoir: NoReservoir,
             sump_light: FakeSumpLight(SumpLightStatus::UNAVAILABLE),
+            co2: FakeCo2(None),
         },
         &sink,
         config(),

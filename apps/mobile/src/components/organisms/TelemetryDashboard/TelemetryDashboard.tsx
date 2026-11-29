@@ -5,7 +5,6 @@ import { Alert } from "@/components/atoms";
 import { MetricCard, WaterLevelGrid } from "@/components/molecules";
 import {
   atoCard,
-  co2Card,
   filtrationCard,
   floodMessage,
   lightingCard,
@@ -21,15 +20,16 @@ import type { ReactNode } from "react";
 
 export const TelemetryDashboard = ({
   snapshot,
+  children,
 }: {
   snapshot: TankTelemetryDto;
+  children?: ReactNode;
 }): ReactNode => {
   const t = useT();
   const levels = waterLevelCard(snapshot.water_level, t);
   const alarm = floodMessage(snapshot, t);
   const cards = [
     filtrationCard(snapshot, t),
-    co2Card(snapshot, t),
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),
@@ -54,6 +54,8 @@ export const TelemetryDashboard = ({
       >
         <WaterLevelGrid chips={levels.chips} />
       </MetricCard>
+
+      {children}
 
       {cards.map((card) => (
         <MetricCard

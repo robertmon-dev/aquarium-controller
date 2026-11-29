@@ -1,4 +1,5 @@
 pub mod calibration;
+pub mod co2;
 pub mod heater;
 pub mod lighting;
 pub mod probe;
@@ -8,6 +9,7 @@ pub mod sump_light;
 pub mod telemetry;
 
 pub use calibration::{CalibrationControl, CalibrationError};
+pub use co2::{Co2Control, Co2LatchError, Co2OverrideError, Co2SettingsError};
 pub use heater::{HeaterControl, HeaterSettingsError};
 pub use lighting::{LightingControl, LightingPaletteError};
 pub use probe::ProbeVoltageQuery;

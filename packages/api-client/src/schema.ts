@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   ChannelStatus,
+  Co2Reason,
   PumpSettings,
   PumpsStatus,
   TankTelemetryDto,
@@ -19,6 +20,7 @@ const heaterStatusGuard = z.object({
 
 const pumpsGuard = z.object({
   return: z.boolean(),
+  return_confirmed: z.boolean().optional(),
   uv: z.boolean(),
   makeup: z.boolean(),
   drain: z.boolean(),
@@ -107,6 +109,28 @@ const channelLevelsGuard = z.object({
   white_pct: z.number(),
 });
 
+export const co2ReasonGuard = z
+  .string()
+  .min(1)
+  .transform((reason) => reason as Co2Reason);
+
+export const co2ModeGuard = z.enum(["auto", "manual_on", "manual_off"]);
+
+export const co2FaultGuard = z.enum(["output_error"]);
+
+const co2MetricsGuard = z.object({
+  solenoid_open: z.boolean(),
+  current_ph: z.number().nullable(),
+  ph_electrode_health: z.number().nullable(),
+  reason: co2ReasonGuard.nullable().optional(),
+  mode: co2ModeGuard.optional(),
+  manual_lock: z.boolean().optional(),
+  ph_latched: z.boolean().optional(),
+  lockout_unsaved: z.boolean().optional(),
+  fault: co2FaultGuard.nullable().optional(),
+  available: z.boolean().optional(),
+});
+
 const telemetryGuard = z.object({
   timestamp_epoch_s: z.number(),
   system_mode: z.enum(["normal", "maintenance", "emergency_lockout"]),
@@ -120,6 +144,7 @@ const telemetryGuard = z.object({
     sump_celsius: z.number().nullable(),
     sensors_healthy: z.boolean(),
   }),
+  co2: co2MetricsGuard,
   heaters: z.object({
     tank: heaterStatusGuard,
     sump: heaterStatusGuard,
@@ -297,7 +322,11 @@ const pumpSettingsGuard = z.object({
   reservoir_ready_l: z.number().nullable(),
 });
 
-const parseWith = <T>(guard: z.ZodType<T>, value: unknown, what: string): T => {
+export const parseWith = <T>(
+  guard: z.ZodType<T>,
+  value: unknown,
+  what: string,
+): T => {
   const result = guard.safeParse(value);
 
   if (!result.success) {

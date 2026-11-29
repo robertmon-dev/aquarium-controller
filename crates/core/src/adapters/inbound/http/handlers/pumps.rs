@@ -15,6 +15,7 @@ type Rejection = (StatusCode, &'static str);
 type Empty = (StatusCode, NoContent);
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SetPumpOverrideRequest {
@@ -23,6 +24,7 @@ pub struct SetPumpOverrideRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct StartTopOffRequest {

@@ -9,8 +9,10 @@ use crate::domain::pump::Supervision;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export, rename = "ReservoirChannelMode"))]
+#[cfg_attr(feature = "openapi", schema(as = ReservoirChannelMode))]
 pub enum ChannelMode {
     Auto,
     ManualOn,
@@ -18,12 +20,15 @@ pub enum ChannelMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirChannelStatus {
     pub on: bool,
     pub mode: ChannelMode,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub override_expires_in_s: Option<u32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub blocked_by: Option<ReservoirBlocker>,
     pub output_error: bool,
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
@@ -31,6 +36,7 @@ pub struct ReservoirChannelStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirChannels<T = ReservoirChannelStatus> {
@@ -41,13 +47,16 @@ pub struct ReservoirChannels<T = ReservoirChannelStatus> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FillStatus {
     pub phase: FillPhase,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub dosing: Option<Inlet>,
     pub trigger: FillTrigger,
     pub elapsed_s: u32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tds_ppm: Option<f32>,
     pub ro_s: u32,
     pub tap_s: u32,
@@ -69,8 +78,10 @@ impl From<&Fill> for FillStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export, rename = "ReservoirSkipReason"))]
+#[cfg_attr(feature = "openapi", schema(as = ReservoirSkipReason))]
 pub enum SkipReason {
     HeldAfterReboot,
     AutoLatched,
@@ -82,73 +93,94 @@ pub enum SkipReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SkippedFill {
     pub reason: SkipReason,
     #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct InletRest {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub ro: Option<u32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tap: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirStatus {
     pub channels: ReservoirChannels,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub fill: Option<FillStatus>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub conditions: Option<ReservoirConditions>,
     pub water_change_active: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub target_tds_ppm: Option<u16>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub fault: Option<FaultRecord>,
     pub held_after_reboot: bool,
     pub auto_latched: bool,
     pub invalidation_pending: bool,
     pub supervision: Supervision,
     pub rest_remaining_s: InletRest,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last: Option<FillRecord>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_skipped: Option<SkippedFill>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirChannelTelemetry {
     pub on: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub blocked_by: Option<ReservoirBlocker>,
     pub output_error: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ReservoirTelemetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub channels: Option<ReservoirChannels<ReservoirChannelTelemetry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub dosing_water: Option<Inlet>,
     pub ro_valve: bool,
     pub booster: bool,
     pub tap_valve: bool,
     pub mixer: bool,
     pub phase: FillPhase,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tds_ppm: Option<f32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub target_tds_ppm: Option<u16>,
     pub elapsed_s: u32,
     pub water_change_active: bool,
     pub held_after_reboot: bool,
     pub auto_latched: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub fault: Option<FillFault>,
     pub supervision: Supervision,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_result: Option<FillResult>,
 }
 
