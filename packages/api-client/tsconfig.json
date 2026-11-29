@@ -9,6 +9,7 @@
     "exactOptionalPropertyTypes": true,
     "jsx": "react-jsx",
     "noEmit": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "types": ["vitest/globals"]
   },
