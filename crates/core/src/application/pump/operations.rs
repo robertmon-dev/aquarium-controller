@@ -1,13 +1,13 @@
 use tokio::time::Instant;
 
 use super::service::PumpService;
-use super::state::{Activity, FinishWrite, PendingFinish, State};
+use super::state::{Activity, FinishWrite, LevelInput, PendingFinish, State};
 use crate::application::stored_record::RecordStatus;
+use crate::domain::cron::CivilTime;
 use crate::domain::pump::{
     litres, Blocker, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
     OperationResult, SkipReason, SkippedWindow,
 };
-use crate::domain::{cron::CivilTime, water::WaterLevelRole};
 use crate::ports::inbound::StartError;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
@@ -20,32 +20,34 @@ const fn kind_slot(kind: OperationKind) -> usize {
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn fire_due_windows(&self, levels: Option<LevelConditions>) -> bool {
-        let (started, _) = self.fire_due_windows_deferred(|_| levels, Instant::now());
+        let (started, _) = self.fire_due_windows_deferred(
+            &mut self.lock(),
+            LevelInput::Conditions(levels),
+            Instant::now(),
+        );
         self.persist_pending();
         started
     }
 
     pub(super) fn fire_due_windows_deferred(
         &self,
-        read_levels: impl FnOnce(Option<WaterLevelRole>) -> Option<LevelConditions>,
+        state: &mut State,
+        input: LevelInput,
         now: Instant,
     ) -> (bool, Option<LevelConditions>) {
         let clock = self
             .clock
             .epoch_seconds()
             .zip(self.clock.local_civil_time());
-        let mut state = self.lock();
         let due = clock.filter(|(epoch, _)| state.last_fired_minute != Some(epoch / 60));
 
         if let Some((epoch, _)) = due {
             state.last_fired_minute = Some(epoch / 60);
-            self.recover(&mut state);
+            self.recover(state);
         }
-        let levels = read_levels(state.settings.refill_stop_sensor);
-        let started = due.is_some_and(|(epoch, civil)| {
-            state.levels = levels;
-            self.fire_windows(&mut state, epoch, civil, now)
-        });
+        state.level_input = input;
+        let levels = state.levels();
+        let started = due.is_some_and(|(epoch, civil)| self.fire_windows(state, epoch, civil, now));
         (started, levels)
     }
 
@@ -182,7 +184,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         epoch: Option<u64>,
         now: Instant,
     ) {
-        let sump_low = state.levels.is_some_and(|levels| levels.sump_low);
+        let sump_low = state.levels().is_some_and(|levels| levels.sump_low);
         let mut record = operation
             .record(result)
             .graded(state.settings.flow_lph, sump_low);

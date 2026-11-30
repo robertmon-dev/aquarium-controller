@@ -7,6 +7,7 @@ use crate::domain::pump::{
     OperationResult, OperationState, OperationStatus, Phase, PumpId, PumpSettings, RuntimeCounters,
     SkippedWindow, StoredOverride, Supervision,
 };
+use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot};
 use crate::ports::inbound::StartError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +79,20 @@ pub(super) struct PendingFinish {
     pub(super) reported: bool,
 }
 
+pub(super) enum LevelInput {
+    Snapshot(WaterLevelSnapshot),
+    Conditions(Option<LevelConditions>),
+}
+
+impl LevelInput {
+    fn resolve(&self, refill_stop: Option<WaterLevelRole>) -> Option<LevelConditions> {
+        match self {
+            Self::Snapshot(snapshot) => Some(LevelConditions::from_snapshot(snapshot, refill_stop)),
+            Self::Conditions(levels) => *levels,
+        }
+    }
+}
+
 pub(super) struct State {
     pub(super) flood: crate::domain::flood::FloodStatus,
     pub(super) flood_pending: bool,
@@ -89,7 +104,7 @@ pub(super) struct State {
     pub(super) pending: Pending,
     pub(super) activity: Activity,
     pub(super) fresh_operation: bool,
-    pub(super) levels: Option<LevelConditions>,
+    pub(super) level_input: LevelInput,
     pub(super) outputs: [Option<Output>; 4],
     pub(super) runtime_ms: [u64; 4],
     pub(super) reset_at: [Option<u64>; 4],
@@ -125,7 +140,7 @@ impl State {
             pending: Pending::default(),
             activity: Activity::Idle,
             fresh_operation: false,
-            levels: None,
+            level_input: LevelInput::Conditions(None),
             outputs: [None; 4],
             runtime_ms: [0; 4],
             reset_at: [None; 4],
@@ -144,6 +159,10 @@ impl State {
             checkpoint_failed: false,
             started_before_boot: [None; 2],
         }
+    }
+
+    pub(super) fn levels(&self) -> Option<LevelConditions> {
+        self.level_input.resolve(self.settings.refill_stop_sensor)
     }
 
     pub(super) fn invalidation_pending(&self) -> bool {
@@ -276,7 +295,7 @@ impl State {
         }
 
         let levels = self
-            .levels
+            .levels()
             .ok_or(StartError::Blocked(Blocker::LevelsUnavailable))?;
 
         if plan.kind == OperationKind::TopOff {

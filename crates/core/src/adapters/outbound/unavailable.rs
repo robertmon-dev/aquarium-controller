@@ -13,8 +13,11 @@ impl PumpStore for UnavailablePumpStore {
         }
     }
 
-    fn load(&self, _record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
-        Ok(None)
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
+        match record {
+            PumpRecord::Checkpoint => Err(RecordError::Unreadable("NVS unavailable")),
+            _ => Ok(None),
+        }
     }
 
     fn store(&self, _record: PumpRecord, _bytes: &[u8]) -> Result<(), &'static str> {

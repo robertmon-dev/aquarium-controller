@@ -89,6 +89,13 @@ pub(super) trait Codec {
         true
     }
 
+    fn prepare_recovery(
+        _store: &impl PumpStore,
+        _stored: &Option<Self::Stored>,
+    ) -> Result<(), &'static str> {
+        Ok(())
+    }
+
     fn restore(state: &mut State, stored: Option<Self::Stored>, status: RecordStatus);
 
     fn merge(state: &mut State, stored: Option<Self::Stored>, epoch: Option<u64>);
@@ -158,6 +165,14 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                 );
             }
             RecordStatus::Stored => {
+                if let Err(reason) = K::prepare_recovery(&self.store, &stored) {
+                    tracing::error!(
+                        record = K::RECORD.key(),
+                        reason,
+                        "pump record recovery will be retried"
+                    );
+                    return;
+                }
                 tracing::info!(record = K::RECORD.key(), "pump record read back");
                 K::merge(state, stored, self.clock.epoch_seconds());
                 if matches!(

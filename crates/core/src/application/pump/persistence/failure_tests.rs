@@ -182,3 +182,22 @@ fn a_new_operation_supersedes_a_pending_invalidation() {
         Some(OperationKind::TopOff)
     );
 }
+
+#[test]
+fn a_failed_checkpoint_stops_an_active_top_off_in_the_same_pass() {
+    let mut bench = Bench::new();
+    let levels = healthy();
+    bench.tick(&levels);
+    bench.service.start_top_off(60).unwrap();
+    bench.run(1, &levels);
+    assert!(bench.outputs.pin(PumpId::Makeup));
+    bench.store.refuse(true);
+    bench.run(2, &levels);
+    assert!(!bench.outputs.pin(PumpId::Makeup));
+    assert!(bench.outputs.pin(PumpId::Return));
+    bench.run(3, &levels);
+    assert!(!bench.outputs.pin(PumpId::Makeup));
+    bench.store.refuse(false);
+    bench.run(4, &levels);
+    assert!(bench.outputs.pin(PumpId::Makeup));
+}

@@ -285,3 +285,99 @@ async fn a_still_unreadable_record_is_retried_on_a_pass_every_ten_seconds() {
     service.persist_pending();
     assert!(service.storage_faults().is_empty());
 }
+
+#[test]
+fn cancelling_waits_for_a_readable_checkpoint_and_survives_reboot() {
+    let (_, store) = service_and_store();
+    seed_checkpoint(&store, interrupted_drain(EPOCH), Some(EPOCH));
+    store.fail_reads(PumpRecord::Checkpoint, true);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+
+    assert!(matches!(
+        service.cancel(OperationKind::WaterChange),
+        Err(crate::ports::inbound::CancelError::NotPersisted(_))
+    ));
+    store.fail_reads(PumpRecord::Checkpoint, false);
+    service.cancel(OperationKind::WaterChange).unwrap();
+
+    let rig = rig_on(&store);
+    assert_eq!(rig.service.status().operation.state, OperationState::Idle);
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+}
+
+#[test]
+fn a_recovered_water_change_stays_suspended_across_reboots_until_manual_resume() {
+    let (_, store) = service_and_store();
+    seed_checkpoint(&store, interrupted_drain(EPOCH), Some(EPOCH));
+    store.fail_reads(PumpRecord::Checkpoint, true);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+    store.fail_reads(PumpRecord::Checkpoint, false);
+    service.persist_pending();
+    assert_eq!(service.status().operation.state, OperationState::Suspended);
+
+    let mut rig = rig_on(&store);
+    assert_eq!(
+        rig.service.status().operation.state,
+        OperationState::Suspended
+    );
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+    rig.service.resume(OperationKind::WaterChange).unwrap();
+    rig.tick(Some(&healthy()));
+    assert!(rig.pins()[PumpId::Drain.index()]);
+}
+
+#[test]
+fn failed_suspension_write_blocks_starts_and_cancel_until_storage_recovers() {
+    use crate::application::pump::bench::{Bench, FlakyStore};
+    let store = Arc::new(FlakyStore::default());
+    seed_checkpoint(&store.inner, interrupted_drain(EPOCH), Some(EPOCH));
+    store.inner.fail_reads(PumpRecord::Checkpoint, true);
+    let mut bench = Bench::on(Arc::clone(&store), TestClock::synced(EPOCH));
+    store.refuse(true);
+    store.inner.fail_reads(PumpRecord::Checkpoint, false);
+    bench.tick(&healthy());
+    assert_eq!(bench.service.start_top_off(60), STORAGE);
+    assert!(bench.service.cancel(OperationKind::WaterChange).is_err());
+    assert!(!bench.outputs.switched_on(PumpId::Drain));
+    store.refuse(false);
+    bench.service.cancel(OperationKind::WaterChange).unwrap();
+    assert!(!store.holds_checkpoint());
+}
+
+#[test]
+fn a_manual_top_off_uses_the_latest_snapshot_with_the_recovered_sensor() {
+    let sensor = Some(WaterLevelRole::SumpReturnLevel);
+    let levels = snapshot(&[
+        WaterLevelRole::SumpReturnLevel,
+        WaterLevelRole::SumpPump,
+        WaterLevelRole::SumpReserve,
+        WaterLevelRole::ReservoirReady,
+    ]);
+    for (boot, saved) in [(sensor, None), (None, sensor)] {
+        let defaults = PumpSettings {
+            refill_stop_sensor: boot,
+            ..PumpSettings::DEFAULT
+        };
+        let stored = PumpSettings {
+            refill_stop_sensor: saved,
+            ..PumpSettings::DEFAULT
+        };
+        let store = unreadable(PumpRecord::Settings, &serde_json::to_vec(&stored).unwrap());
+        let service = Arc::new(PumpService::new(
+            defaults,
+            Arc::clone(&store),
+            TestClock::synced(EPOCH),
+            None,
+        ));
+        let mut controller =
+            PumpController::new(RecordingOutputs::default(), Arc::clone(&service), timing());
+        controller.tick(Some(&levels), Instant::now());
+        store.fail_reads(PumpRecord::Settings, false);
+        let expected = if saved.is_some() {
+            Err(StartError::Blocked(Blocker::SumpFull))
+        } else {
+            Ok(())
+        };
+        assert_eq!(service.start_top_off(30), expected);
+    }
+}

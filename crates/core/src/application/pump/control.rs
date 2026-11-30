@@ -195,7 +195,7 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
             let ready = if state.supervision == Supervision::Unavailable {
                 Err(Blocker::SupervisionUnavailable)
             } else {
-                operation.ready_to_resume(state.levels)
+                operation.ready_to_resume(state.levels())
             };
             if let Err(blocker) = ready {
                 state.activity = Activity::Suspended(operation);
@@ -230,6 +230,10 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
 
         let outcome = {
             let mut state = self.lock();
+            self.recover(&mut state);
+            if self.records().get(PumpRecord::Checkpoint) == RecordStatus::Unread {
+                return Err(CancelError::NotPersisted(UNREAD));
+            }
             let cancelled = match std::mem::replace(&mut state.activity, Activity::Idle) {
                 Activity::Running(operation) if operation.plan.kind == kind => {
                     Some((operation, OperationResult::Aborted))

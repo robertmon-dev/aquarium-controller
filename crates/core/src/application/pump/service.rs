@@ -25,10 +25,11 @@ pub(super) struct FinishedOperation {
     pub(super) kind: OperationKind,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 pub(super) enum StoredOperation {
     Active(pump::Checkpoint),
+    Suspended { suspended: pump::Operation },
     Finished(FinishedOperation),
 }
 

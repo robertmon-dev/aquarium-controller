@@ -19,12 +19,11 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             Activity::Suspended(operation) => operation.phase == Phase::Draining,
             _ => false,
         };
-        let flooded = state
-            .levels
-            .is_some_and(|levels| levels.tank_overflow || levels.sump_high);
+        let levels = state.levels();
+        let flooded = levels.is_some_and(|levels| levels.tank_overflow || levels.sump_high);
         let hold_for_recovery = recovering_drain && flooded;
         if !blind && !hold_for_recovery {
-            if state.return_held_after_drain && (state.levels.is_none() || flooded) {
+            if state.return_held_after_drain && (levels.is_none() || flooded) {
                 return true;
             }
             if state.return_held_after_drain {

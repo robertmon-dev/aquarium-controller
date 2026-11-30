@@ -124,7 +124,7 @@ pub struct DecisionInput {
     pub phase: Option<Phase>,
     pub return_held_after_drain: bool,
     pub supervision_unavailable: bool,
-    pub drain_unrecorded: bool,
+    pub checkpoint_failed: bool,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -151,6 +151,9 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
 
     let makeup = match input.levels {
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
+        Some(_) if input.phase == Some(Phase::Refilling) && input.checkpoint_failed => {
+            ChannelDecision::blocked(Blocker::StorageUnavailable)
+        }
         Some(_) if input.supervision_unavailable => {
             ChannelDecision::blocked(Blocker::SupervisionUnavailable)
         }
@@ -164,7 +167,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
 
     let drain = match input.levels {
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
-        Some(_) if input.phase == Some(Phase::Draining) && input.drain_unrecorded => {
+        Some(_) if input.phase == Some(Phase::Draining) && input.checkpoint_failed => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
         Some(_) => ChannelDecision::running(input.phase == Some(Phase::Draining)),

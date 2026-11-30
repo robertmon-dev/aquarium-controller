@@ -20,7 +20,7 @@ fn an_unrecorded_drain_stays_off_until_its_checkpoint_is_stored() {
     };
 
     let unrecorded = decide(DecisionInput {
-        drain_unrecorded: true,
+        checkpoint_failed: true,
         ..draining
     });
     assert!(!unrecorded[3].on);

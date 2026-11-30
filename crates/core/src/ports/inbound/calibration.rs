@@ -6,6 +6,12 @@ pub enum CalibrationError {
     NotPersisted(&'static str),
 }
 
+impl From<&'static str> for CalibrationError {
+    fn from(reason: &'static str) -> Self {
+        Self::NotPersisted(reason)
+    }
+}
+
 pub trait CalibrationControl {
     fn current(&self) -> Calibration;
     fn apply(&self, patch: CalibrationPatch) -> Result<Calibration, CalibrationError>;

@@ -10,15 +10,18 @@ pub(super) const UNREAD: &str = "the stored pump record could not be read back";
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn checkpoint(&self) -> bool {
-        let mut state = self.lock();
-        state.pending.checkpoint = true;
-        self.flush_pending(&mut state);
-        !state.checkpoint_failed
+        self.persist_progress(true)
     }
 
     pub fn persist_pending(&self) {
+        self.persist_progress(false);
+    }
+
+    pub(super) fn persist_progress(&self, checkpoint_due: bool) -> bool {
         let mut state = self.lock();
+        state.pending.checkpoint |= checkpoint_due;
         self.flush_pending(&mut state);
+        !state.checkpoint_failed
     }
 
     pub(super) fn flush_pending(&self, state: &mut State) {
@@ -54,7 +57,10 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                     },
                 );
                 if let Err(reason) = written {
-                    tracing::error!(reason, "pump checkpoint not stored, the drain waits for it");
+                    tracing::error!(
+                        reason,
+                        "pump checkpoint not stored, water transfer waits for it"
+                    );
                 }
                 state.checkpoint_failed = written.is_err();
             }

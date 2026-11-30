@@ -1,17 +1,18 @@
 use std::sync::{Arc, Mutex};
 
+use crate::application::stored_record::StoredRecord;
 use crate::domain::calibration::{Calibration, CalibrationPatch};
 use crate::ports::inbound::{CalibrationControl, CalibrationError};
 use crate::ports::outbound::{CalibrationPersistence, CalibrationSource};
 
 pub struct CalibrationService<P> {
-    state: Mutex<Calibration>,
+    state: Mutex<StoredRecord<Calibration>>,
     persistence: P,
 }
 
 impl<P: CalibrationPersistence> CalibrationService<P> {
     pub fn new(defaults: Calibration, persistence: P) -> Self {
-        let restored = persistence.load().ok().flatten().unwrap_or(defaults);
+        let restored = StoredRecord::restore(persistence.load(), defaults, defaults);
 
         Self {
             state: Mutex::new(restored),
@@ -22,21 +23,22 @@ impl<P: CalibrationPersistence> CalibrationService<P> {
 
 impl<P: CalibrationPersistence> CalibrationControl for CalibrationService<P> {
     fn current(&self) -> Calibration {
-        *self.state.lock().expect("calibration mutex poisoned")
+        **self.state.lock().expect("calibration mutex poisoned")
     }
 
     fn apply(&self, patch: CalibrationPatch) -> Result<Calibration, CalibrationError> {
         let mut state = self.state.lock().expect("calibration mutex poisoned");
-        let candidate = patch.merge_onto(*state);
-
-        candidate.validate().map_err(CalibrationError::Invalid)?;
-        self.persistence
-            .store(&candidate)
-            .map_err(CalibrationError::NotPersisted)?;
-
-        *state = candidate;
-
-        Ok(candidate)
+        state.patch(
+            || self.persistence.load(),
+            |current| patch.merge_onto(*current),
+            |next| next.validate().map_err(CalibrationError::Invalid),
+            |next| {
+                self.persistence
+                    .store(next)
+                    .map_err(CalibrationError::NotPersisted)
+            },
+        )?;
+        Ok(**state)
     }
 }
 

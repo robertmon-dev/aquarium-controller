@@ -167,3 +167,30 @@ fn the_service_reads_back_as_a_calibration_source() {
         21.0
     );
 }
+
+#[test]
+fn calibration_changes_wait_for_readback_and_preserve_untouched_fields() {
+    use crate::adapters::outbound::memory::VolatileCalibrationStore;
+    let store = Arc::new(VolatileCalibrationStore::default());
+    let saved = Calibration {
+        tds_factor: 1.35,
+        ..defaults()
+    };
+    store.put(saved);
+    store.fail_reads(true);
+    let service = CalibrationService::new(defaults(), Arc::clone(&store));
+    assert!(matches!(
+        service.apply(patch_temperature(23.0)),
+        Err(CalibrationError::NotPersisted(_))
+    ));
+    assert_eq!(store.stored(), Some(saved));
+    store.fail_reads(false);
+    service.apply(patch_temperature(23.0)).unwrap();
+    assert_eq!(
+        store.stored(),
+        Some(Calibration {
+            makeup_tank_celsius: 23.0,
+            ..saved
+        })
+    );
+}
