@@ -8,6 +8,12 @@ pub enum HeaterSettingsError {
     NotPersisted(&'static str),
 }
 
+impl From<&'static str> for HeaterSettingsError {
+    fn from(reason: &'static str) -> Self {
+        Self::NotPersisted(reason)
+    }
+}
+
 pub trait HeaterControl {
     fn status(&self) -> HeatersStatus;
     fn settings(&self) -> HeaterSettings;

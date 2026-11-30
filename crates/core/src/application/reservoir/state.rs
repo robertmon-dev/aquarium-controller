@@ -3,6 +3,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::storage::Recovery;
+use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{
     admit, inlet_blocker, DecisionInput, Demand, DutyMeter, FaultRecord, Fill, FillEvent,
@@ -25,7 +26,7 @@ pub(super) struct Output {
 }
 
 pub(super) struct State {
-    pub(super) settings: ReservoirSettings,
+    pub(super) settings: StoredRecord<ReservoirSettings>,
     pub(super) fill: Option<Fill>,
     pub(super) cycle_id: u64,
     pub(super) just_started: bool,
@@ -34,6 +35,8 @@ pub(super) struct State {
     pub(super) outputs: [Output; 4],
     pub(super) outputs_uncertain: bool,
     pub(super) runtime_ms: [u64; 4],
+    pub(super) runtime_record: RecordStatus,
+    pub(super) runtime_reset: [bool; 4],
     pub(super) conditions: Option<ReservoirConditions>,
     pub(super) leak: Option<bool>,
     pub(super) water_change_active: bool,
@@ -54,8 +57,8 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn new(
-        settings: ReservoirSettings,
-        runtime_ms: [u64; 4],
+        settings: StoredRecord<ReservoirSettings>,
+        (runtime_ms, runtime_record): ([u64; 4], RecordStatus),
         recovery: Recovery,
     ) -> Self {
         Self {
@@ -68,6 +71,8 @@ impl State {
             outputs: [Output::default(); 4],
             outputs_uncertain: false,
             runtime_ms,
+            runtime_record,
+            runtime_reset: [false; 4],
             conditions: None,
             leak: None,
             water_change_active: false,

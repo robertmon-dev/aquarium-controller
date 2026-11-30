@@ -428,6 +428,15 @@ Calibration is the exception: `sensors.calibration` holds only the **defaults us
 
 The firmware never erases NVS on its own. If the partition cannot be opened (for example `ESP_ERR_NVS_NO_FREE_PAGES` or `ESP_ERR_NVS_NEW_VERSION_FOUND` after a firmware change), it leaves the data untouched, logs the error code on the serial console every 30 s, and boots in a degraded mode: heaters regulate on the `settings.rs` defaults, calibration uses its defaults, settings writes fail (`503` for the barrel), pump and barrel automation stay stopped with their relays released, the barrel status reports the `unreadable` fault, and CO2 starts with the manual lock on, which cannot be lifted until NVS works again, so the valve stays closed. To recover, read out anything worth keeping, then run `make erase-nvs` (or `espflash erase-parts --partition-table crates/firmware/partitions.csv nvs`) and reflash or restart; settings, calibration, pump schedules and WiFi data start from scratch.
 
+#### Unreadable NVS records
+
+A single record that cannot be read is handled apart from an unusable partition. A record that fails to read ("unreadable") is read again before every write to it, and while that read keeps failing the write is refused, so nothing the controller has not seen is ever overwritten. A record that reads but does not decode, fails validation or exceeds its size limit ("damaged") cannot be recovered, and the next write replaces it.
+
+| Record | Unreadable or damaged at boot | Writes |
+|---|---|---|
+| `heat_rec`, `light_rec`, `res_cfg`, `co2_settings` | the module runs on the `settings.rs` defaults (CO2 also starts manually locked) | a settings `PATCH` is refused (`500`, or `503` for the barrel) while the record stays unreadable; once it reads again, the patch lands on the stored settings |
+| `res_rt` | barrel runtime counts from zero | an unreadable record is not written; once it reads again, the stored seconds plus the time counted meanwhile are written. A channel reset in the meantime stays at its new count, and is lost if the board restarts first |
+
 Barrel control is opt-in. Set `components.reservoir`, `water_level`, `tds` and `telemetry` to `Running` and keep NVS available. In `Initialized` the barrel relays stay LOW. A running barrel controller also requires active watchdog supervision to energize an output.
 
 ## HTTP API

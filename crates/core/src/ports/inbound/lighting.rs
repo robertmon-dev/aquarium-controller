@@ -8,6 +8,12 @@ pub enum LightingPaletteError {
     NotPersisted(&'static str),
 }
 
+impl From<&'static str> for LightingPaletteError {
+    fn from(reason: &'static str) -> Self {
+        Self::NotPersisted(reason)
+    }
+}
+
 pub trait LightingControl {
     fn set_override(&self, target: LightingTarget, duration_s: Option<u32>);
     fn clear_override(&self);

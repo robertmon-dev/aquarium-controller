@@ -5,11 +5,13 @@ use std::time::Duration;
 use super::*;
 use crate::adapters::outbound::memory::VolatileHeaterStore;
 use crate::domain::heater::{HeaterFault, HeaterMode, HeaterSettingsPatch, ZoneSettings};
+use crate::domain::storage::{RecordFault, StorageFault};
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 use crate::ports::outbound::HeaterOutputs;
 use crate::ports::outbound::HeaterStatusSource;
 use crate::ports::outbound::RecordError;
 use crate::ports::outbound::TemperatureSample;
+use crate::protocol::settings_record::HEATER_RECORD_KEY;
 use tokio::sync::{watch, Notify};
 
 fn defaults() -> HeaterSettings {
@@ -872,4 +874,113 @@ async fn a_sample_that_arrives_already_stale_is_not_trusted() {
         Some(HeaterFault::SensorFault)
     );
     assert_eq!(subject.outputs.last(HeaterId::Tank), Some(false));
+}
+
+fn stored_settings() -> HeaterSettings {
+    HeaterSettings {
+        tank: ZoneSettings {
+            target_celsius: 25.0,
+            hysteresis_celsius: 0.5,
+        },
+        cutoff_celsius: 29.0,
+        ..defaults()
+    }
+}
+
+fn cutoff_patch(cutoff: f32) -> HeaterSettingsPatch {
+    HeaterSettingsPatch {
+        cutoff_celsius: Some(cutoff),
+        ..Default::default()
+    }
+}
+
+fn service_on(store: &Arc<VolatileHeaterStore>) -> HeaterService<Arc<VolatileHeaterStore>> {
+    HeaterService::new(defaults(), Arc::clone(store))
+}
+
+#[test]
+fn unreadable_heater_settings_start_on_the_defaults_and_refuse_a_patch() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.put(stored_settings());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert_eq!(service.settings(), defaults());
+    assert!(matches!(
+        service.apply_settings(cutoff_patch(29.5)),
+        Err(HeaterSettingsError::NotPersisted(_))
+    ));
+    assert_eq!(service.settings(), defaults());
+    assert_eq!(store.stored(), Some(stored_settings()));
+}
+
+#[test]
+fn a_patch_after_recovery_lands_on_the_stored_heater_settings() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.put(stored_settings());
+    store.fail_reads(true);
+    let service = service_on(&store);
+    store.fail_reads(false);
+
+    let applied = service.apply_settings(cutoff_patch(29.5)).unwrap();
+
+    assert_eq!(
+        applied,
+        HeaterSettings {
+            cutoff_celsius: 29.5,
+            ..stored_settings()
+        }
+    );
+    assert_eq!(service.settings(), applied);
+    assert_eq!(store.stored(), Some(applied));
+}
+
+#[test]
+fn damaged_heater_settings_are_replaced_by_the_next_patch() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.damage(true);
+    let service = service_on(&store);
+
+    let applied = service.apply_settings(cutoff_patch(29.5)).unwrap();
+
+    assert_eq!(
+        applied,
+        HeaterSettings {
+            cutoff_celsius: 29.5,
+            ..defaults()
+        }
+    );
+    assert_eq!(store.stored(), Some(applied));
+}
+
+#[test]
+fn heater_storage_faults_follow_the_settings_record() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert_eq!(
+        service.storage_faults(),
+        vec![StorageFault {
+            record: HEATER_RECORD_KEY,
+            fault: RecordFault::Unreadable,
+        }]
+    );
+
+    store.fail_reads(false);
+    service.apply_settings(cutoff_patch(29.5)).unwrap();
+    assert!(service.storage_faults().is_empty());
+}
+
+#[test]
+fn stored_heater_settings_that_fail_validation_count_as_damaged() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.put(HeaterSettings {
+        cutoff_celsius: 50.0,
+        ..defaults()
+    });
+    let service = service_on(&store);
+
+    assert_eq!(service.settings(), defaults());
+    assert_eq!(service.storage_faults()[0].fault, RecordFault::Damaged);
 }

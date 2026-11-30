@@ -11,6 +11,13 @@ pub(crate) enum RecordStatus {
 }
 
 impl RecordStatus {
+    pub(crate) fn from_error(error: RecordError) -> Self {
+        match error {
+            RecordError::Unreadable(_) => Self::Unread,
+            RecordError::Damaged(_) => Self::Damaged,
+        }
+    }
+
     pub(crate) const fn fault(self) -> Option<RecordFault> {
         match self {
             Self::Stored => None,

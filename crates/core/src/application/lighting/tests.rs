@@ -12,10 +12,12 @@ use crate::domain::lighting::{
     ChannelLevels, LightingPalette, LightingPalettePatch, LightingTarget,
 };
 use crate::domain::metrics::LightingProfile;
+use crate::domain::storage::{RecordFault, StorageFault};
 use crate::ports::inbound::{LightingControl, LightingPaletteError};
 use crate::ports::outbound::{
     Clock, LightingOutputs, LightingPersistence, LightingStatusSource, RecordError,
 };
+use crate::protocol::settings_record::LIGHTING_RECORD_KEY;
 
 struct NoonInJune;
 
@@ -475,4 +477,93 @@ async fn clearing_an_override_after_a_partial_write_restores_all_channels() {
             assert_eq!(*outputs.pins.lock().unwrap(), published.channels);
         })
         .await;
+}
+
+const FORTY: ChannelLevels = ChannelLevels::new(40, 40, 40, 40);
+
+fn stored_palette() -> LightingPalette {
+    LightingPalette {
+        daylight: FORTY,
+        ..LightingPalette::DEFAULT
+    }
+}
+
+fn sunrise_patch(levels: ChannelLevels) -> LightingPalettePatch {
+    LightingPalettePatch {
+        sunrise: Some(levels),
+        ..Default::default()
+    }
+}
+
+fn service_on(store: &Arc<VolatileLightingStore>) -> LightingService<Arc<VolatileLightingStore>> {
+    LightingService::new(LightingPalette::DEFAULT, Arc::clone(store))
+}
+
+#[test]
+fn an_unreadable_palette_refuses_a_patch_and_keeps_the_record() {
+    let store = Arc::new(VolatileLightingStore::default());
+    store.put(stored_palette());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert_eq!(service.palette(), LightingPalette::DEFAULT);
+    assert!(matches!(
+        service.apply_palette(sunrise_patch(MOON)),
+        Err(LightingPaletteError::NotPersisted(_))
+    ));
+    assert_eq!(service.palette(), LightingPalette::DEFAULT);
+    assert_eq!(store.stored(), Some(stored_palette()));
+}
+
+#[test]
+fn a_palette_patch_after_recovery_keeps_the_stored_channels() {
+    let store = Arc::new(VolatileLightingStore::default());
+    store.put(stored_palette());
+    store.fail_reads(true);
+    let service = service_on(&store);
+    store.fail_reads(false);
+
+    let applied = service.apply_palette(sunrise_patch(MOON)).unwrap();
+
+    assert_eq!(applied.daylight, FORTY);
+    assert_eq!(applied.sunrise, MOON);
+    assert_eq!(store.stored(), Some(applied));
+}
+
+#[test]
+fn a_damaged_palette_is_replaced_by_the_next_patch() {
+    let store = Arc::new(VolatileLightingStore::default());
+    store.put(stored_palette());
+    store.damage(true);
+    let service = service_on(&store);
+
+    let applied = service.apply_palette(sunrise_patch(MOON)).unwrap();
+
+    assert_eq!(
+        applied,
+        LightingPalette {
+            sunrise: MOON,
+            ..LightingPalette::DEFAULT
+        }
+    );
+    assert_eq!(store.stored(), Some(applied));
+}
+
+#[test]
+fn lighting_storage_faults_follow_the_palette_record() {
+    let store = Arc::new(VolatileLightingStore::default());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert_eq!(
+        service.storage_faults(),
+        vec![StorageFault {
+            record: LIGHTING_RECORD_KEY,
+            fault: RecordFault::Unreadable,
+        }]
+    );
+
+    store.fail_reads(false);
+    service.apply_palette(sunrise_patch(MOON)).unwrap();
+    assert!(service.storage_faults().is_empty());
 }
