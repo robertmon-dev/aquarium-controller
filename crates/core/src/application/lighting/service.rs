@@ -4,12 +4,15 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use crate::application::stored_record::StoredRecord;
 use crate::domain::lighting::{
     LightingOverride, LightingPalette, LightingPalettePatch, LightingTarget,
 };
 use crate::domain::metrics::LightingMetricsDto;
+use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{LightingControl, LightingPaletteError};
-use crate::ports::outbound::{LightingPersistence, LightingStatusSource};
+use crate::ports::outbound::{LightingPersistence, LightingStatusSource, RecordError};
+use crate::protocol::settings_record::LIGHTING_RECORD_KEY;
 
 #[derive(Debug, Clone, Copy)]
 struct StoredOverride {
@@ -18,7 +21,7 @@ struct StoredOverride {
 }
 
 struct State {
-    palette: LightingPalette,
+    palette: StoredRecord<LightingPalette>,
     over: Option<StoredOverride>,
     status: LightingMetricsDto,
 }
@@ -31,10 +34,10 @@ pub struct LightingService<P> {
 
 impl<P: LightingPersistence> LightingService<P> {
     pub fn new(defaults: LightingPalette, persistence: P) -> Self {
-        let palette = persistence
-            .load()
-            .filter(|stored| stored.validate().is_ok())
-            .unwrap_or(defaults);
+        let palette = StoredRecord::restore(load_valid(&persistence), defaults, defaults);
+        if let Some(fault) = palette.fault() {
+            tracing::error!(?fault, "lighting palette not loaded, using the defaults");
+        }
 
         Self {
             state: Mutex::new(State {
@@ -49,6 +52,18 @@ impl<P: LightingPersistence> LightingService<P> {
 
     pub fn change_signal(&self) -> Arc<Notify> {
         Arc::clone(&self.notify)
+    }
+
+    pub fn storage_faults(&self) -> Vec<StorageFault> {
+        self.lock()
+            .palette
+            .fault()
+            .map(|fault| StorageFault {
+                record: LIGHTING_RECORD_KEY,
+                fault,
+            })
+            .into_iter()
+            .collect()
     }
 
     pub fn publish(&self, status: LightingMetricsDto) -> bool {
@@ -87,6 +102,17 @@ fn live(over: Option<StoredOverride>, now: Instant) -> Option<LightingOverride> 
     })
 }
 
+fn load_valid(
+    persistence: &impl LightingPersistence,
+) -> Result<Option<LightingPalette>, RecordError> {
+    persistence.load().and_then(|stored| match stored {
+        Some(stored) if stored.validate().is_err() => Err(RecordError::Damaged(
+            "the stored lighting palette is invalid",
+        )),
+        other => Ok(other),
+    })
+}
+
 impl<P: LightingPersistence> LightingControl for LightingService<P> {
     fn set_override(&self, target: LightingTarget, duration_s: Option<u32>) {
         let expires_at = duration_s.map(|s| Instant::now() + Duration::from_secs(u64::from(s)));
@@ -104,7 +130,7 @@ impl<P: LightingPersistence> LightingControl for LightingService<P> {
     }
 
     fn palette(&self) -> LightingPalette {
-        self.lock().palette
+        *self.lock().palette
     }
 
     fn apply_palette(
@@ -113,17 +139,17 @@ impl<P: LightingPersistence> LightingControl for LightingService<P> {
     ) -> Result<LightingPalette, LightingPaletteError> {
         let candidate = {
             let mut state = self.lock();
-            let candidate = patch.merge_onto(state.palette);
-
-            candidate
-                .validate()
-                .map_err(LightingPaletteError::Invalid)?;
-            self.persistence
-                .store(&candidate)
-                .map_err(LightingPaletteError::NotPersisted)?;
-
-            state.palette = candidate;
-            candidate
+            state.palette.patch(
+                || load_valid(&self.persistence),
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(LightingPaletteError::Invalid),
+                |next| {
+                    self.persistence
+                        .store(next)
+                        .map_err(LightingPaletteError::NotPersisted)
+                },
+            )?;
+            *state.palette
         };
 
         self.notify.notify_one();

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::domain::co2::{Co2Lockout, Co2Settings};
-use crate::ports::outbound::{Co2Persistence, Co2RecordError};
+use crate::ports::outbound::{Co2Persistence, RecordError};
 
 #[derive(Debug, Default)]
 struct Records {
@@ -10,6 +10,7 @@ struct Records {
     failing_reads: bool,
     failing_settings_reads: bool,
     failing_lockout_reads: bool,
+    damaged_settings: bool,
     damaged_lockout: bool,
     failing_writes: bool,
 }
@@ -48,6 +49,10 @@ impl VolatileCo2Store {
         self.records().failing_lockout_reads = failing;
     }
 
+    pub fn damage_settings(&self, damaged: bool) {
+        self.records().damaged_settings = damaged;
+    }
+
     pub fn damage_lockout(&self, damaged: bool) {
         self.records().damaged_lockout = damaged;
     }
@@ -62,11 +67,15 @@ impl VolatileCo2Store {
 }
 
 impl Co2Persistence for VolatileCo2Store {
-    fn load_settings(&self) -> Result<Option<Co2Settings>, &'static str> {
+    fn load_settings(&self) -> Result<Option<Co2Settings>, RecordError> {
         let records = self.records();
 
         if records.failing_reads || records.failing_settings_reads {
-            return Err("volatile CO2 store: read failed");
+            return Err(RecordError::Unreadable("volatile CO2 store: read failed"));
+        }
+
+        if records.damaged_settings {
+            return Err(RecordError::Damaged("volatile CO2 store: record damaged"));
         }
 
         Ok(records.settings)
@@ -80,22 +89,19 @@ impl Co2Persistence for VolatileCo2Store {
         }
 
         records.settings = Some(*value);
+        records.damaged_settings = false;
         Ok(())
     }
 
-    fn load_lockout(&self) -> Result<Option<Co2Lockout>, Co2RecordError> {
+    fn load_lockout(&self) -> Result<Option<Co2Lockout>, RecordError> {
         let records = self.records();
 
         if records.failing_reads || records.failing_lockout_reads {
-            return Err(Co2RecordError::Unreadable(
-                "volatile CO2 store: read failed",
-            ));
+            return Err(RecordError::Unreadable("volatile CO2 store: read failed"));
         }
 
         if records.damaged_lockout {
-            return Err(Co2RecordError::Damaged(
-                "volatile CO2 store: record damaged",
-            ));
+            return Err(RecordError::Damaged("volatile CO2 store: record damaged"));
         }
 
         Ok(records.lockout)

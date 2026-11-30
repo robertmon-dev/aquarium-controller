@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::domain::reservoir::{ReservoirChannel, ReservoirTelemetry};
+use crate::ports::outbound::RecordError;
 
 pub trait ReservoirOutputs {
     fn set(&mut self, channel: ReservoirChannel, on: bool) -> Result<(), &'static str>;
@@ -40,13 +41,13 @@ impl ReservoirRecord {
 }
 
 pub trait ReservoirStore {
-    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str>;
+    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError>;
     fn store(&self, record: ReservoirRecord, bytes: &[u8]) -> Result<(), &'static str>;
     fn erase(&self, record: ReservoirRecord) -> Result<(), &'static str>;
 }
 
 impl<S: ReservoirStore + ?Sized> ReservoirStore for Arc<S> {
-    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str> {
+    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.as_ref().load(record)
     }
 

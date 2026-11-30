@@ -135,6 +135,35 @@ async fn settings_are_served_patched_and_validated() {
 }
 
 #[tokio::test]
+async fn an_override_without_pump_control_is_a_503() {
+    LocalSet::new()
+        .run_until(async {
+            let stopped = Arc::into_inner(pumps())
+                .expect("sole owner")
+                .with_control_running(false);
+            let addr = start_with_pumps(Arc::new(stopped)).await;
+
+            let refused = raw(
+                addr,
+                &body(
+                    "PUT",
+                    "/api/pumps/uv/override",
+                    Some(TOKEN),
+                    r#"{"duration_s":600}"#,
+                ),
+            )
+            .await;
+
+            assert_status(&refused, 503);
+            assert!(
+                refused.ends_with("pump control is not running"),
+                "{refused}"
+            );
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn overrides_follow_the_channel_rules() {
     LocalSet::new()
         .run_until(async {

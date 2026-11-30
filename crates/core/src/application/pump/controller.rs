@@ -6,10 +6,9 @@ use tokio::sync::{watch, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::service::PumpService;
+use super::state::LevelInput;
 use super::watches::{CirculationWatch, ReturnLockout};
-use crate::domain::pump::{
-    decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, LevelConditions, PumpId,
-};
+use crate::domain::pump::{decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, PumpId};
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
 use crate::ports::outbound::{Clock, LevelSample, PumpOutputs, PumpStore};
 
@@ -77,13 +76,20 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
 
         let suspect = self.harness.update(snapshot, elapsed);
         let suspect_changed = self.service.report_level_sensors(suspect);
-        let refill_stop = self.service.refill_stop_sensor();
-        let levels = snapshot
+        let input = snapshot
             .filter(|_| !suspect)
-            .map(|snapshot| LevelConditions::from_snapshot(snapshot, refill_stop));
-
-        let started = self.service.fire_due_windows_deferred(levels, now);
-        let observed = self.service.observe_deferred(levels, elapsed, now);
+            .cloned()
+            .map_or(LevelInput::Conditions(None), LevelInput::Snapshot);
+        let (started, levels, observed) = {
+            let mut state = self.service.lock();
+            let (started, levels) = self
+                .service
+                .fire_due_windows_deferred(&mut state, input, now);
+            let observed = self
+                .service
+                .observe_deferred(&mut state, levels, elapsed, now);
+            (started, levels, observed)
+        };
         let locked_out = self
             .lockout
             .update(levels, now, self.timing.return_restart_delay);
@@ -104,7 +110,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             phase: observed.phase,
             return_held_after_drain,
             supervision_unavailable: observed.supervision_unavailable,
-            drain_unrecorded: observed.drain_unrecorded,
+            checkpoint_failed: observed.checkpoint_failed,
         });
 
         let mut driven: [(bool, Option<ChannelFault>); 4] = [(false, None); 4];
@@ -156,26 +162,28 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             on_changed |= outcome.on_changed;
         }
 
-        self.service.persist_pending();
-
+        let last_checkpoint = *self.last_checkpoint.get_or_insert(now);
+        let checkpoint_due =
+            now.saturating_duration_since(last_checkpoint) >= self.timing.checkpoint_interval;
+        if checkpoint_due {
+            self.last_checkpoint = Some(now);
+        }
+        if !self.service.persist_progress(checkpoint_due) {
+            for id in [PumpId::Drain, PumpId::Makeup] {
+                if self.possibly_on[id.index()] {
+                    let (on, fault) = self.drive(id, false);
+                    let outcome =
+                        self.service
+                            .record(id, on, fault, Some(Blocker::StorageUnavailable));
+                    outputs_changed |= outcome.changed;
+                    on_changed |= outcome.on_changed;
+                }
+            }
+        }
         let last_flush = *self.last_flush.get_or_insert(now);
         if on_changed || now.saturating_duration_since(last_flush) >= self.timing.runtime_flush {
             self.service.flush_runtime();
             self.last_flush = Some(now);
-        }
-
-        let last_checkpoint = *self.last_checkpoint.get_or_insert(now);
-        if now.saturating_duration_since(last_checkpoint) >= self.timing.checkpoint_interval {
-            let durable = self.service.checkpoint();
-            self.last_checkpoint = Some(now);
-
-            if !durable && self.possibly_on[PumpId::Drain.index()] {
-                let (on, fault) = self.drive(PumpId::Drain, false);
-                outputs_changed |= self
-                    .service
-                    .record(PumpId::Drain, on, fault, Some(Blocker::StorageUnavailable))
-                    .changed;
-            }
         }
 
         started || observed.changed || outputs_changed || starvation_changed || suspect_changed

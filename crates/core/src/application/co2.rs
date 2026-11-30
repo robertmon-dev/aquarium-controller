@@ -18,13 +18,14 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use self::state::{LockoutRecord, Report, State, StoredOverride};
+use self::state::{Report, State, StoredOverride};
+use crate::application::stored_record::StoredRecord;
 use crate::domain::co2::{
     blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
     Co2Settings, Co2SettingsPatch, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
 };
 use crate::ports::inbound::{Co2LatchError, Co2OverrideError, Co2SettingsError};
-use crate::ports::outbound::{Co2Persistence, Co2RecordError};
+use crate::ports::outbound::{Co2Persistence, RecordError};
 
 pub struct Co2Service<P> {
     state: Mutex<State>,
@@ -34,38 +35,37 @@ pub struct Co2Service<P> {
 
 impl<P: Co2Persistence> Co2Service<P> {
     pub fn new(defaults: Co2Settings, persistence: P) -> Self {
-        let (mut lockout, record) = match persistence.load_lockout() {
-            Ok(stored) => {
-                let stored = stored.unwrap_or_default();
-                (stored, LockoutRecord::Stored(stored))
-            }
-            Err(Co2RecordError::Unreadable(reason)) => {
-                tracing::error!(reason, "CO2 lockout unreadable, starting manually locked");
-                (Co2Lockout::SAFE, LockoutRecord::Unread)
-            }
-            Err(Co2RecordError::Damaged(reason)) => {
-                tracing::error!(reason, "CO2 lockout damaged, starting manually locked");
-                (Co2Lockout::SAFE, LockoutRecord::Damaged)
-            }
-        };
+        let loaded_settings = load_valid_settings(&persistence);
+        let loaded_lockout = persistence.load_lockout();
 
-        let settings = persistence
-            .load_settings()
-            .and_then(|stored| match stored {
-                Some(stored) => stored.validate().map(|()| stored),
-                None => Ok(defaults),
-            })
-            .unwrap_or_else(|reason| {
-                tracing::error!(
-                    reason,
-                    "CO2 settings unusable, starting on the defaults and manually locked"
-                );
-                lockout.manual_lock = true;
-                defaults
-            });
+        if let Err(error) = &loaded_lockout {
+            tracing::error!(
+                reason = error.reason(),
+                "CO2 lockout not loaded, starting manually locked"
+            );
+        }
+        if let Err(error) = &loaded_settings {
+            tracing::error!(
+                reason = error.reason(),
+                "CO2 settings not loaded, starting on the defaults and manually locked"
+            );
+        }
+
+        let settings = StoredRecord::restore(loaded_settings, defaults, defaults);
+        let lockout =
+            StoredRecord::restore(loaded_lockout, Co2Lockout::default(), Co2Lockout::SAFE);
+
+        let mut state = State::new(settings, lockout);
+        if state.settings.fault().is_some() {
+            let forced = Co2Lockout {
+                manual_lock: true,
+                ..*state.lockout
+            };
+            state.lockout.set(forced);
+        }
 
         Self {
-            state: Mutex::new(State::new(settings, lockout, record)),
+            state: Mutex::new(state),
             persistence,
             notify: Arc::new(Notify::new()),
         }
@@ -80,21 +80,23 @@ impl<P: Co2Persistence> Co2Service<P> {
     }
 
     pub fn settings(&self) -> Co2Settings {
-        self.lock().settings
+        *self.lock().settings
     }
 
     pub fn apply_settings(&self, patch: Co2SettingsPatch) -> Result<Co2Settings, Co2SettingsError> {
         let candidate = {
             let mut state = self.lock();
-            let candidate = patch.merge_onto(state.settings);
-
-            candidate.validate().map_err(Co2SettingsError::Invalid)?;
-            self.persistence
-                .store_settings(&candidate)
-                .map_err(Co2SettingsError::NotPersisted)?;
-
-            state.settings = candidate;
-            candidate
+            state.settings.patch(
+                || load_valid_settings(&self.persistence),
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(Co2SettingsError::Invalid),
+                |next| {
+                    self.persistence
+                        .store_settings(next)
+                        .map_err(Co2SettingsError::NotPersisted)
+                },
+            )?;
+            *state.settings
         };
 
         self.notify.notify_one();
@@ -110,11 +112,15 @@ impl<P: Co2Persistence> Co2Service<P> {
         let tripped = state.trip.observe(previous, observation, floor, trip, now);
 
         if let Some((ph, at)) = tripped.filter(|_| state.lockout.ph_latch.is_none()) {
-            state.lockout.ph_latch = Some(PhLatch {
-                tripped_at_epoch_s: epoch_s
-                    .and_then(|epoch| epoch.checked_sub((now - at).as_secs())),
-                ph,
-            });
+            let latched = Co2Lockout {
+                ph_latch: Some(PhLatch {
+                    tripped_at_epoch_s: epoch_s
+                        .and_then(|epoch| epoch.checked_sub((now - at).as_secs())),
+                    ph,
+                }),
+                ..*state.lockout
+            };
+            state.lockout.set(latched);
             state.write_pending = true;
             tracing::warn!(ph, "CO2 closed by the pH latch");
         }
@@ -123,7 +129,7 @@ impl<P: Co2Persistence> Co2Service<P> {
             return;
         }
 
-        if let Err(reason) = self.write_back(&mut state, |lockout| lockout) {
+        if let Err(reason) = self.lockout_write_back(&mut state, |lockout| *lockout) {
             tracing::error!(reason, "CO2 lockout not persisted, holding it in RAM");
         }
     }
@@ -211,13 +217,17 @@ impl<P: Co2Persistence> Co2Service<P> {
         let status = {
             let mut state = self.lock();
             if locked {
-                state.lockout.manual_lock = true;
+                let forced = Co2Lockout {
+                    manual_lock: true,
+                    ..*state.lockout
+                };
+                state.lockout.set(forced);
                 state.write_pending = true;
             }
 
-            let written = self.write_back(&mut state, |lockout| Co2Lockout {
+            let written = self.lockout_write_back(&mut state, |lockout| Co2Lockout {
                 manual_lock: locked,
-                ..lockout
+                ..*lockout
             });
 
             if let Err(reason) = written {
@@ -237,7 +247,7 @@ impl<P: Co2Persistence> Co2Service<P> {
         let now = Instant::now();
         let status = {
             let mut state = self.lock();
-            self.read_back(&mut state)
+            self.lockout_read_back(&mut state)
                 .map_err(Co2LatchError::NotPersisted)?;
 
             if state.lockout.ph_latch.is_none() {
@@ -252,9 +262,9 @@ impl<P: Co2Persistence> Co2Service<P> {
                 Some(_) => {}
             }
 
-            self.write_back(&mut state, |lockout| Co2Lockout {
+            self.lockout_write_back(&mut state, |lockout| Co2Lockout {
                 ph_latch: None,
-                ..lockout
+                ..*lockout
             })
             .map_err(Co2LatchError::NotPersisted)?;
 
@@ -267,47 +277,47 @@ impl<P: Co2Persistence> Co2Service<P> {
         Ok(status)
     }
 
-    fn write_back(
+    fn lockout_write_back(
         &self,
         state: &mut State,
-        change: impl FnOnce(Co2Lockout) -> Co2Lockout,
+        change: impl FnOnce(&Co2Lockout) -> Co2Lockout,
     ) -> Result<(), &'static str> {
-        self.read_back(state)?;
-
-        let lockout = change(state.lockout);
-        self.persistence.store_lockout(&lockout)?;
-        state.lockout = lockout;
-        state.record = LockoutRecord::Stored(lockout);
+        state.lockout.write_back(
+            || self.persistence.load_lockout(),
+            merge_lockout,
+            |next| self.persistence.store_lockout(next),
+            change,
+        )?;
         state.write_pending = false;
 
         Ok(())
     }
 
-    fn read_back(&self, state: &mut State) -> Result<(), &'static str> {
-        if state.record != LockoutRecord::Unread {
-            return Ok(());
-        }
-
-        match self.persistence.load_lockout() {
-            Ok(stored) => {
-                let stored = stored.unwrap_or_default();
-                state.lockout = Co2Lockout {
-                    manual_lock: state.lockout.manual_lock || stored.manual_lock,
-                    ph_latch: stored.ph_latch.or(state.lockout.ph_latch),
-                };
-                state.record = LockoutRecord::Stored(stored);
-                Ok(())
-            }
-            Err(Co2RecordError::Damaged(reason)) => {
-                tracing::error!(reason, "CO2 lockout damaged, the next write replaces it");
-                state.record = LockoutRecord::Damaged;
-                Ok(())
-            }
-            Err(Co2RecordError::Unreadable(reason)) => Err(reason),
-        }
+    fn lockout_read_back(&self, state: &mut State) -> Result<(), &'static str> {
+        state
+            .lockout
+            .read_back(|| self.persistence.load_lockout(), merge_lockout)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect("CO2 mutex poisoned")
+    }
+}
+
+fn load_valid_settings(
+    persistence: &impl Co2Persistence,
+) -> Result<Option<Co2Settings>, RecordError> {
+    persistence.load_settings().and_then(|stored| match stored {
+        Some(stored) if stored.validate().is_err() => {
+            Err(RecordError::Damaged("the stored CO2 settings are invalid"))
+        }
+        other => Ok(other),
+    })
+}
+
+fn merge_lockout(current: &Co2Lockout, stored: Co2Lockout) -> Co2Lockout {
+    Co2Lockout {
+        manual_lock: current.manual_lock || stored.manual_lock,
+        ph_latch: stored.ph_latch.or(current.ph_latch),
     }
 }

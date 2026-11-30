@@ -1,4 +1,5 @@
 use super::sleep_until_some;
+use super::stored_record::StoredRecord;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -10,10 +11,12 @@ use crate::domain::heater::{
     decide, validate_override, Decision, HeaterFault, HeaterId, HeaterMode, HeaterSettings,
     HeaterSettingsPatch, HeaterStatus, HeatersStatus, OverrideState,
 };
+use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 use crate::ports::outbound::{
-    HeaterOutputs, HeaterPersistence, HeaterStatusSource, TemperatureSample,
+    HeaterOutputs, HeaterPersistence, HeaterStatusSource, RecordError, TemperatureSample,
 };
+use crate::protocol::settings_record::HEATER_RECORD_KEY;
 
 #[derive(Debug, Clone, Copy)]
 struct StoredOverride {
@@ -28,7 +31,7 @@ struct Output {
 }
 
 struct State {
-    settings: HeaterSettings,
+    settings: StoredRecord<HeaterSettings>,
     overrides: [Option<StoredOverride>; 2],
     outputs: [Option<Output>; 2],
 }
@@ -78,10 +81,13 @@ pub struct HeaterService<P> {
 
 impl<P: HeaterPersistence> HeaterService<P> {
     pub fn new(defaults: HeaterSettings, persistence: P) -> Self {
-        let settings = persistence
-            .load()
-            .filter(|stored| stored.validate().is_ok())
-            .unwrap_or(defaults);
+        let settings = StoredRecord::restore(load_valid(&persistence), defaults, defaults);
+        if let Some(fault) = settings.fault() {
+            tracing::error!(
+                ?fault,
+                "heater settings not loaded, regulating on the defaults"
+            );
+        }
 
         Self {
             state: Mutex::new(State {
@@ -118,6 +124,18 @@ impl<P: HeaterPersistence> HeaterService<P> {
         self.lock().outputs[id.index()].is_some_and(|output| output.on)
     }
 
+    pub fn storage_faults(&self) -> Vec<StorageFault> {
+        self.lock()
+            .settings
+            .fault()
+            .map(|fault| StorageFault {
+                record: HEATER_RECORD_KEY,
+                fault,
+            })
+            .into_iter()
+            .collect()
+    }
+
     pub fn record(&self, id: HeaterId, on: bool, fault: Option<HeaterFault>) -> bool {
         let mut state = self.lock();
         let next = Output { on, fault };
@@ -131,13 +149,22 @@ impl<P: HeaterPersistence> HeaterService<P> {
     }
 }
 
+fn load_valid(persistence: &impl HeaterPersistence) -> Result<Option<HeaterSettings>, RecordError> {
+    persistence.load().and_then(|stored| match stored {
+        Some(stored) if stored.validate().is_err() => Err(RecordError::Damaged(
+            "the stored heater settings are invalid",
+        )),
+        other => Ok(other),
+    })
+}
+
 impl<P: HeaterPersistence> HeaterControl for HeaterService<P> {
     fn status(&self) -> HeatersStatus {
         self.lock().all(Instant::now())
     }
 
     fn settings(&self) -> HeaterSettings {
-        self.lock().settings
+        *self.lock().settings
     }
 
     fn apply_settings(
@@ -146,15 +173,17 @@ impl<P: HeaterPersistence> HeaterControl for HeaterService<P> {
     ) -> Result<HeaterSettings, HeaterSettingsError> {
         let candidate = {
             let mut state = self.lock();
-            let candidate = patch.merge_onto(state.settings);
-
-            candidate.validate().map_err(HeaterSettingsError::Invalid)?;
-            self.persistence
-                .store(&candidate)
-                .map_err(HeaterSettingsError::NotPersisted)?;
-
-            state.settings = candidate;
-            candidate
+            state.settings.patch(
+                || load_valid(&self.persistence),
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(HeaterSettingsError::Invalid),
+                |next| {
+                    self.persistence
+                        .store(next)
+                        .map_err(HeaterSettingsError::NotPersisted)
+                },
+            )?;
+            *state.settings
         };
 
         self.notify.notify_one();

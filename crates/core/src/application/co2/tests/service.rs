@@ -7,9 +7,9 @@ use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::Co2Observation;
 use crate::domain::co2::{
     Co2Conditions, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason, Co2Settings,
-    Co2Window, Decision, PhLatch, MAX_OVERRIDE_S,
+    Co2SettingsPatch, Co2Window, Decision, PhLatch, MAX_OVERRIDE_S,
 };
-use crate::ports::inbound::Co2OverrideError;
+use crate::ports::inbound::{Co2OverrideError, Co2SettingsError};
 
 const JUNE: Co2Window = Co2Window {
     opens_at_min: 210,
@@ -25,6 +25,18 @@ fn closed(reason: Co2Reason) -> Decision {
     Decision {
         open: false,
         reason: Some(reason),
+    }
+}
+
+const STORED_SETTINGS: Co2Settings = Co2Settings {
+    open_before_sunrise_min: 30,
+    ..Co2Settings::DEFAULT
+};
+
+fn later_close() -> Co2SettingsPatch {
+    Co2SettingsPatch {
+        close_before_sunset_min: Some(90),
+        ..Co2SettingsPatch::default()
     }
 }
 
@@ -121,6 +133,71 @@ async fn unreadable_settings_keep_the_stored_ph_latch() {
     assert!(status.manual_lock);
     assert_eq!(status.ph_latch, stored.ph_latch);
     assert_eq!(store.lockout(), Some(stored));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_settings_change_is_refused_while_the_record_stays_unreadable() {
+    let store = VolatileCo2Store::default();
+    store.put_settings(STORED_SETTINGS);
+    store.fail_settings_reads(true);
+    let service = service_on(&store);
+
+    let refused = service.apply_settings(later_close());
+
+    assert!(matches!(refused, Err(Co2SettingsError::NotPersisted(_))));
+    assert_eq!(service.settings(), Co2Settings::DEFAULT);
+    assert_eq!(store.settings(), Some(STORED_SETTINGS));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_settings_change_after_an_unreadable_boot_is_merged_onto_the_stored_settings() {
+    let store = VolatileCo2Store::default();
+    store.put_settings(STORED_SETTINGS);
+    store.fail_settings_reads(true);
+    let service = service_on(&store);
+    store.fail_settings_reads(false);
+
+    let applied = service.apply_settings(later_close()).expect("stored");
+
+    let expected = Co2Settings {
+        close_before_sunset_min: 90,
+        ..STORED_SETTINGS
+    };
+    assert_eq!(applied, expected);
+    assert_eq!(service.settings(), expected);
+    assert_eq!(store.settings(), Some(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_invalid_change_on_an_unreadable_record_is_reported_as_invalid() {
+    let store = VolatileCo2Store::default();
+    store.fail_settings_reads(true);
+    let service = service_on(&store);
+
+    let refused = service.apply_settings(Co2SettingsPatch {
+        ph_floor: Some(9.0),
+        ..Co2SettingsPatch::default()
+    });
+
+    assert!(matches!(refused, Err(Co2SettingsError::Invalid(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn damaged_settings_are_replaced_by_the_next_change() {
+    let store = VolatileCo2Store::default();
+    store.put_settings(STORED_SETTINGS);
+    store.damage_settings(true);
+    let service = service_on(&store);
+    assert!(service.status().manual_lock);
+
+    let applied = service.apply_settings(later_close()).expect("stored");
+
+    let expected = Co2Settings {
+        close_before_sunset_min: 90,
+        ..Co2Settings::DEFAULT
+    };
+    assert_eq!(applied, expected);
+    assert_eq!(store.settings(), Some(expected));
 }
 
 #[tokio::test(start_paused = true)]

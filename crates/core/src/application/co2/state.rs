@@ -2,6 +2,7 @@ use tokio::time::Instant;
 
 use super::latch::PhTrip;
 use super::Co2Observation;
+use crate::application::stored_record::StoredRecord;
 use crate::domain::co2::{
     blocker, Co2Conditions, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
     Co2Settings, Co2StatusDto, Co2Window,
@@ -11,13 +12,6 @@ use crate::domain::co2::{
 pub(super) struct StoredOverride {
     pub(super) state: Co2OverrideState,
     pub(super) expires_at: Instant,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum LockoutRecord {
-    Stored(Co2Lockout),
-    Unread,
-    Damaged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,9 +26,8 @@ pub(super) struct Report {
 }
 
 pub(super) struct State {
-    pub(super) settings: Co2Settings,
-    pub(super) lockout: Co2Lockout,
-    pub(super) record: LockoutRecord,
+    pub(super) settings: StoredRecord<Co2Settings>,
+    pub(super) lockout: StoredRecord<Co2Lockout>,
     pub(super) write_pending: bool,
     pub(super) forced: Option<StoredOverride>,
     pub(super) observation: Option<Co2Observation>,
@@ -43,11 +36,13 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(settings: Co2Settings, lockout: Co2Lockout, record: LockoutRecord) -> Self {
+    pub(super) fn new(
+        settings: StoredRecord<Co2Settings>,
+        lockout: StoredRecord<Co2Lockout>,
+    ) -> Self {
         Self {
             settings,
             lockout,
-            record,
             write_pending: false,
             forced: None,
             observation: None,
@@ -64,7 +59,7 @@ impl State {
     }
 
     pub(super) fn lockout_unsaved(&self) -> bool {
-        self.record != LockoutRecord::Stored(self.lockout)
+        self.lockout.unsaved()
     }
 
     pub(super) fn live_override(&mut self, now: Instant) -> Option<StoredOverride> {

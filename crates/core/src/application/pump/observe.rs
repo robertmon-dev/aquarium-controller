@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::service::PumpService;
-use super::state::{Activity, Output};
+use super::state::{Activity, LevelInput, Output, State};
 use crate::domain::pump::{
     resume_verdict, Blocker, ChannelFault, LevelConditions, Phase, PumpId, ResumeVerdict, Step,
     Supervision,
@@ -22,7 +22,7 @@ pub struct Observation {
     pub(super) return_forced_off: bool,
     pub(super) uv_forced_off: bool,
     pub(super) supervision_unavailable: bool,
-    pub(super) drain_unrecorded: bool,
+    pub(super) checkpoint_failed: bool,
     pub(super) changed: bool,
 }
 
@@ -33,20 +33,23 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         elapsed: Duration,
         now: Instant,
     ) -> Observation {
-        let observation = self.observe_deferred(levels, elapsed, now);
+        let observation = {
+            let mut state = self.lock();
+            state.level_input = LevelInput::Conditions(levels);
+            self.observe_deferred(&mut state, levels, elapsed, now)
+        };
         self.persist_pending();
         observation
     }
 
     pub(super) fn observe_deferred(
         &self,
+        state: &mut State,
         levels: Option<LevelConditions>,
         elapsed: Duration,
         now: Instant,
     ) -> Observation {
         let epoch = self.clock.epoch_seconds();
-        let mut state = self.lock();
-        state.levels = levels;
 
         let elapsed_ms = elapsed.as_millis() as u64;
         let mut wall_elapsed_ms = if std::mem::take(&mut state.fresh_operation) {
@@ -83,7 +86,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             }
         }
 
-        let mut changed = self.abort_on_flood(&mut state);
+        let mut changed = self.abort_on_flood(state);
         if let Activity::Resuming(checkpoint) = &state.activity {
             let checkpoint = checkpoint.clone();
 
@@ -111,7 +114,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                     let mut operation = checkpoint.operation.clone();
                     operation.resume();
 
-                    match self.record_ahead(&mut state, &operation, epoch) {
+                    match self.record_ahead(state, &operation, epoch) {
                         Ok(()) => {
                             tracing::info!(
                                 kind = ?operation.plan.kind,
@@ -164,7 +167,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
 
         if let Some((operation, result)) = finished {
-            self.finish(&mut state, &operation, result, epoch, now);
+            self.finish(state, &operation, result, epoch, now);
             changed = true;
         }
 
@@ -181,7 +184,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             return_forced_off,
             uv_forced_off,
             supervision_unavailable: state.supervision == Supervision::Unavailable,
-            drain_unrecorded: state.checkpoint_failed,
+            checkpoint_failed: state.checkpoint_failed,
             changed,
         }
     }

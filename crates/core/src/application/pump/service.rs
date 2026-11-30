@@ -7,16 +7,17 @@ use tokio::time::Instant;
 use super::records::checkpoint::Checkpoint;
 use super::records::history::History;
 use super::records::hold::Hold;
-use super::records::load;
 use super::records::overrides::Overrides;
 use super::records::runtime::Runtime;
 use super::records::settings::Settings;
+use super::records::{load, PumpRecords};
 use super::state::{Activity, State};
 use crate::domain::pump::{
     self, LastOperations, OperationEvent, OperationKind, PumpId, PumpSettings, Supervision,
 };
+use crate::domain::storage::StorageFault;
 use crate::domain::water::WaterLevelRole;
-use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore, RecordError};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct FinishedOperation {
@@ -24,16 +25,18 @@ pub(super) struct FinishedOperation {
     pub(super) kind: OperationKind,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 pub(super) enum StoredOperation {
     Active(pump::Checkpoint),
+    Suspended { suspended: pump::Operation },
     Finished(FinishedOperation),
 }
 
-fn started_before_boot(state: &State) -> [Option<u64>; 2] {
+pub(super) fn started_before_boot(state: &State) -> [Option<u64>; 2] {
     let resuming = match &state.activity {
         Activity::Resuming(checkpoint) => Some(&checkpoint.operation),
+        Activity::Suspended(operation) => Some(operation),
         _ => None,
     };
 
@@ -52,6 +55,8 @@ fn started_before_boot(state: &State) -> [Option<u64>; 2] {
 
 pub struct PumpService<S, C> {
     pub(super) state: Mutex<State>,
+    pub(super) records: Mutex<PumpRecords>,
+    pub(super) control_running: bool,
     pub(super) store: S,
     pub(super) clock: C,
     pub(super) notify: Arc<Notify>,
@@ -61,6 +66,7 @@ pub struct PumpService<S, C> {
 pub fn stored_flood_latch(store: &impl PumpStore) -> bool {
     store
         .load_flood_alarm()
+        .map_err(RecordError::reason)
         .and_then(|record| match record {
             None => Ok(false),
             Some(bytes) => {
@@ -92,22 +98,30 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         flood_latched: bool,
     ) -> Self {
         let mut state = State::fresh(defaults, flood_latched);
+        let mut records = PumpRecords::default();
 
-        load::<Settings, S>(&store, &mut state);
-        load::<Overrides, S>(&store, &mut state);
-        load::<Runtime, S>(&store, &mut state);
-        load::<Hold, S>(&store, &mut state);
-        load::<Checkpoint, S>(&store, &mut state);
-        load::<History, S>(&store, &mut state);
+        load::<Settings, S>(&store, &mut records, &mut state);
+        load::<Overrides, S>(&store, &mut records, &mut state);
+        load::<Runtime, S>(&store, &mut records, &mut state);
+        load::<Hold, S>(&store, &mut records, &mut state);
+        load::<Checkpoint, S>(&store, &mut records, &mut state);
+        load::<History, S>(&store, &mut records, &mut state);
         state.started_before_boot = started_before_boot(&state);
 
         Self {
             state: Mutex::new(state),
+            records: Mutex::new(records),
+            control_running: true,
             store,
             clock,
             notify: Arc::new(Notify::new()),
             events,
         }
+    }
+
+    pub fn with_control_running(mut self, running: bool) -> Self {
+        self.control_running = running;
+        self
     }
 
     pub fn set_supervision(&self, supervision: Supervision) {
@@ -127,6 +141,10 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
     }
 
+    pub fn storage_faults(&self) -> Vec<StorageFault> {
+        self.records().faults()
+    }
+
     pub fn refill_stop_sensor(&self) -> Option<WaterLevelRole> {
         self.lock().settings.refill_stop_sensor
     }
@@ -143,6 +161,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             state.runtime_ms[id.index()] = 0;
             state.reset_at[id.index()] = epoch;
             state.reset_instant[id.index()] = Some(now);
+            state.runtime_reset[id.index()] = true;
             self.persist(PumpRecord::Runtime, &state.runtime());
         }
 

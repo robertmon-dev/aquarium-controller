@@ -6,6 +6,7 @@ pub mod lighting;
 pub mod metrics_export;
 pub mod pump;
 pub mod reservoir;
+pub(crate) mod stored_record;
 pub mod sump_light;
 pub mod water_level;
 

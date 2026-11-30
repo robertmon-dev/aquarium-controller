@@ -4,7 +4,7 @@ use tokio::time::Instant;
 
 use super::service::ReservoirService;
 use super::state::Override;
-use super::storage::write;
+use super::storage::{load_valid_settings, write};
 use crate::domain::reservoir::{
     validate_override, ChannelMode, FaultRecord, FillPhase, FillResult, FillStatus, FillTrigger,
     Inlet, InletRest, OverrideTarget, ReservoirBlocker, ReservoirChannel, ReservoirChannelStatus,
@@ -138,7 +138,7 @@ impl<S: ReservoirStore, C: Clock> ReservoirControl for ReservoirService<S, C> {
     }
 
     fn settings(&self) -> ReservoirSettings {
-        self.lock().settings
+        *self.lock().settings
     }
 
     fn apply_settings(
@@ -147,12 +147,16 @@ impl<S: ReservoirStore, C: Clock> ReservoirControl for ReservoirService<S, C> {
     ) -> Result<ReservoirSettings, ReservoirSettingsError> {
         let next = {
             let mut state = self.lock();
-            let next = patch.merge_onto(&state.settings);
-            next.validate().map_err(ReservoirSettingsError::Invalid)?;
-            write(&self.store, ReservoirRecord::Settings, &next)
-                .map_err(ReservoirSettingsError::NotPersisted)?;
-            state.settings = next;
-            next
+            state.settings.patch(
+                || load_valid_settings(&self.store),
+                |current| patch.merge_onto(current),
+                |next| next.validate().map_err(ReservoirSettingsError::Invalid),
+                |next| {
+                    write(&self.store, ReservoirRecord::Settings, next)
+                        .map_err(ReservoirSettingsError::NotPersisted)
+                },
+            )?;
+            *state.settings
         };
         self.notify.notify_one();
         Ok(next)
@@ -176,6 +180,7 @@ impl<S: ReservoirStore, C: Clock> ReservoirControl for ReservoirService<S, C> {
         {
             let mut state = self.lock();
             state.runtime_ms[channel.index()] = 0;
+            state.runtime_reset[channel.index()] = true;
         }
         self.flush_runtime();
         self.notify.notify_one();

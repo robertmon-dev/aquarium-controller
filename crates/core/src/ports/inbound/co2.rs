@@ -8,6 +8,12 @@ pub enum Co2SettingsError {
     NotPersisted(&'static str),
 }
 
+impl From<&'static str> for Co2SettingsError {
+    fn from(reason: &'static str) -> Self {
+        Self::NotPersisted(reason)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Co2OverrideError {
     Invalid(&'static str),

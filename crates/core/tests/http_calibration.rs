@@ -20,7 +20,7 @@ const PATH: &str = "/api/calibration";
 fn service() -> Arc<TestCalibration> {
     Arc::new(CalibrationService::new(
         calibration_defaults(),
-        VolatileCalibrationStore,
+        VolatileCalibrationStore::default(),
     ))
 }
 

@@ -16,6 +16,7 @@ use aquarium_controller::adapters::outbound::reservoir_storage::ReservoirStorage
 use aquarium_controller::adapters::outbound::ssr::SsrOutputs;
 use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
+use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
     PumpService, ReservoirController, ReservoirService,
@@ -112,9 +113,9 @@ impl Pumps {
                 .ok()
         });
         nvs.map_or(
-            PumpStorage::Unavailable {
+            PumpStorage::Unavailable(UnavailablePumpStore {
                 flood_enabled: SETTINGS.components.flood.is_running(),
-            },
+            }),
             PumpStorage::Nvs,
         )
     }
@@ -134,7 +135,8 @@ impl Pumps {
             clock,
             pump_events,
             flood_latched,
-        );
+        )
+        .with_control_running(pumps_automated);
         if let Some(probes) = initial_flood {
             pumps.observe_flood(probes);
         }

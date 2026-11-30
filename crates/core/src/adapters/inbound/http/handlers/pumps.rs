@@ -198,6 +198,16 @@ fn override_rejection(id: PumpId, error: OverrideError) -> Rejection {
             tracing::error!(pump = id.name(), reason, "override not persisted");
             (StatusCode::INTERNAL_SERVER_ERROR, reason)
         }
+        OverrideError::ControlStopped => {
+            tracing::warn!(
+                pump = id.name(),
+                "override refused, pump control is not running"
+            );
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "pump control is not running",
+            )
+        }
     }
 }
 
@@ -248,6 +258,6 @@ const fn blocker_reason(blocker: Blocker) -> &'static str {
         Blocker::Interlock => "the opposite water pump may still be running",
         Blocker::LevelsUnavailableAfterDrain => "water levels are unavailable right after a drain",
         Blocker::SupervisionUnavailable => "the controller watchdog is not supervising the pumps",
-        Blocker::StorageUnavailable => "the operation progress could not be stored",
+        Blocker::StorageUnavailable => "a stored pump record cannot be read",
     }
 }

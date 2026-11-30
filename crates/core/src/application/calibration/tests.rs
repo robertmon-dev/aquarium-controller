@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::domain::calibration::PhCalibration;
+use crate::ports::outbound::RecordError;
 
 const PH: PhCalibration = PhCalibration {
     neutral_volts: 1.500,
@@ -49,8 +50,8 @@ impl FakeStore {
 }
 
 impl CalibrationPersistence for &FakeStore {
-    fn load(&self) -> Option<Calibration> {
-        self.loaded
+    fn load(&self) -> Result<Option<Calibration>, RecordError> {
+        Ok(self.loaded)
     }
 
     fn store(&self, value: &Calibration) -> Result<(), &'static str> {
@@ -164,5 +165,32 @@ fn the_service_reads_back_as_a_calibration_source() {
     assert_eq!(
         CalibrationSource::calibration(&service).makeup_tank_celsius,
         21.0
+    );
+}
+
+#[test]
+fn calibration_changes_wait_for_readback_and_preserve_untouched_fields() {
+    use crate::adapters::outbound::memory::VolatileCalibrationStore;
+    let store = Arc::new(VolatileCalibrationStore::default());
+    let saved = Calibration {
+        tds_factor: 1.35,
+        ..defaults()
+    };
+    store.put(saved);
+    store.fail_reads(true);
+    let service = CalibrationService::new(defaults(), Arc::clone(&store));
+    assert!(matches!(
+        service.apply(patch_temperature(23.0)),
+        Err(CalibrationError::NotPersisted(_))
+    ));
+    assert_eq!(store.stored(), Some(saved));
+    store.fail_reads(false);
+    service.apply(patch_temperature(23.0)).unwrap();
+    assert_eq!(
+        store.stored(),
+        Some(Calibration {
+            makeup_tank_celsius: 23.0,
+            ..saved
+        })
     );
 }

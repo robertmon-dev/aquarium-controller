@@ -6,9 +6,9 @@ mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
     use esp_idf_svc::sys::EspError;
 
-    use aquarium_core::ports::outbound::{PumpRecord, PumpStore};
+    use aquarium_core::ports::outbound::{PumpRecord, PumpStore, RecordError};
 
-    use crate::adapters::outbound::nvs_blob::{read_blob, replace_blob};
+    use crate::adapters::outbound::nvs_blob::{classify, read_blob, replace_blob};
 
     const NAMESPACE: &str = "aquarium";
     const MAX_BLOB_BYTES: usize = 2048;
@@ -26,16 +26,9 @@ mod hw {
     }
 
     impl PumpStore for NvsPumpStore {
-        fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, &'static str> {
-            read_blob(&self.nvs, PumpRecord::Flood.key(), MAX_BLOB_BYTES)
-                .map_err(|_| "the saved flood alarm could not be read")
-        }
-
-        fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
-            read_blob(&self.nvs, record.key(), MAX_BLOB_BYTES).unwrap_or_else(|error| {
-                tracing::warn!(%error, key = record.key(), "pump record unreadable");
-                None
-            })
+        fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
+            read_blob(&self.nvs, record.key(), MAX_BLOB_BYTES)
+                .map_err(|error| classify(error, record.key()))
         }
 
         fn store(&self, record: PumpRecord, bytes: &[u8]) -> Result<(), &'static str> {

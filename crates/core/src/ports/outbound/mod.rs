@@ -7,6 +7,7 @@ pub mod metrics_export;
 pub mod ph;
 pub mod probe;
 pub mod pump;
+pub mod record;
 pub mod reservoir;
 pub mod sump_light;
 pub mod system_health;
@@ -17,13 +18,14 @@ pub mod water_level;
 
 pub use calibration::{CalibrationPersistence, CalibrationSource};
 pub use clock::Clock;
-pub use co2::{Co2Persistence, Co2RecordError, Co2StatusSource, Co2Valve};
+pub use co2::{Co2Persistence, Co2StatusSource, Co2Valve};
 pub use heater::{HeaterOutputs, HeaterPersistence, HeaterStatusSource};
 pub use lighting::{LightingOutputs, LightingPersistence, LightingStatusSource};
 pub use metrics_export::{ExportError, MetricsWriter};
 pub use ph::PhReader;
 pub use probe::ProbeVoltageSink;
 pub use pump::{PumpOutputs, PumpRecord, PumpStatusSource, PumpStore};
+pub use record::RecordError;
 pub use reservoir::{
     LeakSource, ReservoirOutputs, ReservoirRecord, ReservoirStatusSource, ReservoirStore,
     WaterChangeActivity,

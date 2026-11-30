@@ -2,7 +2,7 @@ use crate::application::pump::bench::Bench;
 use crate::application::pump::fixtures::*;
 use crate::application::PumpController;
 use crate::domain::flood::FloodProbes;
-use crate::domain::pump::{Blocker, OperationKind, OperationResult, PumpId};
+use crate::domain::pump::{Blocker, OperationKind, OperationResult, OperationState, PumpId};
 use crate::ports::inbound::{FloodResetError, PumpControl, StartError};
 use crate::ports::outbound::{LeakSource, PumpRecord, PumpStatusSource};
 
@@ -82,6 +82,35 @@ fn reset_after_reboot_requires_fresh_dry_readings_from_both_zones() {
         !service_on(&store, TestClock::synced(EPOCH))
             .flood_status()
             .latched
+    );
+}
+
+#[test]
+fn reset_keeps_the_alarm_until_an_unreadable_checkpoint_can_be_invalidated() {
+    let (service, store) = service_and_store();
+    service.observe_flood(BOTH);
+    seed_checkpoint(&store, interrupted_drain(EPOCH - 10), Some(EPOCH - 1));
+    store.fail_reads(PumpRecord::Checkpoint, true);
+    let rebooted = service_on(&store, TestClock::synced(EPOCH));
+    rebooted.observe_flood(DRY);
+
+    assert!(matches!(
+        rebooted.reset_flood(),
+        Err(FloodResetError::Storage(_))
+    ));
+    assert!(rebooted.flood_status().latched);
+
+    store.fail_reads(PumpRecord::Checkpoint, false);
+    rebooted.reset_flood().unwrap();
+    let mut rig = Rig::build(store, TestClock::synced(EPOCH), None);
+    rig.tick(Some(&healthy()));
+
+    assert!(!rig.service.flood_status().latched);
+    assert_eq!(rig.service.status().operation.state, OperationState::Idle);
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+    assert_eq!(
+        rig.service.status().last_water_change.unwrap().result,
+        OperationResult::Aborted,
     );
 }
 

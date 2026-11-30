@@ -12,7 +12,7 @@ use crate::domain::pump::{
 };
 use crate::domain::water::WaterLevelSnapshot;
 use crate::ports::inbound::PumpControl;
-use crate::ports::outbound::{Clock, PumpRecord, PumpStatusSource, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStatusSource, PumpStore, RecordError};
 
 fn unplugged() -> WaterLevelSnapshot {
     WaterLevelSnapshot::dry()
@@ -293,7 +293,7 @@ struct HoldRefusingStore {
 }
 
 impl PumpStore for HoldRefusingStore {
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.inner.load(record)
     }
 

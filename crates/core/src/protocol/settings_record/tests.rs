@@ -189,7 +189,7 @@ fn without_either_layout_nothing_is_restored() {
 fn a_damaged_record_does_not_fall_back_to_older_values() {
     let restored = restore(Some(b"{\"version\":1"), decode_heater, || Some(heater()));
 
-    assert_eq!(restored, Restored::Missing);
+    assert_eq!(restored, Restored::Damaged);
 }
 
 mod lighting {

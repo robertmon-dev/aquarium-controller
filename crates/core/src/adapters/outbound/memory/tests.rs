@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use tokio::time::Instant;
 
-use super::{InMemoryTelemetryStore, VolatilePumpStore, VolatileReservoirStore};
+use super::{
+    InMemoryTelemetryStore, VolatileHeaterStore, VolatilePumpStore, VolatileReservoirStore,
+};
+use crate::domain::heater::{HeaterSettings, ZoneSettings};
 use crate::domain::metrics::{ProbeVoltagesDto, SystemMode, TankTelemetryDto};
 use crate::ports::inbound::{ProbeVoltageQuery, TelemetryQuery};
 use crate::ports::outbound::{
-    ProbeVoltageSink, PumpRecord, PumpStore, TelemetrySink, TemperatureSample,
-    TemperatureSampleSink,
+    HeaterPersistence, ProbeVoltageSink, PumpRecord, PumpStore, RecordError, TelemetrySink,
+    TemperatureSample, TemperatureSampleSink,
 };
 
 fn snapshot_with_uptime(uptime: u64) -> TankTelemetryDto {
@@ -285,17 +288,17 @@ fn voltages_published_through_an_arc_reach_the_store() {
 fn the_volatile_pump_store_keeps_records_apart() {
     let store = VolatilePumpStore::default();
 
-    assert_eq!(store.load(PumpRecord::Settings), None);
+    assert_eq!(store.load(PumpRecord::Settings), Ok(None));
 
     store.store(PumpRecord::Settings, b"{}").expect("store");
     store.put(PumpRecord::Checkpoint, b"[1]".to_vec());
 
-    assert_eq!(store.load(PumpRecord::Settings), Some(b"{}".to_vec()));
+    assert_eq!(store.load(PumpRecord::Settings), Ok(Some(b"{}".to_vec())));
     assert_eq!(store.get(PumpRecord::Checkpoint), Some(b"[1]".to_vec()));
-    assert_eq!(store.load(PumpRecord::Runtime), None);
+    assert_eq!(store.load(PumpRecord::Runtime), Ok(None));
 
     store.erase(PumpRecord::Settings).expect("erase");
-    assert_eq!(store.load(PumpRecord::Settings), None);
+    assert_eq!(store.load(PumpRecord::Settings), Ok(None));
 }
 
 #[test]
@@ -355,4 +358,47 @@ fn the_ph_channel_hands_out_the_latest_sample() {
 
     store.as_ref().publish_ph(second);
     assert_eq!(*receiver.borrow(), Some(second));
+}
+
+#[test]
+fn a_failing_pump_record_is_unreadable_and_a_damaged_one_is_damaged() {
+    let store = VolatilePumpStore::default();
+    store.put(PumpRecord::Overrides, b"[]".to_vec());
+
+    store.fail_reads(PumpRecord::Overrides, true);
+    assert!(matches!(
+        store.load(PumpRecord::Overrides),
+        Err(RecordError::Unreadable(_))
+    ));
+    assert_eq!(store.load(PumpRecord::Settings), Ok(None));
+
+    store.fail_reads(PumpRecord::Overrides, false);
+    store.damage(PumpRecord::Overrides, true);
+    assert!(matches!(
+        store.load(PumpRecord::Overrides),
+        Err(RecordError::Damaged(_))
+    ));
+
+    store.store(PumpRecord::Overrides, b"[]").unwrap();
+    assert_eq!(store.load(PumpRecord::Overrides), Ok(Some(b"[]".to_vec())));
+}
+
+#[test]
+fn a_stored_heater_record_clears_the_damage() {
+    let zone = ZoneSettings {
+        target_celsius: 25.5,
+        hysteresis_celsius: 0.5,
+    };
+    let settings = HeaterSettings {
+        tank: zone,
+        sump: zone,
+        cutoff_celsius: 30.0,
+    };
+    let store = VolatileHeaterStore::default();
+    store.damage(true);
+    assert!(matches!(store.load(), Err(RecordError::Damaged(_))));
+
+    store.store(&settings).unwrap();
+
+    assert_eq!(store.load(), Ok(Some(settings)));
 }

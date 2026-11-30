@@ -95,7 +95,7 @@ pub async fn start_with_co2(co2: Arc<TestCo2>) -> SocketAddr {
         lighting(),
         Arc::new(CalibrationService::new(
             calibration_defaults(),
-            VolatileCalibrationStore,
+            VolatileCalibrationStore::default(),
         )),
         heaters(),
         pumps(),

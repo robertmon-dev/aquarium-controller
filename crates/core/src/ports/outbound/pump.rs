@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::flood::FloodStatus;
 use crate::domain::pump::{OperationRecord, PumpId, PumpsTelemetry};
+use crate::ports::outbound::RecordError;
 
 pub trait PumpOutputs {
     fn set(&mut self, id: PumpId, on: bool) -> Result<(), &'static str>;
@@ -47,20 +48,20 @@ impl PumpRecord {
 }
 
 pub trait PumpStore {
-    fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, &'static str> {
-        Ok(self.load(PumpRecord::Flood))
+    fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, RecordError> {
+        self.load(PumpRecord::Flood)
     }
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>>;
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError>;
     fn store(&self, record: PumpRecord, bytes: &[u8]) -> Result<(), &'static str>;
     fn erase(&self, record: PumpRecord) -> Result<(), &'static str>;
 }
 
 impl<S: PumpStore + ?Sized> PumpStore for Arc<S> {
-    fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, &'static str> {
+    fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, RecordError> {
         self.as_ref().load_flood_alarm()
     }
 
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.as_ref().load(record)
     }
 

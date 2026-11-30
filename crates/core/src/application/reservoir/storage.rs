@@ -1,10 +1,11 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::application::stored_record::RecordStatus;
 use crate::domain::reservoir::{
     FaultRecord, FillFault, FillRecord, FillResult, FillTrigger, ReservoirSettings, RunningMarker,
 };
-use crate::ports::outbound::{ReservoirRecord, ReservoirStore};
+use crate::ports::outbound::{RecordError, ReservoirRecord, ReservoirStore};
 
 enum Stored<T> {
     Absent,
@@ -25,9 +26,9 @@ fn load<S: ReservoirStore, T: DeserializeOwned>(store: &S, record: ReservoirReco
     let bytes = match store.load(record) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Stored::Absent,
-        Err(reason) => {
+        Err(error) => {
             tracing::warn!(
-                reason,
+                reason = error.reason(),
                 record = record.key(),
                 "stored barrel record could not be read"
             );
@@ -52,25 +53,44 @@ pub(super) fn write<S: ReservoirStore, T: Serialize>(
     store.store(record, &bytes)
 }
 
-pub(super) fn stored_settings<S: ReservoirStore>(
+pub(super) fn load_valid_settings<S: ReservoirStore>(
     store: &S,
-    defaults: ReservoirSettings,
-) -> ReservoirSettings {
-    match load::<S, ReservoirSettings>(store, ReservoirRecord::Settings) {
-        Stored::Value(stored) if stored.validate().is_ok() => stored,
-        Stored::Absent => defaults,
-        Stored::Value(_) | Stored::Unreadable => {
-            tracing::warn!("stored barrel settings are invalid, using the defaults");
-            defaults
-        }
+) -> Result<Option<ReservoirSettings>, RecordError> {
+    let Some(bytes) = store.load(ReservoirRecord::Settings)? else {
+        return Ok(None);
+    };
+
+    match serde_json::from_slice::<ReservoirSettings>(&bytes) {
+        Ok(settings) if settings.validate().is_ok() => Ok(Some(settings)),
+        _ => Err(RecordError::Damaged(
+            "the stored barrel settings are invalid",
+        )),
     }
 }
 
-pub(super) fn stored_runtime_ms<S: ReservoirStore>(store: &S) -> [u64; 4] {
-    load::<S, [u64; 4]>(store, ReservoirRecord::Runtime)
-        .value()
-        .unwrap_or_default()
-        .map(|seconds| seconds.saturating_mul(1000))
+pub(super) fn stored_runtime_ms<S: ReservoirStore>(store: &S) -> ([u64; 4], RecordStatus) {
+    let bytes = match store.load(ReservoirRecord::Runtime) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return ([0; 4], RecordStatus::Stored),
+        Err(error) => {
+            tracing::warn!(
+                reason = error.reason(),
+                "stored barrel runtime could not be read"
+            );
+            return ([0; 4], RecordStatus::from_error(error));
+        }
+    };
+
+    match serde_json::from_slice::<[u64; 4]>(&bytes) {
+        Ok(seconds) => (
+            seconds.map(|seconds| seconds.saturating_mul(1000)),
+            RecordStatus::Stored,
+        ),
+        Err(_) => {
+            tracing::warn!("stored barrel runtime is damaged");
+            ([0; 4], RecordStatus::Damaged)
+        }
+    }
 }
 
 fn stored_fault<S: ReservoirStore>(store: &S) -> Option<FaultRecord> {
@@ -114,7 +134,8 @@ pub(super) fn next_cycle_id(store: &impl ReservoirStore) -> Result<u64, &'static
         cycle_id: u64,
     }
     let previous = store
-        .load(ReservoirRecord::Last)?
+        .load(ReservoirRecord::Last)
+        .map_err(RecordError::reason)?
         .and_then(|bytes| serde_json::from_slice::<Id>(&bytes).ok())
         .map_or(0, |last| last.cycle_id);
     Ok(previous.wrapping_add(1).max(1))

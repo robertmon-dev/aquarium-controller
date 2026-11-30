@@ -3,10 +3,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::{mpsc, Notify};
 
 use super::state::{Output, State};
-use super::storage::{recover, stored_runtime_ms, stored_settings, write, SavedResult};
+use super::storage::{load_valid_settings, recover, stored_runtime_ms, write, SavedResult};
 use super::timing::ReservoirTiming;
+use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{FillEvent, ReservoirBlocker, ReservoirChannel, ReservoirSettings};
+use crate::domain::storage::StorageFault;
 use crate::ports::outbound::{Clock, ReservoirRecord, ReservoirStore};
 
 pub struct ReservoirService<S, C> {
@@ -32,11 +34,11 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         events: Option<mpsc::UnboundedSender<FillEvent>>,
         timing: ReservoirTiming,
     ) -> Self {
-        let state = State::new(
-            stored_settings(&store, defaults),
-            stored_runtime_ms(&store),
-            recover(&store),
-        );
+        let settings = StoredRecord::restore(load_valid_settings(&store), defaults, defaults);
+        if let Some(fault) = settings.fault() {
+            tracing::error!(?fault, "barrel settings not loaded, using the defaults");
+        }
+        let state = State::new(settings, stored_runtime_ms(&store), recover(&store));
         let service = Self {
             state: Mutex::new(state),
             store,
@@ -94,11 +96,54 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         self.flush_pending(&mut state);
     }
 
+    pub fn storage_faults(&self) -> Vec<StorageFault> {
+        let state = self.lock();
+        [
+            (ReservoirRecord::Settings, state.settings.fault()),
+            (ReservoirRecord::Runtime, state.runtime_record.fault()),
+        ]
+        .into_iter()
+        .filter_map(|(record, fault)| {
+            Some(StorageFault {
+                record: record.key(),
+                fault: fault?,
+            })
+        })
+        .collect()
+    }
+
     pub(super) fn flush_runtime(&self) {
-        let seconds = self.lock().runtime_ms.map(|ms| ms / 1000);
-        if let Err(reason) = write(&self.store, ReservoirRecord::Runtime, &seconds) {
-            tracing::warn!(reason, "barrel runtime not stored");
+        let mut state = self.lock();
+        if !self.recover_runtime(&mut state) {
+            return;
         }
+        let seconds = state.runtime_ms.map(|ms| ms / 1000);
+        match write(&self.store, ReservoirRecord::Runtime, &seconds) {
+            Ok(()) => state.runtime_record = RecordStatus::Stored,
+            Err(reason) => tracing::warn!(reason, "barrel runtime not stored"),
+        }
+    }
+
+    fn recover_runtime(&self, state: &mut State) -> bool {
+        if state.runtime_record != RecordStatus::Unread {
+            return true;
+        }
+        let (stored, status) = stored_runtime_ms(&self.store);
+        if status == RecordStatus::Unread {
+            return false;
+        }
+        for ((counted, stored), reset) in state
+            .runtime_ms
+            .iter_mut()
+            .zip(stored)
+            .zip(state.runtime_reset)
+        {
+            if !reset {
+                *counted = counted.saturating_add(stored);
+            }
+        }
+        state.runtime_record = status;
+        true
     }
 
     pub(super) fn flush_pending(&self, state: &mut State) {
@@ -138,6 +183,8 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
     }
 }
 
+#[cfg(test)]
+mod settings_record_tests;
 #[cfg(test)]
 mod storage_tests;
 #[cfg(test)]

@@ -6,13 +6,13 @@ mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
 
     use aquarium_core::domain::co2::{Co2Lockout, Co2Settings};
-    use aquarium_core::ports::outbound::{Co2Persistence, Co2RecordError};
+    use aquarium_core::ports::outbound::{Co2Persistence, RecordError};
     use aquarium_core::protocol::settings_record::{
         decode_co2_lockout, decode_co2_settings, encode_co2_lockout, encode_co2_settings,
         CO2_LOCKOUT_RECORD_KEY, CO2_SETTINGS_RECORD_KEY,
     };
 
-    use crate::adapters::outbound::nvs_blob::{read_blob, replace_blob, BlobReadError};
+    use crate::adapters::outbound::nvs_blob::{classify, read_blob, replace_blob};
 
     const NAMESPACE: &str = "aquarium";
     const MAX_RECORD_BYTES: usize = 512;
@@ -47,21 +47,14 @@ mod hw {
             &self,
             key: &str,
             decode: impl FnOnce(&[u8]) -> Option<T>,
-        ) -> Result<Option<T>, Co2RecordError> {
-            let nvs = self.nvs().map_err(Co2RecordError::Unreadable)?;
-            let blob = read_blob(nvs, key, MAX_RECORD_BYTES).map_err(|error| match error {
-                BlobReadError::TooLarge => {
-                    Co2RecordError::Damaged("the CO2 record exceeds the NVS size limit")
-                }
-                BlobReadError::Read(error) => {
-                    tracing::warn!(%error, key, "CO2 record unreadable");
-                    Co2RecordError::Unreadable("the CO2 record could not be read from NVS")
-                }
-            })?;
+        ) -> Result<Option<T>, RecordError> {
+            let nvs = self.nvs().map_err(RecordError::Unreadable)?;
+            let blob =
+                read_blob(nvs, key, MAX_RECORD_BYTES).map_err(|error| classify(error, key))?;
 
             blob.map(|bytes| {
                 decode(bytes.as_slice())
-                    .ok_or(Co2RecordError::Damaged("the CO2 record in NVS is damaged"))
+                    .ok_or(RecordError::Damaged("the CO2 record in NVS is damaged"))
             })
             .transpose()
         }
@@ -73,18 +66,15 @@ mod hw {
     }
 
     impl Co2Persistence for NvsCo2Store {
-        fn load_settings(&self) -> Result<Option<Co2Settings>, &'static str> {
+        fn load_settings(&self) -> Result<Option<Co2Settings>, RecordError> {
             self.read(CO2_SETTINGS_RECORD_KEY, decode_co2_settings)
-                .map_err(
-                    |(Co2RecordError::Unreadable(reason) | Co2RecordError::Damaged(reason))| reason,
-                )
         }
 
         fn store_settings(&self, value: &Co2Settings) -> Result<(), &'static str> {
             self.write(CO2_SETTINGS_RECORD_KEY, &encode_co2_settings(value)?)
         }
 
-        fn load_lockout(&self) -> Result<Option<Co2Lockout>, Co2RecordError> {
+        fn load_lockout(&self) -> Result<Option<Co2Lockout>, RecordError> {
             self.read(CO2_LOCKOUT_RECORD_KEY, decode_co2_lockout)
         }
 

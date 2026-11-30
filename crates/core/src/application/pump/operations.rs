@@ -1,13 +1,15 @@
 use tokio::time::Instant;
 
 use super::service::PumpService;
-use super::state::{Activity, FinishWrite, PendingFinish, State};
+use super::state::{Activity, FinishWrite, LevelInput, PendingFinish, State};
+use crate::application::stored_record::RecordStatus;
+use crate::domain::cron::CivilTime;
 use crate::domain::pump::{
-    litres, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
+    litres, Blocker, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
     OperationResult, SkipReason, SkippedWindow,
 };
 use crate::ports::inbound::StartError;
-use crate::ports::outbound::{Clock, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
 const fn kind_slot(kind: OperationKind) -> usize {
     match kind {
@@ -18,31 +20,39 @@ const fn kind_slot(kind: OperationKind) -> usize {
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn fire_due_windows(&self, levels: Option<LevelConditions>) -> bool {
-        let started = self.fire_due_windows_deferred(levels, Instant::now());
+        let (started, _) = self.fire_due_windows_deferred(
+            &mut self.lock(),
+            LevelInput::Conditions(levels),
+            Instant::now(),
+        );
         self.persist_pending();
         started
     }
 
     pub(super) fn fire_due_windows_deferred(
         &self,
-        levels: Option<LevelConditions>,
+        state: &mut State,
+        input: LevelInput,
         now: Instant,
-    ) -> bool {
-        let (Some(epoch), Some(civil)) =
-            (self.clock.epoch_seconds(), self.clock.local_civil_time())
-        else {
-            return false;
-        };
+    ) -> (bool, Option<LevelConditions>) {
+        let clock = self
+            .clock
+            .epoch_seconds()
+            .zip(self.clock.local_civil_time());
+        let due = clock.filter(|(epoch, _)| state.last_fired_minute != Some(epoch / 60));
 
-        let minute = epoch / 60;
-        let mut state = self.lock();
-
-        if state.last_fired_minute == Some(minute) {
-            return false;
+        if let Some((epoch, _)) = due {
+            state.last_fired_minute = Some(epoch / 60);
+            self.recover(state);
         }
-        state.last_fired_minute = Some(minute);
-        state.levels = levels;
+        state.level_input = input;
+        let levels = state.levels();
+        let started = due.is_some_and(|(epoch, civil)| self.fire_windows(state, epoch, civil, now));
+        (started, levels)
+    }
 
+    fn fire_windows(&self, state: &mut State, epoch: u64, civil: CivilTime, now: Instant) -> bool {
+        let minute = epoch / 60;
         let mut due: Vec<(OperationKind, usize, OperationPlan)> = Vec::new();
 
         for (index, window) in state.schedule.water_change.iter_mut().enumerate() {
@@ -72,7 +82,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut started = false;
 
         for (kind, index, plan) in due {
-            match self.begin(&mut state, plan, now, Some(epoch)) {
+            match self.begin(state, plan, now, Some(epoch)) {
                 Ok(()) => started = true,
                 Err(error) => {
                     let (reason, blocked_by) = match error {
@@ -107,6 +117,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let epoch = self.clock.epoch_seconds();
         {
             let mut state = self.lock();
+            self.recover(&mut state);
 
             if plan.kind == OperationKind::WaterChange
                 && !state.settings.drain_fits_reservoir(plan.drain_s)
@@ -130,6 +141,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         now: Instant,
         epoch: Option<u64>,
     ) -> Result<(), StartError> {
+        self.records_allow(plan.kind)?;
         state.admit(&plan, now, epoch)?;
 
         let operation = Operation::start(plan, epoch);
@@ -152,6 +164,18 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         Ok(())
     }
 
+    fn records_allow(&self, kind: OperationKind) -> Result<(), StartError> {
+        let records = self.records();
+        let unread = |record| records.get(record) == RecordStatus::Unread;
+
+        if unread(PumpRecord::Checkpoint)
+            || (kind == OperationKind::WaterChange && unread(PumpRecord::LastOperations))
+        {
+            return Err(StartError::Blocked(Blocker::StorageUnavailable));
+        }
+        Ok(())
+    }
+
     pub(super) fn finish(
         &self,
         state: &mut State,
@@ -160,7 +184,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         epoch: Option<u64>,
         now: Instant,
     ) {
-        let sump_low = state.levels.is_some_and(|levels| levels.sump_low);
+        let sump_low = state.levels().is_some_and(|levels| levels.sump_low);
         let mut record = operation
             .record(result)
             .graded(state.settings.flow_lph, sump_low);
