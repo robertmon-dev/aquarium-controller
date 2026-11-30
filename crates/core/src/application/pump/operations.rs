@@ -7,6 +7,7 @@ use crate::domain::pump::{
     litres, Blocker, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
     OperationResult, SkipReason, SkippedWindow,
 };
+use crate::domain::{cron::CivilTime, water::WaterLevelRole};
 use crate::ports::inbound::StartError;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
@@ -19,32 +20,37 @@ const fn kind_slot(kind: OperationKind) -> usize {
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn fire_due_windows(&self, levels: Option<LevelConditions>) -> bool {
-        let started = self.fire_due_windows_deferred(levels, Instant::now());
+        let (started, _) = self.fire_due_windows_deferred(|_| levels, Instant::now());
         self.persist_pending();
         started
     }
 
     pub(super) fn fire_due_windows_deferred(
         &self,
-        levels: Option<LevelConditions>,
+        read_levels: impl FnOnce(Option<WaterLevelRole>) -> Option<LevelConditions>,
         now: Instant,
-    ) -> bool {
-        let (Some(epoch), Some(civil)) =
-            (self.clock.epoch_seconds(), self.clock.local_civil_time())
-        else {
-            return false;
-        };
-
-        let minute = epoch / 60;
+    ) -> (bool, Option<LevelConditions>) {
+        let clock = self
+            .clock
+            .epoch_seconds()
+            .zip(self.clock.local_civil_time());
         let mut state = self.lock();
+        let due = clock.filter(|(epoch, _)| state.last_fired_minute != Some(epoch / 60));
 
-        if state.last_fired_minute == Some(minute) {
-            return false;
+        if let Some((epoch, _)) = due {
+            state.last_fired_minute = Some(epoch / 60);
+            self.recover(&mut state);
         }
-        state.last_fired_minute = Some(minute);
-        state.levels = levels;
-        self.recover(&mut state);
+        let levels = read_levels(state.settings.refill_stop_sensor);
+        let started = due.is_some_and(|(epoch, civil)| {
+            state.levels = levels;
+            self.fire_windows(&mut state, epoch, civil, now)
+        });
+        (started, levels)
+    }
 
+    fn fire_windows(&self, state: &mut State, epoch: u64, civil: CivilTime, now: Instant) -> bool {
+        let minute = epoch / 60;
         let mut due: Vec<(OperationKind, usize, OperationPlan)> = Vec::new();
 
         for (index, window) in state.schedule.water_change.iter_mut().enumerate() {
@@ -74,7 +80,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut started = false;
 
         for (kind, index, plan) in due {
-            match self.begin(&mut state, plan, now, Some(epoch)) {
+            match self.begin(state, plan, now, Some(epoch)) {
                 Ok(()) => started = true,
                 Err(error) => {
                     let (reason, blocked_by) = match error {

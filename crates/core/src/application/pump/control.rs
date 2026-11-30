@@ -6,6 +6,7 @@ use super::persistence::UNREAD;
 use super::schedule::Schedule;
 use super::service::PumpService;
 use super::state::{Activity, Expiry, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::flood::FloodStatus;
 use crate::domain::pump::{
     validate_override, validate_top_off, Blocker, ChannelStatus, OperationKind, OperationPlan,
@@ -25,7 +26,12 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         previous: Option<Expiry>,
     ) -> Result<(), OverrideError> {
         match self.write(PumpRecord::Overrides, &state.stored_overrides()) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                state.pending.overrides = false;
+                state.pending.override_retry = false;
+                state.override_write_reported = false;
+                Ok(())
+            }
             Err(UNREAD) => {
                 state.pending.override_retry = true;
                 Ok(())
@@ -139,7 +145,11 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
             let previous = state.overrides[slot].take();
             state.override_touched[slot] = true;
 
-            if previous.and_then(Expiry::stored).is_some() {
+            if previous.and_then(Expiry::stored).is_some()
+                || state.pending.overrides
+                || state.pending.override_retry
+                || self.records().get(PumpRecord::Overrides) == RecordStatus::Unread
+            {
                 self.store_overrides(&mut state, slot, previous)?;
             }
         }

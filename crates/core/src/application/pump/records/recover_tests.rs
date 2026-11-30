@@ -3,13 +3,16 @@ use std::time::Duration;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
+use crate::application::{PumpController, PumpService};
 use crate::domain::pump::{
     Blocker, ChannelMode, LastOperations, Operation, OperationKind, OperationPlan, OperationResult,
-    OperationState, PumpId, PumpSettings, PumpSettingsPatch, RuntimeCounters,
+    OperationState, PumpId, PumpSettings, PumpSettingsPatch, RuntimeCounters, TopOffWindow,
 };
 use crate::domain::storage::RecordFault;
+use crate::domain::water::WaterLevelRole;
 use crate::ports::inbound::{PumpControl, StartError};
 use crate::ports::outbound::PumpRecord;
+use tokio::time::Instant;
 
 const STORAGE: Result<(), StartError> = Err(StartError::Blocked(Blocker::StorageUnavailable));
 const OLD_HISTORY: &[u8] = br#"{"top_off":null,"water_change":null,"drained_at":500}"#;
@@ -52,6 +55,52 @@ async fn recovered_settings_replace_the_defaults_and_take_the_patch() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_scheduled_top_off_uses_the_recovered_refill_stop_sensor() {
+    let stop_sensor = Some(WaterLevelRole::SumpReturnLevel);
+    let levels = snapshot(&[
+        WaterLevelRole::SumpPump,
+        WaterLevelRole::SumpReturnLevel,
+        WaterLevelRole::SumpReserve,
+        WaterLevelRole::ReservoirReady,
+    ]);
+    for (default_stop, stored_stop) in [(None, stop_sensor), (stop_sensor, None)] {
+        let defaults = PumpSettings {
+            refill_stop_sensor: default_stop,
+            ..PumpSettings::DEFAULT
+        };
+        let stored = PumpSettings {
+            refill_stop_sensor: stored_stop,
+            top_off: vec![TopOffWindow {
+                cron: "0 10 * * sun".into(),
+                duration_s: 60,
+            }],
+            ..PumpSettings::DEFAULT
+        };
+        let store = unreadable(PumpRecord::Settings, &serde_json::to_vec(&stored).unwrap());
+        let clock = TestClock::synced(EPOCH);
+        clock.set_civil(Some(sunday_ten_am()));
+        let service = Arc::new(PumpService::new(defaults, Arc::clone(&store), clock, None));
+        let outputs = RecordingOutputs::default();
+        let mut controller = PumpController::new(outputs.clone(), Arc::clone(&service), timing());
+        store.fail_reads(PumpRecord::Settings, false);
+
+        controller.tick(Some(&levels), Instant::now());
+
+        assert_eq!(
+            outputs.state()[PumpId::Makeup.index()],
+            stored_stop.is_none()
+        );
+        assert_eq!(
+            service
+                .status()
+                .last_skipped
+                .and_then(|window| window.blocked_by),
+            stored_stop.map(|_| Blocker::SumpFull),
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn recovered_overrides_are_stored_once_merged() {
     let store = unreadable(PumpRecord::Overrides, br#"[null,{"expires_at":null}]"#);
     let service = service_on(&store, TestClock::synced(EPOCH));
@@ -87,6 +136,26 @@ async fn an_override_cleared_while_unread_does_not_come_back() {
     assert_eq!(
         store.get(PumpRecord::Overrides),
         Some(br#"[null,null]"#.to_vec())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_clear_after_recovery_is_stored_without_a_control_pass() {
+    let store = unreadable(PumpRecord::Overrides, br#"[null,{"expires_at":null}]"#);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+    service.clear_override(PumpId::Uv).unwrap();
+    store.fail_reads(PumpRecord::Overrides, false);
+
+    service.clear_override(PumpId::Uv).unwrap();
+
+    let rebooted = service_on(&store, TestClock::synced(EPOCH));
+    assert_eq!(
+        rebooted.status().channels.get(PumpId::Uv).mode,
+        ChannelMode::Auto
+    );
+    assert_eq!(
+        store.get(PumpRecord::Overrides),
+        Some(b"[null,null]".to_vec())
     );
 }
 

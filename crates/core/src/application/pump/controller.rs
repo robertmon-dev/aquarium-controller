@@ -77,12 +77,14 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
 
         let suspect = self.harness.update(snapshot, elapsed);
         let suspect_changed = self.service.report_level_sensors(suspect);
-        let refill_stop = self.service.refill_stop_sensor();
-        let levels = snapshot
-            .filter(|_| !suspect)
-            .map(|snapshot| LevelConditions::from_snapshot(snapshot, refill_stop));
-
-        let started = self.service.fire_due_windows_deferred(levels, now);
+        let (started, levels) = self.service.fire_due_windows_deferred(
+            |refill_stop| {
+                snapshot
+                    .filter(|_| !suspect)
+                    .map(|snapshot| LevelConditions::from_snapshot(snapshot, refill_stop))
+            },
+            now,
+        );
         let observed = self.service.observe_deferred(levels, elapsed, now);
         let locked_out = self
             .lockout

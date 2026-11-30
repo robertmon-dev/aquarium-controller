@@ -2,6 +2,7 @@ use tokio::time::Instant;
 
 use super::service::PumpService;
 use super::state::{Activity, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::flood::FloodProbes;
 use crate::domain::pump::{OperationResult, PumpId};
 use crate::ports::inbound::FloodResetError;
@@ -91,6 +92,13 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             Some(probes) if probes.wet() => return Err(FloodResetError::Wet),
             Some(_) => {}
         }
+        self.recover(&mut state);
+        if self.records().get(PumpRecord::Checkpoint) == RecordStatus::Unread {
+            return Err(FloodResetError::Storage(
+                "the pump checkpoint could not be read back",
+            ));
+        }
+        self.abort_on_flood(&mut state);
         self.flush_pending(&mut state);
         if state.invalidation_pending() {
             return Err(FloodResetError::Storage(
