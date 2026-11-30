@@ -59,6 +59,7 @@ pub(super) struct Pending {
     pub(super) checkpoint: bool,
     pub(super) last: bool,
     pub(super) overrides: bool,
+    pub(super) override_retry: bool,
     pub(super) hold: bool,
     pub(super) events: Vec<OperationEvent>,
 }
@@ -84,6 +85,7 @@ pub(super) struct State {
     pub(super) schedule: Schedule,
     pub(super) overrides: [Option<Expiry>; 2],
     pub(super) override_touched: [bool; 2],
+    pub(super) override_write_reported: bool,
     pub(super) pending: Pending,
     pub(super) activity: Activity,
     pub(super) fresh_operation: bool,
@@ -119,6 +121,7 @@ impl State {
             settings,
             overrides: [None; 2],
             override_touched: [false; 2],
+            override_write_reported: false,
             pending: Pending::default(),
             activity: Activity::Idle,
             fresh_operation: false,

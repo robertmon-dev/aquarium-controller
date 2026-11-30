@@ -60,12 +60,16 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             }
         }
 
-        if pending.overrides {
-            if let Err(reason) = self.write(PumpRecord::Overrides, &state.stored_overrides()) {
-                if reason != UNREAD {
-                    tracing::warn!(reason, "pump overrides will be retried");
+        if pending.overrides || pending.override_retry {
+            match self.write(PumpRecord::Overrides, &state.stored_overrides()) {
+                Ok(()) => state.override_write_reported = false,
+                Err(reason) => {
+                    if reason != UNREAD && !state.override_write_reported {
+                        tracing::warn!(reason, "pump overrides will be retried");
+                        state.override_write_reported = true;
+                    }
+                    state.pending.override_retry = true;
                 }
-                state.pending.overrides = true;
             }
         }
 

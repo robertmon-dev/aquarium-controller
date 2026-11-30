@@ -1,10 +1,15 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
+use crate::application::pump::{PumpController, PumpService};
 use crate::domain::pump::{ChannelMode, PumpId, PumpSettings, PumpSettingsPatch, RuntimeCounters};
 use crate::ports::inbound::{PumpControl, PumpSettingsError};
-use crate::ports::outbound::PumpRecord;
+use crate::ports::outbound::{PumpRecord, PumpStore, RecordError};
 
 const NONE_STORED: &[u8] = br#"[null,null]"#;
 
@@ -72,4 +77,79 @@ async fn runtime_is_not_flushed_over_an_unreadable_record() {
     service.reset_runtime(PumpId::Uv);
 
     assert_eq!(store.get(PumpRecord::Runtime), Some(stored));
+}
+
+#[derive(Default)]
+struct RefusingOverrides {
+    inner: VolatilePumpStore,
+    refuse: AtomicBool,
+}
+
+impl PumpStore for RefusingOverrides {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
+        self.inner.load(record)
+    }
+
+    fn store(&self, record: PumpRecord, bytes: &[u8]) -> Result<(), &'static str> {
+        if record == PumpRecord::Overrides && self.refuse.load(Ordering::Relaxed) {
+            return Err("flash is full");
+        }
+
+        self.inner.store(record, bytes)
+    }
+
+    fn erase(&self, record: PumpRecord) -> Result<(), &'static str> {
+        self.inner.erase(record)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_override_write_is_retried_without_reporting_a_change() {
+    let store = Arc::new(RefusingOverrides::default());
+    let clock = TestClock::synced(EPOCH);
+    let service = Arc::new(PumpService::new(
+        PumpSettings::DEFAULT,
+        Arc::clone(&store),
+        Arc::clone(&clock),
+        None,
+    ));
+    let mut controller =
+        PumpController::new(RecordingOutputs::default(), Arc::clone(&service), timing());
+    service.set_override(PumpId::Uv, Some(60)).expect("stored");
+    controller.tick(None, Instant::now());
+    store.refuse.store(true, Ordering::Relaxed);
+    tokio::time::advance(Duration::from_secs(61)).await;
+    clock.advance(61);
+    assert!(
+        controller.tick(None, Instant::now()),
+        "the override expired"
+    );
+
+    for pass in 0..5 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        clock.advance(1);
+        assert!(!controller.tick(None, Instant::now()), "pass {pass}");
+    }
+
+    store.refuse.store(false, Ordering::Relaxed);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    controller.tick(None, Instant::now());
+    assert_eq!(
+        store.inner.get(PumpRecord::Overrides),
+        Some(NONE_STORED.to_vec())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_override_waiting_for_its_record_does_not_report_a_change_on_every_pass() {
+    let store = unreadable(PumpRecord::Overrides, NONE_STORED);
+    let mut rig = Rig::build(Arc::clone(&store), TestClock::synced(EPOCH), None);
+    rig.tick(None);
+    rig.set_override(PumpId::Uv, None);
+    rig.tick(None);
+
+    for pass in 0..5 {
+        rig.now += Duration::from_secs(1);
+        assert!(!rig.tick(None), "pass {pass}");
+    }
 }

@@ -27,7 +27,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         match self.write(PumpRecord::Overrides, &state.stored_overrides()) {
             Ok(()) => Ok(()),
             Err(UNREAD) => {
-                state.pending.overrides = true;
+                state.pending.override_retry = true;
                 Ok(())
             }
             Err(reason) => {
