@@ -71,9 +71,32 @@ fn heater_settings_round_trip_through_one_record() {
 
 #[test]
 fn calibration_round_trips_through_one_record() {
-    let bytes = encode_calibration(&calibration()).expect("encodes");
+    let active = ActiveCalibration {
+        ph_trusted: false,
+        ..ActiveCalibration::trusted(calibration())
+    };
+    let bytes = encode_calibration(&active).expect("encodes");
 
-    assert_eq!(decode_calibration(&bytes), Some(calibration()));
+    assert_eq!(decode_calibration(&bytes), Some(active));
+}
+
+#[test]
+fn existing_calibration_records_are_trusted_without_the_new_fields() {
+    let value = calibration();
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "version": 1,
+        "ph_neutral": value.ph.neutral_volts.to_bits(),
+        "ph_acid": value.ph.acid_volts.to_bits(),
+        "ph_celsius": value.ph.calibrated_at_celsius.to_bits(),
+        "makeup_celsius": value.makeup_tank_celsius.to_bits(),
+        "tds_factor": value.tds_factor.to_bits(),
+    }))
+    .unwrap();
+
+    assert_eq!(
+        decode_calibration(&bytes),
+        Some(ActiveCalibration::trusted(value))
+    );
 }
 
 #[test]
@@ -118,7 +141,7 @@ fn a_record_that_fails_validation_is_ignored() {
 
 #[test]
 fn a_truncated_record_is_ignored() {
-    let bytes = encode_calibration(&calibration()).expect("encodes");
+    let bytes = encode_calibration(&ActiveCalibration::trusted(calibration())).expect("encodes");
 
     assert_eq!(decode_calibration(&bytes[..bytes.len() / 2]), None);
 }
@@ -147,17 +170,28 @@ fn the_legacy_heater_layout_needs_its_version_and_every_key() {
 fn the_legacy_calibration_layout_is_read_and_validated() {
     let keys = legacy_calibration_keys(&calibration());
     assert_eq!(
-        legacy_calibration(Some(1), |key| keys.get(key).copied()),
-        Some(calibration())
+        legacy_calibration(Some(1), |key| Ok(keys.get(key).copied())),
+        Ok(Some(ActiveCalibration::trusted(calibration())))
     );
 
     let mut broken = calibration();
     broken.tds_factor = -1.0;
     let keys = legacy_calibration_keys(&broken);
-    assert_eq!(
-        legacy_calibration(Some(1), |key| keys.get(key).copied()),
-        None
-    );
+    assert!(matches!(
+        legacy_calibration(Some(1), |key| Ok(keys.get(key).copied())),
+        Err(RecordError::Damaged(_))
+    ));
+}
+
+#[test]
+fn unreadable_legacy_calibration_is_distinct_from_an_absent_or_incomplete_layout() {
+    assert_eq!(legacy_calibration(None, |_| unreachable!()), Ok(None));
+    assert!(matches!(
+        legacy_calibration(Some(1), |_| Ok(None)),
+        Err(RecordError::Damaged(_))
+    ));
+    let fault = RecordError::Unreadable("flash read failed");
+    assert_eq!(legacy_calibration(Some(1), |_| Err(fault)), Err(fault));
 }
 
 #[test]

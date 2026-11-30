@@ -1,9 +1,10 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::domain::calibration::{Calibration, PhCalibration};
+use crate::domain::calibration::{ActiveCalibration, Calibration, PhCalibration};
 use crate::domain::co2::{plausible_ph, Co2Lockout, Co2Settings, PhLatch};
 use crate::domain::heater::{HeaterSettings, ZoneSettings};
 use crate::domain::lighting::LightingPalette;
+use crate::ports::outbound::RecordError;
 
 pub const HEATER_RECORD_KEY: &str = "heat_rec";
 pub const CALIBRATION_RECORD_KEY: &str = "cal_rec";
@@ -56,6 +57,10 @@ struct CalibrationRecord {
     ph_celsius: u32,
     makeup_celsius: u32,
     tds_factor: u32,
+    #[serde(default)]
+    ph_untrusted: bool,
+    #[serde(default)]
+    tds_untrusted: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -132,7 +137,8 @@ pub fn decode_heater(bytes: &[u8]) -> Option<HeaterSettings> {
     settings.validate().ok().map(|()| settings)
 }
 
-pub fn encode_calibration(value: &Calibration) -> Result<Vec<u8>, &'static str> {
+pub fn encode_calibration(calibration: &ActiveCalibration) -> Result<Vec<u8>, &'static str> {
+    let value = calibration.value;
     encode(&CalibrationRecord {
         version: RECORD_VERSION,
         ph_neutral: value.ph.neutral_volts.to_bits(),
@@ -140,10 +146,12 @@ pub fn encode_calibration(value: &Calibration) -> Result<Vec<u8>, &'static str> 
         ph_celsius: value.ph.calibrated_at_celsius.to_bits(),
         makeup_celsius: value.makeup_tank_celsius.to_bits(),
         tds_factor: value.tds_factor.to_bits(),
+        ph_untrusted: !calibration.ph_trusted,
+        tds_untrusted: !calibration.tds_trusted,
     })
 }
 
-pub fn decode_calibration(bytes: &[u8]) -> Option<Calibration> {
+pub fn decode_calibration(bytes: &[u8]) -> Option<ActiveCalibration> {
     let record = serde_json::from_slice::<CalibrationRecord>(bytes).ok()?;
 
     if record.version != RECORD_VERSION {
@@ -160,7 +168,12 @@ pub fn decode_calibration(bytes: &[u8]) -> Option<Calibration> {
         tds_factor: f32::from_bits(record.tds_factor),
     };
 
-    value.validate().ok().map(|()| value)
+    value.validate().ok()?;
+    Some(ActiveCalibration {
+        value,
+        ph_trusted: !record.ph_untrusted,
+        tds_trusted: !record.tds_untrusted,
+    })
 }
 
 pub fn encode_lighting(palette: &LightingPalette) -> Result<Vec<u8>, &'static str> {
@@ -265,13 +278,22 @@ pub fn legacy_heater(
 
 pub fn legacy_calibration(
     version: Option<u8>,
-    read: impl Fn(&str) -> Option<u32>,
-) -> Option<Calibration> {
-    if version? != LEGACY_LAYOUT_VERSION {
-        return None;
+    read: impl Fn(&str) -> Result<Option<u32>, RecordError>,
+) -> Result<Option<ActiveCalibration>, RecordError> {
+    let Some(version) = version else {
+        return Ok(None);
+    };
+    if version != LEGACY_LAYOUT_VERSION {
+        return Err(RecordError::Damaged(
+            "the legacy calibration version is unknown",
+        ));
     }
 
-    let float = |key| read(key).map(f32::from_bits);
+    let float = |key| {
+        read(key)?
+            .map(f32::from_bits)
+            .ok_or(RecordError::Damaged("the legacy calibration is incomplete"))
+    };
     let value = Calibration {
         ph: PhCalibration {
             neutral_volts: float(legacy::PH_NEUTRAL)?,
@@ -282,7 +304,8 @@ pub fn legacy_calibration(
         tds_factor: float(legacy::TDS_FACTOR)?,
     };
 
-    value.validate().ok().map(|()| value)
+    value.validate().map_err(RecordError::Damaged)?;
+    Ok(Some(ActiveCalibration::trusted(value)))
 }
 
 pub fn restore<T>(

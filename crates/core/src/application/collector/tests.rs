@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use super::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use crate::adapters::outbound::memory::NoReservoir;
-use crate::domain::calibration::{Calibration, PhCalibration};
+use crate::domain::calibration::{ActiveCalibration, Calibration, PhCalibration};
 use crate::domain::co2::Co2StatusDto;
 use crate::domain::cron::CivilTime;
 use crate::domain::heater::{HeaterMode, HeaterStatus, HeatersStatus};
@@ -237,25 +237,25 @@ impl TdsReader for FakeAnalog {
     }
 }
 
-struct FakeCalibration(Calibration);
+struct FakeCalibration(ActiveCalibration);
 
 impl FakeCalibration {
     fn standard() -> Self {
-        Self(Calibration {
+        Self(ActiveCalibration::trusted(Calibration {
             ph: CAL,
             makeup_tank_celsius: 25.0,
             tds_factor: 1.0,
-        })
+        }))
     }
 
     fn with(mut self, change: impl FnOnce(&mut Calibration)) -> Self {
-        change(&mut self.0);
+        change(&mut self.0.value);
         self
     }
 }
 
 impl CalibrationSource for FakeCalibration {
-    fn calibration(&self) -> Calibration {
+    fn calibration(&self) -> ActiveCalibration {
         self.0
     }
 }
@@ -390,12 +390,8 @@ impl PhSampleSink for &RecordingSink {
 }
 
 impl ProbeVoltageSink for &RecordingSink {
-    fn publish_volts(&self, ph: Option<f32>, tds: Option<f32>, sampled_at_epoch_s: u64) {
-        self.volts.lock().unwrap().push(ProbeVoltagesDto {
-            ph,
-            tds,
-            sampled_at_epoch_s,
-        });
+    fn publish_volts(&self, sample: ProbeVoltagesDto) {
+        self.volts.lock().unwrap().push(sample);
     }
 }
 

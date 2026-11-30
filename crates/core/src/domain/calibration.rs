@@ -54,6 +54,23 @@ pub struct Calibration {
     pub tds_factor: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActiveCalibration {
+    pub value: Calibration,
+    pub ph_trusted: bool,
+    pub tds_trusted: bool,
+}
+
+impl ActiveCalibration {
+    pub const fn trusted(value: Calibration) -> Self {
+        Self {
+            value,
+            ph_trusted: true,
+            tds_trusted: true,
+        }
+    }
+}
+
 impl Calibration {
     pub const MIN_MAKEUP_CELSIUS: f32 = 0.0;
     pub const MAX_MAKEUP_CELSIUS: f32 = 40.0;

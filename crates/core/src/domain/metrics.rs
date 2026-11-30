@@ -309,6 +309,10 @@ pub struct ProbeVoltagesDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tds: Option<f32>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub tds_reference_ppm: Option<f32>,
+
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub sampled_at_epoch_s: u64,
 }
@@ -317,6 +321,7 @@ impl ProbeVoltagesDto {
     pub const NEVER_SAMPLED: Self = Self {
         ph: None,
         tds: None,
+        tds_reference_ppm: None,
         sampled_at_epoch_s: 0,
     };
 }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::domain::calibration::Calibration;
+use crate::domain::calibration::{ActiveCalibration, Calibration};
 use crate::domain::heater::HeaterSettings;
 use crate::domain::lighting::LightingPalette;
 use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto};
@@ -118,18 +118,14 @@ impl PhSampleSink for Arc<InMemoryTelemetryStore> {
 }
 
 impl ProbeVoltageSink for InMemoryTelemetryStore {
-    fn publish_volts(&self, ph: Option<f32>, tds: Option<f32>, sampled_at_epoch_s: u64) {
-        *self.probes.lock().expect("probe voltage mutex poisoned") = ProbeVoltagesDto {
-            ph,
-            tds,
-            sampled_at_epoch_s,
-        };
+    fn publish_volts(&self, sample: ProbeVoltagesDto) {
+        *self.probes.lock().expect("probe voltage mutex poisoned") = sample;
     }
 }
 
 impl ProbeVoltageSink for Arc<InMemoryTelemetryStore> {
-    fn publish_volts(&self, ph: Option<f32>, tds: Option<f32>, sampled_at_epoch_s: u64) {
-        self.as_ref().publish_volts(ph, tds, sampled_at_epoch_s);
+    fn publish_volts(&self, sample: ProbeVoltagesDto) {
+        self.as_ref().publish_volts(sample);
     }
 }
 
@@ -264,16 +260,16 @@ impl<T: Copy> Slot<T> {
 
 #[derive(Debug, Default)]
 pub struct VolatileCalibrationStore {
-    slot: Mutex<Slot<Calibration>>,
+    slot: Mutex<Slot<ActiveCalibration>>,
 }
 
 impl VolatileCalibrationStore {
     pub fn stored(&self) -> Option<Calibration> {
-        self.slot().value
+        self.slot().value.map(|calibration| calibration.value)
     }
 
     pub fn put(&self, value: Calibration) {
-        self.slot().value = Some(value);
+        self.slot().value = Some(ActiveCalibration::trusted(value));
     }
 
     pub fn fail_reads(&self, failing: bool) {
@@ -288,28 +284,28 @@ impl VolatileCalibrationStore {
         self.slot().failing_writes = failing;
     }
 
-    fn slot(&self) -> MutexGuard<'_, Slot<Calibration>> {
+    fn slot(&self) -> MutexGuard<'_, Slot<ActiveCalibration>> {
         self.slot.lock().expect("calibration store mutex poisoned")
     }
 }
 
 impl CalibrationPersistence for VolatileCalibrationStore {
-    fn load(&self) -> Result<Option<Calibration>, RecordError> {
+    fn load(&self) -> Result<Option<ActiveCalibration>, RecordError> {
         self.slot().load("volatile calibration store: read failed")
     }
 
-    fn store(&self, value: &Calibration) -> Result<(), &'static str> {
+    fn store(&self, value: &ActiveCalibration) -> Result<(), &'static str> {
         self.slot()
             .store(value, "volatile calibration store: write failed")
     }
 }
 
 impl<T: CalibrationPersistence + ?Sized> CalibrationPersistence for Arc<T> {
-    fn load(&self) -> Result<Option<Calibration>, RecordError> {
+    fn load(&self) -> Result<Option<ActiveCalibration>, RecordError> {
         self.as_ref().load()
     }
 
-    fn store(&self, value: &Calibration) -> Result<(), &'static str> {
+    fn store(&self, value: &ActiveCalibration) -> Result<(), &'static str> {
         self.as_ref().store(value)
     }
 }

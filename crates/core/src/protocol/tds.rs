@@ -35,6 +35,17 @@ pub struct TdsReading {
 }
 
 pub fn convert(volts: f32, celsius: f32, factor: f32) -> Result<TdsReading, TdsError> {
+    let ec_us_cm = conductivity(volts, celsius, factor)?;
+    Tds::new(ec_us_cm * PPM_PER_MICROSIEMENS)
+        .map(|ppm| TdsReading { ppm, ec_us_cm })
+        .map_err(TdsError::OutOfRange)
+}
+
+pub fn reference_ppm(volts: f32, celsius: f32) -> Result<f32, TdsError> {
+    conductivity(volts, celsius, 1.0).map(|ec_us_cm| ec_us_cm * PPM_PER_MICROSIEMENS)
+}
+
+fn conductivity(volts: f32, celsius: f32, factor: f32) -> Result<f32, TdsError> {
     if !volts.is_finite() {
         return Err(TdsError::InvalidVoltage);
     }
@@ -67,15 +78,12 @@ pub fn convert(volts: f32, celsius: f32, factor: f32) -> Result<TdsReading, TdsE
     }
 
     let compensated = volts / compensation;
-    let ec_us_cm = (CUBIC_COEFFICIENT * compensated.powi(3)
-        - SQUARE_COEFFICIENT * compensated.powi(2)
-        + LINEAR_COEFFICIENT * compensated)
-        .max(0.0)
-        * factor;
-
-    Tds::new(ec_us_cm * PPM_PER_MICROSIEMENS)
-        .map(|ppm| TdsReading { ppm, ec_us_cm })
-        .map_err(TdsError::OutOfRange)
+    Ok(
+        (CUBIC_COEFFICIENT * compensated.powi(3) - SQUARE_COEFFICIENT * compensated.powi(2)
+            + LINEAR_COEFFICIENT * compensated)
+            .max(0.0)
+            * factor,
+    )
 }
 
 #[cfg(test)]

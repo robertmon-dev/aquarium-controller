@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use super::*;
+use crate::adapters::outbound::memory::VolatileCalibrationStore;
 use crate::domain::calibration::PhCalibration;
 use crate::ports::outbound::RecordError;
 
@@ -50,16 +51,19 @@ impl FakeStore {
 }
 
 impl CalibrationPersistence for &FakeStore {
-    fn load(&self) -> Result<Option<Calibration>, RecordError> {
-        Ok(self.loaded)
+    fn load(&self) -> Result<Option<ActiveCalibration>, RecordError> {
+        Ok(self.loaded.map(ActiveCalibration::trusted))
     }
 
-    fn store(&self, value: &Calibration) -> Result<(), &'static str> {
+    fn store(&self, calibration: &ActiveCalibration) -> Result<(), &'static str> {
         if self.fails {
             return Err("fake: the flash is worn out");
         }
 
-        self.written.lock().expect("not poisoned").push(*value);
+        self.written
+            .lock()
+            .expect("not poisoned")
+            .push(calibration.value);
         Ok(())
     }
 }
@@ -78,6 +82,10 @@ fn an_empty_store_falls_back_to_the_defaults() {
     let service = CalibrationService::new(defaults(), &store);
 
     assert_eq!(service.current(), defaults());
+    assert_eq!(
+        service.calibration(),
+        ActiveCalibration::trusted(defaults())
+    );
 }
 
 #[test]
@@ -162,15 +170,11 @@ fn the_service_reads_back_as_a_calibration_source() {
 
     service.apply(patch_temperature(21.0)).expect("accepted");
 
-    assert_eq!(
-        CalibrationSource::calibration(&service).makeup_tank_celsius,
-        21.0
-    );
+    assert_eq!(service.calibration().value.makeup_tank_celsius, 21.0);
 }
 
 #[test]
 fn calibration_changes_wait_for_readback_and_preserve_untouched_fields() {
-    use crate::adapters::outbound::memory::VolatileCalibrationStore;
     let store = Arc::new(VolatileCalibrationStore::default());
     let saved = Calibration {
         tds_factor: 1.35,
@@ -179,6 +183,9 @@ fn calibration_changes_wait_for_readback_and_preserve_untouched_fields() {
     store.put(saved);
     store.fail_reads(true);
     let service = CalibrationService::new(defaults(), Arc::clone(&store));
+    let active = service.calibration();
+    assert!(!active.ph_trusted && !active.tds_trusted);
+    assert_eq!(service.storage_faults()[0].fault, RecordFault::Unreadable);
     assert!(matches!(
         service.apply(patch_temperature(23.0)),
         Err(CalibrationError::NotPersisted(_))
@@ -193,4 +200,57 @@ fn calibration_changes_wait_for_readback_and_preserve_untouched_fields() {
             ..saved
         })
     );
+    assert!(service.storage_faults().is_empty());
+    assert_eq!(
+        service.calibration(),
+        ActiveCalibration::trusted(service.current())
+    );
+}
+
+#[test]
+fn a_partial_repair_only_trusts_the_written_probe_even_after_reboot() {
+    let store = Arc::new(VolatileCalibrationStore::default());
+    store.put(Calibration {
+        tds_factor: -1.0,
+        ..defaults()
+    });
+    let service = CalibrationService::new(defaults(), Arc::clone(&store));
+    let active = service.calibration();
+    assert!(!active.ph_trusted && !active.tds_trusted);
+    assert_eq!(service.storage_faults()[0].fault, RecordFault::Damaged);
+
+    service.apply(patch_temperature(22.0)).unwrap();
+    let active = service.calibration();
+    assert!(!active.ph_trusted && !active.tds_trusted);
+
+    let tds = CalibrationPatch {
+        tds_factor: Some(0.55),
+        ..patch_temperature(22.0)
+    };
+    store.fail_writes(true);
+    assert!(matches!(
+        service.apply(tds),
+        Err(CalibrationError::NotPersisted(_))
+    ));
+    assert!(!service.calibration().tds_trusted);
+    store.fail_writes(false);
+    service.apply(tds).unwrap();
+
+    let rebooted = CalibrationService::new(defaults(), store);
+    let active = rebooted.calibration();
+    assert!(!active.ph_trusted && active.tds_trusted);
+    assert_eq!(rebooted.storage_faults()[0].fault, RecordFault::Damaged);
+
+    rebooted
+        .apply(CalibrationPatch {
+            ph: Some(PH),
+            makeup_tank_celsius: None,
+            tds_factor: None,
+        })
+        .unwrap();
+    assert_eq!(
+        rebooted.calibration(),
+        ActiveCalibration::trusted(rebooted.current())
+    );
+    assert!(rebooted.storage_faults().is_empty());
 }

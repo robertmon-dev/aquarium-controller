@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::domain::calibration::{Calibration, PhCalibration};
-use crate::domain::metrics::{TankTelemetryDto, WaterLevelMetricsDto};
+use crate::domain::calibration::{ActiveCalibration, PhCalibration};
+use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
@@ -92,33 +92,34 @@ where
         });
 
         let calibration = self.sources.calibration.calibration();
+        let snapshot = self.compose(self.last, &calibration);
         self.sink.publish_tds(TdsSample {
-            ppm: self
-                .resolve_tds(self.last.tds_volts, &calibration)
-                .map(|reading| reading.ppm.as_ppm()),
+            ppm: snapshot.tds.ppm,
             measured_at,
         });
-
-        let snapshot = self.compose(self.last);
 
         self.sink.publish_ph(PhSample {
             ph: snapshot.co2.current_ph,
             measured_at,
         });
-        self.sink.publish_volts(
-            self.last.ph_volts,
-            self.last.tds_volts,
-            snapshot.timestamp_epoch_s,
-        );
+        let tds_reference_ppm = self.last.tds_volts.and_then(|volts| {
+            if calibration.tds_trusted {
+                return None;
+            }
+            tds::reference_ppm(volts, calibration.value.makeup_tank_celsius).ok()
+        });
+        self.sink.publish_volts(ProbeVoltagesDto {
+            ph: self.last.ph_volts,
+            tds: self.last.tds_volts,
+            tds_reference_ppm,
+            sampled_at_epoch_s: snapshot.timestamp_epoch_s,
+        });
         self.sink.publish(snapshot);
     }
 
     pub fn republish(&self) {
-        self.publish();
-    }
-
-    fn publish(&self) {
-        self.sink.publish(self.compose(self.last));
+        let calibration = self.sources.calibration.calibration();
+        self.sink.publish(self.compose(self.last, &calibration));
     }
 
     async fn read_sensors(&mut self) -> Readings {
@@ -158,14 +159,13 @@ where
         }
     }
 
-    fn compose(&self, readings: Readings) -> TankTelemetryDto {
+    fn compose(&self, readings: Readings, calibration: &ActiveCalibration) -> TankTelemetryDto {
         let Readings {
             tank,
             sump,
             ph_volts,
             tds_volts,
         } = readings;
-        let calibration = self.sources.calibration.calibration();
         let mut dto = TankTelemetryDto::empty();
 
         dto.timestamp_epoch_s = self.sources.clock.epoch_seconds().unwrap_or(0);
@@ -178,8 +178,10 @@ where
         dto.temperature.sump_celsius = sump;
         dto.temperature.sensors_healthy = tank.is_some() && sump.is_some();
 
-        dto.co2.current_ph = self.resolve_ph(ph_volts, sump, &calibration.ph);
-        dto.co2.ph_electrode_health = self.electrode_health(&calibration.ph);
+        if calibration.ph_trusted {
+            dto.co2.current_ph = self.resolve_ph(ph_volts, sump, &calibration.value.ph);
+            dto.co2.ph_electrode_health = self.electrode_health(&calibration.value.ph);
+        }
         if let Some(status) = self.sources.co2.co2_status() {
             dto.co2.solenoid_open = status.open;
             dto.co2.reason = status.reason;
@@ -191,7 +193,7 @@ where
             dto.co2.available = true;
         }
 
-        if let Some(reading) = self.resolve_tds(tds_volts, &calibration) {
+        if let Some(reading) = self.resolve_tds(tds_volts, calibration) {
             dto.tds.ppm = Some(reading.ppm.as_ppm());
             dto.tds.ec_us_cm = Some(reading.ec_us_cm);
         }
@@ -245,12 +247,15 @@ where
     fn resolve_tds(
         &self,
         volts: Option<f32>,
-        calibration: &Calibration,
+        calibration: &ActiveCalibration,
     ) -> Option<tds::TdsReading> {
+        if !calibration.tds_trusted {
+            return None;
+        }
         tds::convert(
             volts?,
-            calibration.makeup_tank_celsius,
-            calibration.tds_factor,
+            calibration.value.makeup_tank_celsius,
+            calibration.value.tds_factor,
         )
         .ok()
     }

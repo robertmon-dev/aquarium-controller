@@ -6,14 +6,13 @@ mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
     use esp_idf_svc::sys::EspError;
 
-    use aquarium_core::domain::calibration::Calibration;
+    use aquarium_core::domain::calibration::ActiveCalibration;
     use aquarium_core::ports::outbound::{CalibrationPersistence, RecordError};
     use aquarium_core::protocol::settings_record::{
-        decode_calibration, encode_calibration, legacy, legacy_calibration, restore, Restored,
-        CALIBRATION_RECORD_KEY,
+        decode_calibration, encode_calibration, legacy, legacy_calibration, CALIBRATION_RECORD_KEY,
     };
 
-    use crate::adapters::outbound::nvs_blob::{classify, from_restored, read_blob, replace_blob};
+    use crate::adapters::outbound::nvs_blob::{classify, read_blob, replace_blob};
 
     const NAMESPACE: &str = "aquarium";
     const MAX_RECORD_BYTES: usize = 512;
@@ -32,7 +31,7 @@ mod hw {
         }
     }
 
-    fn write(nvs: &EspNvs<NvsDefault>, value: &Calibration) -> Result<(), &'static str> {
+    fn write(nvs: &EspNvs<NvsDefault>, value: &ActiveCalibration) -> Result<(), &'static str> {
         let bytes = encode_calibration(value)?;
 
         replace_blob(nvs, CALIBRATION_RECORD_KEY, &bytes)
@@ -40,33 +39,39 @@ mod hw {
     }
 
     impl CalibrationPersistence for NvsCalibration {
-        fn load(&self) -> Result<Option<Calibration>, RecordError> {
+        fn load(&self) -> Result<Option<ActiveCalibration>, RecordError> {
             let nvs = self
                 .nvs
                 .as_ref()
                 .ok_or(RecordError::Unreadable("NVS is unavailable"))?;
-            let blob = read_blob(nvs, CALIBRATION_RECORD_KEY, MAX_RECORD_BYTES)
-                .map_err(|error| classify(error, CALIBRATION_RECORD_KEY))?;
+            if let Some(blob) = read_blob(nvs, CALIBRATION_RECORD_KEY, MAX_RECORD_BYTES)
+                .map_err(|error| classify(error, CALIBRATION_RECORD_KEY))?
+            {
+                return decode_calibration(&blob)
+                    .map(Some)
+                    .ok_or(RecordError::Damaged(
+                        "the calibration record does not decode",
+                    ));
+            }
 
-            let legacy_layout = || {
-                legacy_calibration(
-                    nvs.get_u8(legacy::CALIBRATION_VERSION).ok().flatten(),
-                    |key| nvs.get_u32(key).ok().flatten(),
-                )
-            };
-
-            let restored = restore(blob.as_deref(), decode_calibration, legacy_layout);
-            if let Restored::Migrated(value) = &restored {
+            let version = nvs
+                .get_u8(legacy::CALIBRATION_VERSION)
+                .map_err(|error| classify(error.into(), legacy::CALIBRATION_VERSION))?;
+            let migrated = legacy_calibration(version, |key| {
+                nvs.get_u32(key)
+                    .map_err(|error| classify(error.into(), key))
+            })?;
+            if let Some(value) = &migrated {
                 match write(nvs, value) {
                     Ok(()) => tracing::info!("calibration migrated to a single NVS record"),
                     Err(reason) => tracing::warn!(reason, "calibration not migrated"),
                 }
             }
 
-            from_restored(restored)
+            Ok(migrated)
         }
 
-        fn store(&self, value: &Calibration) -> Result<(), &'static str> {
+        fn store(&self, value: &ActiveCalibration) -> Result<(), &'static str> {
             let nvs = self
                 .nvs
                 .as_ref()
