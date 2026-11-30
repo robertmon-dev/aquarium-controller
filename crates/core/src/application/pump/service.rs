@@ -56,6 +56,7 @@ pub(super) fn started_before_boot(state: &State) -> [Option<u64>; 2] {
 pub struct PumpService<S, C> {
     pub(super) state: Mutex<State>,
     pub(super) records: Mutex<PumpRecords>,
+    pub(super) control_running: bool,
     pub(super) store: S,
     pub(super) clock: C,
     pub(super) notify: Arc<Notify>,
@@ -110,11 +111,17 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         Self {
             state: Mutex::new(state),
             records: Mutex::new(records),
+            control_running: true,
             store,
             clock,
             notify: Arc::new(Notify::new()),
             events,
         }
+    }
+
+    pub fn with_control_running(mut self, running: bool) -> Self {
+        self.control_running = running;
+        self
     }
 
     pub fn set_supervision(&self, supervision: Supervision) {

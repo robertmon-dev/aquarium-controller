@@ -1411,6 +1411,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Pump control is not running, so nothing would carry the override out",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },

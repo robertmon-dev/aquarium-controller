@@ -198,6 +198,16 @@ fn override_rejection(id: PumpId, error: OverrideError) -> Rejection {
             tracing::error!(pump = id.name(), reason, "override not persisted");
             (StatusCode::INTERNAL_SERVER_ERROR, reason)
         }
+        OverrideError::ControlStopped => {
+            tracing::warn!(
+                pump = id.name(),
+                "override refused, pump control is not running"
+            );
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "pump control is not running",
+            )
+        }
     }
 }
 

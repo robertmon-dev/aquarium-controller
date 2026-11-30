@@ -59,7 +59,8 @@ pub(super) fn patch_pump_settings() {}
         (status = 200, description = "Channel status", body = ChannelStatus),
         (status = 400, description = "A missing or out-of-range duration", content_type = "text/plain", body = String),
         (status = 404, description = "`makeup` or `drain`, which take no overrides", content_type = "text/plain", body = String),
-        (status = 500, description = "The override could not be stored", content_type = "text/plain", body = String)
+        (status = 500, description = "The override could not be stored", content_type = "text/plain", body = String),
+        (status = 503, description = "Pump control is not running, so nothing would carry the override out", content_type = "text/plain", body = String)
     )
 )]
 pub(super) fn set_pump_override() {}

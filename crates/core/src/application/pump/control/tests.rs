@@ -263,3 +263,55 @@ fn a_suspended_water_change_is_not_active() {
     );
     assert!(!rig.service.water_change_active());
 }
+
+fn without_pump_control(store: &Arc<VolatilePumpStore>, clock: Arc<TestClock>) -> Service {
+    PumpService::new(PumpSettings::DEFAULT, Arc::clone(store), clock, None)
+        .with_control_running(false)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_override_is_refused_while_pump_control_is_not_running() {
+    for clock in [TestClock::synced(EPOCH), TestClock::unsynced()] {
+        let store = Arc::new(VolatilePumpStore::default());
+        let service = without_pump_control(&store, clock);
+
+        for (id, duration_s) in [(PumpId::Return, Some(600)), (PumpId::Uv, None)] {
+            let refused = service.set_override(id, duration_s);
+
+            assert!(
+                matches!(refused, Err(OverrideError::ControlStopped)),
+                "{id:?}: {refused:?}"
+            );
+            assert_eq!(service.status().channels.get(id).mode, ChannelMode::Auto);
+        }
+        assert_eq!(store.get(PumpRecord::Overrides), None);
+    }
+}
+
+#[test]
+fn an_invalid_override_stays_invalid_without_pump_control() {
+    let store = Arc::new(VolatilePumpStore::default());
+    let service = without_pump_control(&store, TestClock::synced(EPOCH));
+
+    assert!(matches!(
+        service.set_override(PumpId::Return, None),
+        Err(OverrideError::Invalid(_))
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stored_override_can_be_cleared_without_pump_control() {
+    let store = Arc::new(VolatilePumpStore::default());
+    store.put(
+        PumpRecord::Overrides,
+        br#"[null,{"expires_at":null}]"#.to_vec(),
+    );
+    let service = without_pump_control(&store, TestClock::synced(EPOCH));
+
+    service.clear_override(PumpId::Uv).expect("cleared");
+
+    assert_eq!(
+        store.get(PumpRecord::Overrides),
+        Some(br#"[null,null]"#.to_vec())
+    );
+}

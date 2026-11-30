@@ -135,7 +135,8 @@ impl Pumps {
             clock,
             pump_events,
             flood_latched,
-        );
+        )
+        .with_control_running(pumps_automated);
         if let Some(probes) = initial_flood {
             pumps.observe_flood(probes);
         }

@@ -100,6 +100,9 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
     ) -> Result<ChannelStatus, OverrideError> {
         validate_override(id, duration_s)?;
         let slot = id.override_slot().ok_or(OverrideError::NotOverridable)?;
+        if !self.control_running {
+            return Err(OverrideError::ControlStopped);
+        }
 
         let now = Instant::now();
         let epoch = self.clock.epoch_seconds();

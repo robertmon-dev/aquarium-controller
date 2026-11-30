@@ -69,6 +69,7 @@ pub enum OverrideError {
     NotOverridable,
     Invalid(&'static str),
     NotPersisted(&'static str),
+    ControlStopped,
 }
 
 pub fn validate_override(id: PumpId, duration_s: Option<u32>) -> Result<(), OverrideError> {
