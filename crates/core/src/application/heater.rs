@@ -80,6 +80,8 @@ impl<P: HeaterPersistence> HeaterService<P> {
     pub fn new(defaults: HeaterSettings, persistence: P) -> Self {
         let settings = persistence
             .load()
+            .ok()
+            .flatten()
             .filter(|stored| stored.validate().is_ok())
             .unwrap_or(defaults);
 

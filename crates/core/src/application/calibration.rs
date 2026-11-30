@@ -11,7 +11,7 @@ pub struct CalibrationService<P> {
 
 impl<P: CalibrationPersistence> CalibrationService<P> {
     pub fn new(defaults: Calibration, persistence: P) -> Self {
-        let restored = persistence.load().unwrap_or(defaults);
+        let restored = persistence.load().ok().flatten().unwrap_or(defaults);
 
         Self {
             state: Mutex::new(restored),

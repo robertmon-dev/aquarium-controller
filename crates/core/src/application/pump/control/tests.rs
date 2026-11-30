@@ -8,13 +8,13 @@ use crate::domain::pump::{
     PumpSettingsPatch, RuntimeCounters, StoredOverride, Supervision, TopOffWindow,
 };
 use crate::ports::inbound::{PumpControl, PumpSettingsError};
-use crate::ports::outbound::{PumpRecord, PumpStatusSource, PumpStore};
+use crate::ports::outbound::{PumpRecord, PumpStatusSource, PumpStore, RecordError};
 
 struct FailingStore;
 
 impl PumpStore for FailingStore {
-    fn load(&self, _record: PumpRecord) -> Option<Vec<u8>> {
-        None
+    fn load(&self, _record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
+        Ok(None)
     }
 
     fn store(&self, _record: PumpRecord, _bytes: &[u8]) -> Result<(), &'static str> {

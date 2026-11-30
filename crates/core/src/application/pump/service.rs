@@ -16,7 +16,7 @@ use crate::domain::pump::{
     self, LastOperations, OperationEvent, OperationKind, PumpId, PumpSettings, Supervision,
 };
 use crate::domain::water::WaterLevelRole;
-use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore, RecordError};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct FinishedOperation {
@@ -61,6 +61,7 @@ pub struct PumpService<S, C> {
 pub fn stored_flood_latch(store: &impl PumpStore) -> bool {
     store
         .load_flood_alarm()
+        .map_err(RecordError::reason)
         .and_then(|record| match record {
             None => Ok(false),
             Some(bytes) => {

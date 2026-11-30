@@ -3,7 +3,7 @@ pub use hw::ReservoirStorage;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use aquarium_core::ports::outbound::{ReservoirRecord, ReservoirStore};
+    use aquarium_core::ports::outbound::{RecordError, ReservoirRecord, ReservoirStore};
 
     use crate::adapters::outbound::nvs_reservoir::NvsReservoirStore;
 
@@ -13,10 +13,10 @@ mod hw {
     }
 
     impl ReservoirStore for ReservoirStorage {
-        fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str> {
+        fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError> {
             match self {
                 Self::Nvs(store) => store.load(record),
-                Self::Unavailable => Ok(None),
+                Self::Unavailable => Err(RecordError::Unreadable("NVS unavailable")),
             }
         }
 

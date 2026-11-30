@@ -82,7 +82,7 @@ pub async fn start_with_lighting(
 ) -> SocketAddr {
     let calibration = Arc::new(CalibrationService::new(
         calibration_defaults(),
-        VolatileCalibrationStore,
+        VolatileCalibrationStore::default(),
     ));
 
     start_with_calibration(store, lighting, calibration).await
@@ -105,7 +105,10 @@ pub fn heater_defaults() -> HeaterSettings {
 }
 
 pub fn heaters() -> Arc<TestHeaters> {
-    Arc::new(HeaterService::new(heater_defaults(), VolatileHeaterStore))
+    Arc::new(HeaterService::new(
+        heater_defaults(),
+        VolatileHeaterStore::default(),
+    ))
 }
 
 pub const PUMP_EPOCH: u64 = 1_700_000_000;
@@ -151,7 +154,7 @@ pub async fn start_with_pumps(pumps: Arc<TestPumps>) -> SocketAddr {
         lighting(),
         Arc::new(CalibrationService::new(
             calibration_defaults(),
-            VolatileCalibrationStore,
+            VolatileCalibrationStore::default(),
         )),
         heaters(),
         pumps,
@@ -173,7 +176,7 @@ pub async fn start_with_heaters(heaters: Arc<TestHeaters>) -> SocketAddr {
         lighting(),
         Arc::new(CalibrationService::new(
             calibration_defaults(),
-            VolatileCalibrationStore,
+            VolatileCalibrationStore::default(),
         )),
         heaters,
         pumps(),
@@ -221,7 +224,7 @@ pub async fn start_with_sump_light(sump: Arc<SumpLightService>) -> SocketAddr {
         lighting(),
         Arc::new(CalibrationService::new(
             calibration_defaults(),
-            VolatileCalibrationStore,
+            VolatileCalibrationStore::default(),
         )),
         heaters(),
         pumps(),
@@ -251,7 +254,7 @@ pub async fn serve_pump_control<P: PumpControl + 'static>(
             lighting(),
             Arc::new(CalibrationService::new(
                 calibration_defaults(),
-                VolatileCalibrationStore,
+                VolatileCalibrationStore::default(),
             )),
             heaters(),
             pumps,

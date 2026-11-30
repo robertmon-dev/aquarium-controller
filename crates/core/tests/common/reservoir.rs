@@ -15,7 +15,9 @@ use aquarium_core::application::{CalibrationService, ReservoirService, Reservoir
 use aquarium_core::domain::pump::Supervision;
 use aquarium_core::domain::reservoir::{ReservoirConditions, ReservoirSettings};
 use aquarium_core::ports::inbound::ReservoirControl;
-use aquarium_core::ports::outbound::{Clock, ReservoirRecord, ReservoirStore, TdsSample};
+use aquarium_core::ports::outbound::{
+    Clock, RecordError, ReservoirRecord, ReservoirStore, TdsSample,
+};
 
 use super::{
     body, calibration_defaults, co2, config, heaters, lighting, pumps, raw, sump_light, FixedClock,
@@ -57,7 +59,7 @@ impl RefusingReservoirStore {
 }
 
 impl ReservoirStore for RefusingReservoirStore {
-    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str> {
+    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.inner.load(record)
     }
 
@@ -96,7 +98,7 @@ pub async fn start_with_reservoir<R: ReservoirControl + 'static>(reservoir: Arc<
         lighting(),
         Arc::new(CalibrationService::new(
             calibration_defaults(),
-            VolatileCalibrationStore,
+            VolatileCalibrationStore::default(),
         )),
         heaters(),
         pumps(),

@@ -3,7 +3,7 @@ pub use hw::PumpStorage;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use aquarium_core::ports::outbound::{PumpRecord, PumpStore};
+    use aquarium_core::ports::outbound::{PumpRecord, PumpStore, RecordError};
 
     use crate::adapters::outbound::nvs_pump::NvsPumpStore;
 
@@ -13,22 +13,22 @@ mod hw {
     }
 
     impl PumpStore for PumpStorage {
-        fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, &'static str> {
+        fn load_flood_alarm(&self) -> Result<Option<Vec<u8>>, RecordError> {
             match self {
                 Self::Nvs(store) => store.load_flood_alarm(),
                 Self::Unavailable {
                     flood_enabled: true,
-                } => Err("NVS unavailable"),
+                } => Err(RecordError::Unreadable("NVS unavailable")),
                 Self::Unavailable {
                     flood_enabled: false,
                 } => Ok(None),
             }
         }
 
-        fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+        fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
             match self {
                 Self::Nvs(store) => store.load(record),
-                Self::Unavailable { .. } => None,
+                Self::Unavailable { .. } => Err(RecordError::Unreadable("NVS unavailable")),
             }
         }
 

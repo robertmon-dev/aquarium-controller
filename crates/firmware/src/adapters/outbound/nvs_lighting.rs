@@ -7,12 +7,12 @@ mod hw {
     use esp_idf_svc::sys::EspError;
 
     use aquarium_core::domain::lighting::LightingPalette;
-    use aquarium_core::ports::outbound::LightingPersistence;
+    use aquarium_core::ports::outbound::{LightingPersistence, RecordError};
     use aquarium_core::protocol::settings_record::{
-        decode_lighting, encode_lighting, restore, Restored, LIGHTING_RECORD_KEY,
+        decode_lighting, encode_lighting, restore, LIGHTING_RECORD_KEY,
     };
 
-    use crate::adapters::outbound::nvs_blob::{read_blob, replace_blob};
+    use crate::adapters::outbound::nvs_blob::{classify, from_restored, read_blob, replace_blob};
 
     const NAMESPACE: &str = "aquarium";
     const MAX_RECORD_BYTES: usize = 512;
@@ -32,21 +32,15 @@ mod hw {
     }
 
     impl LightingPersistence for NvsLightingPalette {
-        fn load(&self) -> Option<LightingPalette> {
-            let nvs = self.nvs.as_ref()?;
+        fn load(&self) -> Result<Option<LightingPalette>, RecordError> {
+            let nvs = self
+                .nvs
+                .as_ref()
+                .ok_or(RecordError::Unreadable("NVS is unavailable"))?;
+            let blob = read_blob(nvs, LIGHTING_RECORD_KEY, MAX_RECORD_BYTES)
+                .map_err(|error| classify(error, LIGHTING_RECORD_KEY))?;
 
-            let blob = match read_blob(nvs, LIGHTING_RECORD_KEY, MAX_RECORD_BYTES) {
-                Ok(blob) => blob,
-                Err(error) => {
-                    tracing::warn!(%error, "lighting palette record unreadable");
-                    return None;
-                }
-            };
-
-            match restore(blob.as_deref(), decode_lighting, || None) {
-                Restored::Current(palette) | Restored::Migrated(palette) => Some(palette),
-                Restored::Missing => None,
-            }
+            from_restored(restore(blob.as_deref(), decode_lighting, || None))
         }
 
         fn store(&self, value: &LightingPalette) -> Result<(), &'static str> {

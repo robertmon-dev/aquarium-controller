@@ -13,7 +13,9 @@ use crate::domain::lighting::{
 };
 use crate::domain::metrics::LightingProfile;
 use crate::ports::inbound::{LightingControl, LightingPaletteError};
-use crate::ports::outbound::{Clock, LightingOutputs, LightingPersistence, LightingStatusSource};
+use crate::ports::outbound::{
+    Clock, LightingOutputs, LightingPersistence, LightingStatusSource, RecordError,
+};
 
 struct NoonInJune;
 
@@ -72,8 +74,8 @@ impl LightingOutputs for RecordingOutputs {
 struct RefusingStore;
 
 impl LightingPersistence for RefusingStore {
-    fn load(&self) -> Option<LightingPalette> {
-        None
+    fn load(&self) -> Result<Option<LightingPalette>, RecordError> {
+        Ok(None)
     }
 
     fn store(&self, _value: &LightingPalette) -> Result<(), &'static str> {

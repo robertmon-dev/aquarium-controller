@@ -6,9 +6,9 @@ mod hw {
     use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
     use esp_idf_svc::sys::EspError;
 
-    use aquarium_core::ports::outbound::{ReservoirRecord, ReservoirStore};
+    use aquarium_core::ports::outbound::{RecordError, ReservoirRecord, ReservoirStore};
 
-    use crate::adapters::outbound::nvs_blob::{read_blob, replace_blob};
+    use crate::adapters::outbound::nvs_blob::{classify, read_blob, replace_blob};
 
     const NAMESPACE: &str = "reservoir";
     const MAX_BLOB_BYTES: usize = 1024;
@@ -26,11 +26,9 @@ mod hw {
     }
 
     impl ReservoirStore for NvsReservoirStore {
-        fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str> {
-            read_blob(&self.nvs, record.key(), MAX_BLOB_BYTES).map_err(|error| {
-                tracing::warn!(%error, key = record.key(), "barrel record unreadable");
-                "the barrel record could not be read from NVS"
-            })
+        fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError> {
+            read_blob(&self.nvs, record.key(), MAX_BLOB_BYTES)
+                .map_err(|error| classify(error, record.key()))
         }
 
         fn store(&self, record: ReservoirRecord, bytes: &[u8]) -> Result<(), &'static str> {

@@ -21,8 +21,8 @@ use aquarium_core::domain::water::{
 };
 use aquarium_core::ports::inbound::PumpControl;
 use aquarium_core::ports::outbound::{
-    Clock, PinsFault, PumpOutputs, PumpRecord, PumpStore, WaterLevelPins, WaterLevelSink,
-    WaterLevelSource,
+    Clock, PinsFault, PumpOutputs, PumpRecord, PumpStore, RecordError, WaterLevelPins,
+    WaterLevelSink, WaterLevelSource,
 };
 use aquarium_core::protocol::xkc_y25::{FilterConfig, Polarity};
 
@@ -1039,7 +1039,7 @@ impl SimStore {
 }
 
 impl PumpStore for SimStore {
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.inner.load(record)
     }
 

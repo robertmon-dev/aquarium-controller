@@ -33,6 +33,8 @@ impl<P: LightingPersistence> LightingService<P> {
     pub fn new(defaults: LightingPalette, persistence: P) -> Self {
         let palette = persistence
             .load()
+            .ok()
+            .flatten()
             .filter(|stored| stored.validate().is_ok())
             .unwrap_or(defaults);
 

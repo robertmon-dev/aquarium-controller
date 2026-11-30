@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::domain::calibration::PhCalibration;
+use crate::ports::outbound::RecordError;
 
 const PH: PhCalibration = PhCalibration {
     neutral_volts: 1.500,
@@ -49,8 +50,8 @@ impl FakeStore {
 }
 
 impl CalibrationPersistence for &FakeStore {
-    fn load(&self) -> Option<Calibration> {
-        self.loaded
+    fn load(&self) -> Result<Option<Calibration>, RecordError> {
+        Ok(self.loaded)
     }
 
     fn store(&self, value: &Calibration) -> Result<(), &'static str> {

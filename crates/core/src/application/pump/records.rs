@@ -27,7 +27,17 @@ pub(super) trait Codec {
 }
 
 pub(super) fn read<C: Codec, S: PumpStore>(store: &S) -> Option<C::Stored> {
-    let bytes = store.load(C::RECORD)?;
+    let bytes = match store.load(C::RECORD) {
+        Ok(bytes) => bytes?,
+        Err(error) => {
+            tracing::warn!(
+                record = C::RECORD.key(),
+                reason = error.reason(),
+                "pump record could not be read"
+            );
+            return None;
+        }
+    };
 
     match serde_json::from_slice::<C::Stored>(&bytes) {
         Ok(stored) => C::accept(&stored).then_some(stored),

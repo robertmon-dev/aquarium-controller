@@ -12,7 +12,7 @@ use crate::domain::pump::{
 };
 use crate::domain::water::WaterLevelRole;
 use crate::ports::inbound::PumpControl;
-use crate::ports::outbound::{PumpOutputs, PumpRecord, PumpStore};
+use crate::ports::outbound::{PumpOutputs, PumpRecord, PumpStore, RecordError};
 
 #[test]
 fn runtime_accumulates_while_on_and_is_flushed_on_changes() {
@@ -64,7 +64,7 @@ fn a_running_operation_is_checkpointed_every_three_seconds() {
 struct EraseFails(Arc<VolatilePumpStore>);
 
 impl PumpStore for EraseFails {
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.0.load(record)
     }
 
@@ -141,7 +141,7 @@ impl LogStore {
 }
 
 impl PumpStore for LogStore {
-    fn load(&self, record: PumpRecord) -> Option<Vec<u8>> {
+    fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         self.inner.load(record)
     }
 

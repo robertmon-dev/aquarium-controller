@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::reservoir::{
     FaultRecord, FillFault, FillRecord, FillResult, FillTrigger, ReservoirSettings, RunningMarker,
 };
-use crate::ports::outbound::{ReservoirRecord, ReservoirStore};
+use crate::ports::outbound::{RecordError, ReservoirRecord, ReservoirStore};
 
 enum Stored<T> {
     Absent,
@@ -25,9 +25,9 @@ fn load<S: ReservoirStore, T: DeserializeOwned>(store: &S, record: ReservoirReco
     let bytes = match store.load(record) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Stored::Absent,
-        Err(reason) => {
+        Err(error) => {
             tracing::warn!(
-                reason,
+                reason = error.reason(),
                 record = record.key(),
                 "stored barrel record could not be read"
             );
@@ -114,7 +114,8 @@ pub(super) fn next_cycle_id(store: &impl ReservoirStore) -> Result<u64, &'static
         cycle_id: u64,
     }
     let previous = store
-        .load(ReservoirRecord::Last)?
+        .load(ReservoirRecord::Last)
+        .map_err(RecordError::reason)?
         .and_then(|bytes| serde_json::from_slice::<Id>(&bytes).ok())
         .map_or(0, |last| last.cycle_id);
     Ok(previous.wrapping_add(1).max(1))

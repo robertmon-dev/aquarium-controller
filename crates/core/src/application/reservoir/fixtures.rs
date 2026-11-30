@@ -14,7 +14,9 @@ use crate::domain::reservoir::{
 };
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::inbound::{FillCancelError, FillStartError, ReservoirOverrideError};
-use crate::ports::outbound::{Clock, ReservoirOutputs, ReservoirRecord, ReservoirStore, TdsSample};
+use crate::ports::outbound::{
+    Clock, RecordError, ReservoirOutputs, ReservoirRecord, ReservoirStore, TdsSample,
+};
 
 pub(super) const EPOCH: u64 = 1_800_000_000;
 
@@ -129,9 +131,9 @@ impl FlakyStore {
 }
 
 impl ReservoirStore for FlakyStore {
-    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, &'static str> {
+    fn load(&self, record: ReservoirRecord) -> Result<Option<Vec<u8>>, RecordError> {
         if record == ReservoirRecord::Fault && self.fail_fault_read.load(Ordering::Relaxed) {
-            return Err("flash read failed");
+            return Err(RecordError::Unreadable("flash read failed"));
         }
         self.inner.load(record)
     }

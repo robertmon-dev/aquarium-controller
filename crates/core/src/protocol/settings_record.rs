@@ -35,6 +35,7 @@ pub enum Restored<T> {
     Current(T),
     Migrated(T),
     Missing,
+    Damaged,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -290,7 +291,7 @@ pub fn restore<T>(
     legacy: impl FnOnce() -> Option<T>,
 ) -> Restored<T> {
     match blob {
-        Some(bytes) => decode(bytes).map_or(Restored::Missing, Restored::Current),
+        Some(bytes) => decode(bytes).map_or(Restored::Damaged, Restored::Current),
         None => legacy().map_or(Restored::Missing, Restored::Migrated),
     }
 }

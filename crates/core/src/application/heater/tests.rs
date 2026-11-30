@@ -8,6 +8,7 @@ use crate::domain::heater::{HeaterFault, HeaterMode, HeaterSettingsPatch, ZoneSe
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 use crate::ports::outbound::HeaterOutputs;
 use crate::ports::outbound::HeaterStatusSource;
+use crate::ports::outbound::RecordError;
 use crate::ports::outbound::TemperatureSample;
 use tokio::sync::{watch, Notify};
 
@@ -52,8 +53,12 @@ impl FakePersistence {
 }
 
 impl HeaterPersistence for Arc<FakePersistence> {
-    fn load(&self) -> Option<HeaterSettings> {
-        self.stored()
+    fn load(&self) -> Result<Option<HeaterSettings>, RecordError> {
+        if self.fail {
+            return Err(RecordError::Unreadable("broken"));
+        }
+
+        Ok(self.stored())
     }
 
     fn store(&self, value: &HeaterSettings) -> Result<(), &'static str> {
@@ -377,7 +382,10 @@ impl HeaterOutputs for FakeOutputs {
 type TestService = HeaterService<VolatileHeaterStore>;
 
 fn shared_service() -> Arc<TestService> {
-    Arc::new(HeaterService::new(defaults(), VolatileHeaterStore))
+    Arc::new(HeaterService::new(
+        defaults(),
+        VolatileHeaterStore::default(),
+    ))
 }
 
 fn snapshot(tank: Option<f32>, sump: Option<f32>) -> TemperatureSample {

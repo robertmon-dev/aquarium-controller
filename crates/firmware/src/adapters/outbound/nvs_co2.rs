@@ -12,7 +12,7 @@ mod hw {
         CO2_LOCKOUT_RECORD_KEY, CO2_SETTINGS_RECORD_KEY,
     };
 
-    use crate::adapters::outbound::nvs_blob::{read_blob, replace_blob, BlobReadError};
+    use crate::adapters::outbound::nvs_blob::{classify, read_blob, replace_blob};
 
     const NAMESPACE: &str = "aquarium";
     const MAX_RECORD_BYTES: usize = 512;
@@ -49,15 +49,8 @@ mod hw {
             decode: impl FnOnce(&[u8]) -> Option<T>,
         ) -> Result<Option<T>, RecordError> {
             let nvs = self.nvs().map_err(RecordError::Unreadable)?;
-            let blob = read_blob(nvs, key, MAX_RECORD_BYTES).map_err(|error| match error {
-                BlobReadError::TooLarge => {
-                    RecordError::Damaged("the CO2 record exceeds the NVS size limit")
-                }
-                BlobReadError::Read(error) => {
-                    tracing::warn!(%error, key, "CO2 record unreadable");
-                    RecordError::Unreadable("the CO2 record could not be read from NVS")
-                }
-            })?;
+            let blob =
+                read_blob(nvs, key, MAX_RECORD_BYTES).map_err(|error| classify(error, key))?;
 
             blob.map(|bytes| {
                 decode(bytes.as_slice())
