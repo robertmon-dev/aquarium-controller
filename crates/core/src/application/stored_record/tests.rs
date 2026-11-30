@@ -162,3 +162,35 @@ fn a_ram_change_is_unsaved_until_written() {
     assert!(record.unsaved());
     assert_eq!(record.fault(), None);
 }
+
+fn below_ten(value: &u8) -> Result<(), &'static str> {
+    if *value < 10 {
+        Ok(())
+    } else {
+        Err("too large")
+    }
+}
+
+#[test]
+fn a_patch_reports_an_invalid_value_before_the_failed_read() {
+    let mut record = StoredRecord::restore(Err(UNREADABLE), 1_u8, 2);
+
+    let invalid: Result<(), &str> = record.patch(|| Err(UNREADABLE), |_| 20, below_ten, |_| Ok(()));
+    let unread: Result<(), &str> = record.patch(|| Err(UNREADABLE), |_| 3, below_ten, |_| Ok(()));
+
+    assert_eq!(invalid, Err("too large"));
+    assert_eq!(unread, Err("read failed"));
+    assert_eq!(*record, 2);
+}
+
+#[test]
+fn a_patch_after_recovery_changes_the_stored_value() {
+    let mut record = StoredRecord::restore(Err(UNREADABLE), 1_u8, 2);
+
+    record
+        .patch::<&str>(|| Ok(Some(5)), |value| value + 1, below_ten, |_| Ok(()))
+        .unwrap();
+
+    assert_eq!(*record, 6);
+    assert!(!record.unsaved());
+}

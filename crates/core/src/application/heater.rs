@@ -173,16 +173,15 @@ impl<P: HeaterPersistence> HeaterControl for HeaterService<P> {
     ) -> Result<HeaterSettings, HeaterSettingsError> {
         let candidate = {
             let mut state = self.lock();
-            state.settings.write_back(
+            state.settings.patch(
                 || load_valid(&self.persistence),
-                |_, stored| stored,
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(HeaterSettingsError::Invalid),
                 |next| {
-                    next.validate().map_err(HeaterSettingsError::Invalid)?;
                     self.persistence
                         .store(next)
                         .map_err(HeaterSettingsError::NotPersisted)
                 },
-                |current| patch.merge_onto(*current),
             )?;
             *state.settings
         };

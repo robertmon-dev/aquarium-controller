@@ -169,6 +169,20 @@ async fn a_settings_change_after_an_unreadable_boot_is_merged_onto_the_stored_se
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_invalid_change_on_an_unreadable_record_is_reported_as_invalid() {
+    let store = VolatileCo2Store::default();
+    store.fail_settings_reads(true);
+    let service = service_on(&store);
+
+    let refused = service.apply_settings(Co2SettingsPatch {
+        ph_floor: Some(9.0),
+        ..Co2SettingsPatch::default()
+    });
+
+    assert!(matches!(refused, Err(Co2SettingsError::Invalid(_))));
+}
+
+#[tokio::test(start_paused = true)]
 async fn damaged_settings_are_replaced_by_the_next_change() {
     let store = VolatileCo2Store::default();
     store.put_settings(STORED_SETTINGS);

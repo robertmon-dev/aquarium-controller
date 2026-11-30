@@ -35,23 +35,28 @@ pub struct Co2Service<P> {
 
 impl<P: Co2Persistence> Co2Service<P> {
     pub fn new(defaults: Co2Settings, persistence: P) -> Self {
-        let settings = StoredRecord::restore(load_valid_settings(&persistence), defaults, defaults);
-        let lockout = StoredRecord::restore(
-            persistence.load_lockout(),
-            Co2Lockout::default(),
-            Co2Lockout::SAFE,
-        );
+        let loaded_settings = load_valid_settings(&persistence);
+        let loaded_lockout = persistence.load_lockout();
 
-        if let Some(fault) = lockout.fault() {
-            tracing::error!(?fault, "CO2 lockout not loaded, starting manually locked");
-        }
-
-        let mut state = State::new(settings, lockout);
-        if let Some(fault) = state.settings.fault() {
+        if let Err(error) = &loaded_lockout {
             tracing::error!(
-                ?fault,
+                reason = error.reason(),
+                "CO2 lockout not loaded, starting manually locked"
+            );
+        }
+        if let Err(error) = &loaded_settings {
+            tracing::error!(
+                reason = error.reason(),
                 "CO2 settings not loaded, starting on the defaults and manually locked"
             );
+        }
+
+        let settings = StoredRecord::restore(loaded_settings, defaults, defaults);
+        let lockout =
+            StoredRecord::restore(loaded_lockout, Co2Lockout::default(), Co2Lockout::SAFE);
+
+        let mut state = State::new(settings, lockout);
+        if state.settings.fault().is_some() {
             let forced = Co2Lockout {
                 manual_lock: true,
                 ..*state.lockout
@@ -81,16 +86,15 @@ impl<P: Co2Persistence> Co2Service<P> {
     pub fn apply_settings(&self, patch: Co2SettingsPatch) -> Result<Co2Settings, Co2SettingsError> {
         let candidate = {
             let mut state = self.lock();
-            state.settings.write_back(
+            state.settings.patch(
                 || load_valid_settings(&self.persistence),
-                |_, stored| stored,
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(Co2SettingsError::Invalid),
                 |next| {
-                    next.validate().map_err(Co2SettingsError::Invalid)?;
                     self.persistence
                         .store_settings(next)
                         .map_err(Co2SettingsError::NotPersisted)
                 },
-                |current| patch.merge_onto(*current),
             )?;
             *state.settings
         };

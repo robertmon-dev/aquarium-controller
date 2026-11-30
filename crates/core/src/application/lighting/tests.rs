@@ -567,3 +567,15 @@ fn lighting_storage_faults_follow_the_palette_record() {
     service.apply_palette(sunrise_patch(MOON)).unwrap();
     assert!(service.storage_faults().is_empty());
 }
+
+#[test]
+fn an_invalid_palette_patch_on_an_unreadable_record_is_reported_as_invalid() {
+    let store = Arc::new(VolatileLightingStore::default());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert!(matches!(
+        service.apply_palette(sunrise_patch(ChannelLevels::new(101, 0, 0, 0))),
+        Err(LightingPaletteError::Invalid(_))
+    ));
+}

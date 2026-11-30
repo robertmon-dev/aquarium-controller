@@ -164,3 +164,17 @@ fn a_stored_runtime_record_is_not_added_twice() {
 
     assert_eq!(runtime_seconds(&store), [7, 0, 0, 0]);
 }
+
+#[test]
+fn an_invalid_barrel_patch_on_an_unreadable_record_is_reported_as_invalid() {
+    let store = holding(ReservoirRecord::Settings, &encoded_settings());
+    store.fail_reads(ReservoirRecord::Settings, true);
+    let service = service_on(&store);
+
+    let refused = service.apply_settings(ReservoirSettingsPatch {
+        refill_debounce_s: Some(30),
+        ..Default::default()
+    });
+
+    assert!(matches!(refused, Err(ReservoirSettingsError::Invalid(_))));
+}

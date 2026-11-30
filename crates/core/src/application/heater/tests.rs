@@ -984,3 +984,15 @@ fn stored_heater_settings_that_fail_validation_count_as_damaged() {
     assert_eq!(service.settings(), defaults());
     assert_eq!(service.storage_faults()[0].fault, RecordFault::Damaged);
 }
+
+#[test]
+fn an_invalid_heater_patch_on_an_unreadable_record_is_reported_as_invalid() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.fail_reads(true);
+    let service = service_on(&store);
+
+    assert!(matches!(
+        service.apply_settings(cutoff_patch(50.0)),
+        Err(HeaterSettingsError::Invalid(_))
+    ));
+}

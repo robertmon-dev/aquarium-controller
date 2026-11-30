@@ -139,16 +139,15 @@ impl<P: LightingPersistence> LightingControl for LightingService<P> {
     ) -> Result<LightingPalette, LightingPaletteError> {
         let candidate = {
             let mut state = self.lock();
-            state.palette.write_back(
+            state.palette.patch(
                 || load_valid(&self.persistence),
-                |_, stored| stored,
+                |current| patch.merge_onto(*current),
+                |next| next.validate().map_err(LightingPaletteError::Invalid),
                 |next| {
-                    next.validate().map_err(LightingPaletteError::Invalid)?;
                     self.persistence
                         .store(next)
                         .map_err(LightingPaletteError::NotPersisted)
                 },
-                |current| patch.merge_onto(*current),
             )?;
             *state.palette
         };

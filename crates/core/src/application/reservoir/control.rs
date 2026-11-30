@@ -147,15 +147,14 @@ impl<S: ReservoirStore, C: Clock> ReservoirControl for ReservoirService<S, C> {
     ) -> Result<ReservoirSettings, ReservoirSettingsError> {
         let next = {
             let mut state = self.lock();
-            state.settings.write_back(
+            state.settings.patch(
                 || load_valid_settings(&self.store),
-                |_, stored| stored,
+                |current| patch.merge_onto(current),
+                |next| next.validate().map_err(ReservoirSettingsError::Invalid),
                 |next| {
-                    next.validate().map_err(ReservoirSettingsError::Invalid)?;
                     write(&self.store, ReservoirRecord::Settings, next)
                         .map_err(ReservoirSettingsError::NotPersisted)
                 },
-                |current| patch.merge_onto(current),
             )?;
             *state.settings
         };

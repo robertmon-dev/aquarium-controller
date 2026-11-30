@@ -102,6 +102,25 @@ impl<T: Clone + PartialEq> StoredRecord<T> {
         }
     }
 
+    pub(crate) fn patch<E: From<&'static str>>(
+        &mut self,
+        load: impl FnOnce() -> Result<Option<T>, RecordError>,
+        change: impl FnOnce(&T) -> T,
+        check: impl FnOnce(&T) -> Result<(), E>,
+        store: impl FnOnce(&T) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let read = self.read_back(load, |_, stored| stored);
+
+        let next = change(&self.value);
+        check(&next)?;
+        read.map_err(E::from)?;
+        store(&next)?;
+        self.value = next.clone();
+        self.state = State::Stored(next);
+
+        Ok(())
+    }
+
     pub(crate) fn write_back<E: From<&'static str>>(
         &mut self,
         load: impl FnOnce() -> Result<Option<T>, RecordError>,
