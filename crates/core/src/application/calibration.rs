@@ -4,6 +4,7 @@ use crate::application::stored_record::StoredRecord;
 use crate::domain::calibration::{ActiveCalibration, Calibration, CalibrationPatch};
 use crate::domain::storage::{RecordFault, StorageFault};
 use crate::ports::inbound::{CalibrationControl, CalibrationError};
+use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{CalibrationPersistence, CalibrationSource, RecordError};
 use crate::protocol::settings_record::CALIBRATION_RECORD_KEY;
 
@@ -61,6 +62,12 @@ fn load_valid<P: CalibrationPersistence>(
         calibration.value.validate().map_err(RecordError::Damaged)?;
     }
     Ok(loaded)
+}
+
+impl<P: CalibrationPersistence> StorageFaultSource for CalibrationService<P> {
+    fn storage_faults(&self) -> Vec<StorageFault> {
+        Self::storage_faults(self)
+    }
 }
 
 impl<P: CalibrationPersistence> CalibrationControl for CalibrationService<P> {

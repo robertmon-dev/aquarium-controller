@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -5,11 +6,12 @@ use tokio::time::Instant;
 use crate::domain::calibration::{ActiveCalibration, PhCalibration};
 use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
+use crate::domain::storage::StorageRecordDto;
 use crate::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
     PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource,
-    SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample, TdsSampleSink,
-    TelemetrySink, TemperatureReader, TemperatureSample, TemperatureSampleSink,
+    StorageFaultSource, SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample,
+    TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSample, TemperatureSampleSink,
     TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::{ph, tds};
@@ -46,6 +48,7 @@ struct Readings {
 
 pub struct TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G> {
     sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G>,
+    storage_sources: Vec<Arc<dyn StorageFaultSource + Send + Sync>>,
     sink: S,
     config: TelemetryConfig,
     last: Readings,
@@ -75,10 +78,19 @@ where
     ) -> Self {
         Self {
             sources,
+            storage_sources: Vec::new(),
             sink,
             config,
             last: Readings::default(),
         }
+    }
+
+    pub fn with_storage_sources(
+        mut self,
+        sources: Vec<Arc<dyn StorageFaultSource + Send + Sync>>,
+    ) -> Self {
+        self.storage_sources = sources;
+        self
     }
 
     pub async fn sample(&mut self) {
@@ -173,6 +185,12 @@ where
         dto.system_health.uptime_seconds = self.sources.clock.uptime_seconds();
         dto.system_health.wifi_rssi_dbm = self.sources.health.wifi_rssi_dbm();
         dto.system_health.free_heap_kb = self.sources.health.free_heap_kb();
+        dto.system_health.storage_records = self
+            .storage_sources
+            .iter()
+            .flat_map(|source| source.storage_faults())
+            .map(StorageRecordDto::from)
+            .collect();
 
         dto.temperature.tank_celsius = tank;
         dto.temperature.sump_celsius = sump;

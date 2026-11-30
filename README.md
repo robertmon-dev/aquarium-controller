@@ -432,6 +432,8 @@ The firmware never erases NVS on its own. If the partition cannot be opened (for
 
 A single record that cannot be read is handled apart from an unusable partition. A record that fails to read ("unreadable") is read again before every write to it, and while that read keeps failing the write is refused, so nothing the controller has not seen is ever overwritten. A record that reads but does not decode, fails validation or exceeds its size limit ("damaged") cannot be recovered, and the next write replaces it.
 
+`system_health.storage_records` lists the unreadable or damaged records tracked by the controllers. Each entry has a `record` key and a `state` of `unreadable` or `damaged`. The list appears in snapshots, SSE and `/api/health`, and the web and mobile dashboards warn when it contains entries. InfluxDB reports the count as `aquarium_health.storage_faults`, including zero when the list is empty. Older firmware omits these fields.
+
 | Record | Unreadable or damaged at boot | Writes |
 |---|---|---|
 | `cal_rec` | pH and TDS readings are unavailable, with raw voltages still visible at `/api/probe`. Missing pH blocks CO2 (`ph_unavailable`), and missing TDS blocks barrel mixing (`tds_unavailable`) | a successful read restores the stored calibration. After damage, saving the pH buffer settings or `tds_factor` restores that probe only, including across restarts |

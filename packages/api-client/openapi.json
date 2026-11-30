@@ -515,7 +515,7 @@
           "system"
         ],
         "summary": "Device health",
-        "description": "Uptime, WiFi RSSI and free heap: the `system_health` block of the telemetry snapshot.",
+        "description": "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap and the current unreadable or damaged NVS records.",
         "operationId": "get_health",
         "responses": {
           "200": {
@@ -3869,6 +3869,13 @@
           }
         }
       },
+      "RecordFault": {
+        "type": "string",
+        "enum": [
+          "unreadable",
+          "damaged"
+        ]
+      },
       "ReservoirBlocker": {
         "type": "string",
         "enum": [
@@ -4717,6 +4724,21 @@
           }
         }
       },
+      "StorageRecordDto": {
+        "type": "object",
+        "required": [
+          "record",
+          "state"
+        ],
+        "properties": {
+          "record": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RecordFault"
+          }
+        }
+      },
       "SumpLightStatus": {
         "type": "object",
         "required": [
@@ -4761,6 +4783,12 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "storage_records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageRecordDto"
+            }
           },
           "uptime_seconds": {
             "type": "integer",

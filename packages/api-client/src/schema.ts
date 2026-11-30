@@ -4,6 +4,7 @@ import type {
   Co2Reason,
   PumpSettings,
   PumpsStatus,
+  RecordFault,
   TankTelemetryDto,
 } from "./generated";
 import { ApiError } from "./transport";
@@ -143,6 +144,16 @@ const telemetryGuard = z.object({
     uptime_seconds: z.number(),
     wifi_rssi_dbm: z.number().nullable(),
     free_heap_kb: z.number(),
+    storage_records: z
+      .array(
+        z.object({
+          record: z.string(),
+          state: z.string().transform((state): RecordFault =>
+            state === "damaged" ? "damaged" : "unreadable",
+          ),
+        }),
+      )
+      .optional(),
   }),
   temperature: z.object({
     tank_celsius: z.number().nullable(),
@@ -208,7 +219,17 @@ export function assertTelemetry(value: unknown): TankTelemetryDto {
     );
   }
 
-  return value as TankTelemetryDto;
+  const snapshot = value as TankTelemetryDto;
+  const storageRecords = result.data.system_health.storage_records;
+  return storageRecords === undefined
+    ? snapshot
+    : {
+        ...snapshot,
+        system_health: {
+          ...snapshot.system_health,
+          storage_records: storageRecords,
+        },
+      };
 }
 
 const operationKind = z.enum(["top_off", "water_change"]);

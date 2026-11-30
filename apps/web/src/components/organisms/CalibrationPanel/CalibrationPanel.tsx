@@ -18,6 +18,7 @@ import {
   describeCalibrationFailure,
   EM_DASH,
   formatPh,
+  hasCalibrationStorageFault,
   probeAge,
   probeStability,
   tdsFactorFromReference,
@@ -171,6 +172,10 @@ export function CalibrationPanel({ transport }: { transport: Transport }) {
         noValidate
       >
         <h3 className="calibration__title">{t("calibration.title")}</h3>
+
+        {hasCalibrationStorageFault(telemetry.data) ? (
+          <Alert variant="warning">{t("storage.calibrationNotLoaded")}</Alert>
+        ) : null}
 
         <PhSection
           register={register}

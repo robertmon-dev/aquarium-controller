@@ -27,7 +27,11 @@ function json(body: unknown): Response {
   });
 }
 
-function transportWith(probeVolts: number | null, tdsReferencePpm?: number) {
+function transportWith(
+  probeVolts: number | null,
+  tdsReferencePpm?: number,
+  calibrationUnread = false,
+) {
   const fetchImpl = vi.fn<Transport["fetchImpl"]>((url) => {
     if (url.endsWith("/api/probe")) {
       return Promise.resolve(
@@ -47,6 +51,14 @@ function transportWith(probeVolts: number | null, tdsReferencePpm?: number) {
     return Promise.resolve(
       json({
         timestamp_epoch_s: 1_750_000_000,
+        system_health: {
+          uptime_seconds: 1,
+          wifi_rssi_dbm: null,
+          free_heap_kb: 100,
+          storage_records: calibrationUnread
+            ? [{ record: "cal_rec", state: "damaged" }]
+            : [],
+        },
         co2: {
           current_ph: 6.85,
           ph_electrode_health: 0.94,
@@ -121,6 +133,13 @@ function renderPanel(transport: Transport) {
 describe("CalibrationPanel", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows the recovery notice for an incomplete calibration", async () => {
+    const { transport } = transportWith(1.52, undefined, true);
+    renderPanel(transport);
+    fireEvent.click(await screen.findByText("calibrate probes"));
+    expect(await screen.findByText(/Probe calibration is incomplete/)).toBeTruthy();
   });
 
   it("captures a stable reading the device is still refreshing", async () => {

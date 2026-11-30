@@ -17,6 +17,7 @@ use crate::domain::pump::{
 };
 use crate::domain::storage::StorageFault;
 use crate::domain::water::WaterLevelRole;
+use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore, RecordError};
 
 #[derive(Serialize, Deserialize)]
@@ -77,6 +78,12 @@ pub fn stored_flood_latch(store: &impl PumpStore) -> bool {
             tracing::error!(reason, "flood alarm state unreadable, holding pumps off");
             true
         })
+}
+
+impl<S: PumpStore, C: Clock> StorageFaultSource for PumpService<S, C> {
+    fn storage_faults(&self) -> Vec<StorageFault> {
+        Self::storage_faults(self)
+    }
 }
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {

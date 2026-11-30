@@ -5,6 +5,7 @@ use super::heater::HeatersStatus;
 use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
 use super::reservoir::ReservoirTelemetry;
+use crate::domain::storage::StorageRecordDto;
 use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 use std::fmt;
@@ -191,6 +192,7 @@ impl TankTelemetryDto {
                 uptime_seconds: 0,
                 wifi_rssi_dbm: None,
                 free_heap_kb: 0,
+                storage_records: Vec::new(),
             },
             temperature: TemperatureMetricsDto {
                 tank_celsius: None,
@@ -358,6 +360,12 @@ pub struct SystemHealthDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub wifi_rssi_dbm: Option<i8>,
     pub free_heap_kb: u32,
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "ts-export",
+        ts(optional, as = "Option<Vec<StorageRecordDto>>")
+    )]
+    pub storage_records: Vec<StorageRecordDto>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

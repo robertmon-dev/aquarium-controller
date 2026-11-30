@@ -99,6 +99,7 @@ export type { ProbeSamples, ProbeVoltageReading } from "./use-probe-samples";
 export { describeCalibrationFailure } from "./calibration-failure";
 
 export { canResetFlood, floodMessage } from "./flood";
+export { hasCalibrationStorageFault, storageNotice } from "./storage";
 
 export {
   CO2_DEFAULT_OVERRIDE_S,

@@ -9,6 +9,7 @@ pub mod probe;
 pub mod pump;
 pub mod record;
 pub mod reservoir;
+pub mod storage;
 pub mod sump_light;
 pub mod system_health;
 pub mod tds;
@@ -30,6 +31,7 @@ pub use reservoir::{
     LeakSource, ReservoirOutputs, ReservoirRecord, ReservoirStatusSource, ReservoirStore,
     WaterChangeActivity,
 };
+pub use storage::StorageFaultSource;
 pub use sump_light::{SumpLightOutputs, SumpLightStatusSource};
 pub use system_health::SystemHealthProvider;
 pub use tds::TdsReader;

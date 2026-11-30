@@ -17,6 +17,7 @@ import {
   describeCalibrationFailure,
   EM_DASH,
   formatPh,
+  hasCalibrationStorageFault,
   probeAge,
   probeStability,
   tdsFactorFromReference,
@@ -170,6 +171,10 @@ export const CalibrationPanel = ({
   return (
     <Card variant="outlined" padding="md" width="full">
       <View style={{ gap: spacing.sm }}>
+        {hasCalibrationStorageFault(telemetry.data) ? (
+          <Alert variant="warning">{t("storage.calibrationNotLoaded")}</Alert>
+        ) : null}
+
         <PhSection
           control={control}
           live={phLive}

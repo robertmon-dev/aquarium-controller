@@ -3,7 +3,9 @@ use tokio::time::Instant;
 use super::fixtures::{at, service_on, with_ph, HEALTHY, NOON_IN_JUNE};
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::domain::co2::{Co2Lockout, Co2Reason, Decision, PhLatch};
+use crate::domain::storage::{RecordFault, StorageFault};
 use crate::ports::inbound::Co2LatchError;
+use crate::ports::outbound::StorageFaultSource;
 
 const STORED_LATCH: PhLatch = PhLatch {
     tripped_at_epoch_s: Some(1_800_000_000),
@@ -34,9 +36,17 @@ async fn an_unlock_after_an_unreadable_boot_keeps_the_stored_ph_latch() {
     let store = latched_store_unreadable_at_boot();
     let service = service_on(&store);
     assert!(service.status().manual_lock);
+    assert_eq!(
+        service.storage_faults(),
+        [StorageFault {
+            record: "co2_lockout",
+            fault: RecordFault::Unreadable,
+        }]
+    );
     store.fail_lockout_reads(false);
 
     let status = service.set_lock(false).expect("the record reads again");
+    assert!(service.storage_faults().is_empty());
 
     assert!(!status.manual_lock);
     assert_eq!(status.ph_latch, Some(STORED_LATCH));

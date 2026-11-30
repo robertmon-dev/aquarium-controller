@@ -6,6 +6,7 @@ import {
   floodMessage,
   lightingCard,
   pumpsCard,
+  storageNotice,
   systemCard,
   tdsCard,
   temperatureCard,
@@ -26,6 +27,7 @@ export function TelemetryDashboard({
   const t = useT();
   const levels = waterLevelCard(snapshot.water_level, t);
   const alarm = floodMessage(snapshot, t);
+  const storage = storageNotice(snapshot, t);
   const cards = [
     filtrationCard(snapshot, t),
     tdsCard(snapshot, t),
@@ -40,6 +42,13 @@ export function TelemetryDashboard({
       {alarm ? (
         <Alert variant="danger" title={t("telemetry.leakTitle")}>
           {alarm}
+        </Alert>
+      ) : null}
+
+      {storage ? (
+        <Alert variant="warning" title={storage.title}>
+          {storage.body}
+          {storage.overrides ? ` ${storage.overrides}` : null}
         </Alert>
       ) : null}
 

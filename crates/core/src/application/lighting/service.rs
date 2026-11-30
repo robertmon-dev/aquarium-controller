@@ -11,6 +11,7 @@ use crate::domain::lighting::{
 use crate::domain::metrics::LightingMetricsDto;
 use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{LightingControl, LightingPaletteError};
+use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{LightingPersistence, LightingStatusSource, RecordError};
 use crate::protocol::settings_record::LIGHTING_RECORD_KEY;
 
@@ -111,6 +112,12 @@ fn load_valid(
         )),
         other => Ok(other),
     })
+}
+
+impl<P: LightingPersistence> StorageFaultSource for LightingService<P> {
+    fn storage_faults(&self) -> Vec<StorageFault> {
+        Self::storage_faults(self)
+    }
 }
 
 impl<P: LightingPersistence> LightingControl for LightingService<P> {

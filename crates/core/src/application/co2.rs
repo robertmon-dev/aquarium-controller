@@ -24,13 +24,33 @@ use crate::domain::co2::{
     blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
     Co2Settings, Co2SettingsPatch, Co2StatusDto, Co2Window, Decision, LocalTime, PhLatch,
 };
+use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{Co2LatchError, Co2OverrideError, Co2SettingsError};
-use crate::ports::outbound::{Co2Persistence, RecordError};
+use crate::ports::outbound::{Co2Persistence, RecordError, StorageFaultSource};
+use crate::protocol::settings_record::{CO2_LOCKOUT_RECORD_KEY, CO2_SETTINGS_RECORD_KEY};
 
 pub struct Co2Service<P> {
     state: Mutex<State>,
     persistence: P,
     notify: Arc<Notify>,
+}
+
+impl<P: Co2Persistence> StorageFaultSource for Co2Service<P> {
+    fn storage_faults(&self) -> Vec<StorageFault> {
+        let state = self.lock();
+        [
+            (CO2_SETTINGS_RECORD_KEY, state.settings.fault()),
+            (CO2_LOCKOUT_RECORD_KEY, state.lockout.fault()),
+        ]
+        .into_iter()
+        .filter_map(|(record, fault)| {
+            Some(StorageFault {
+                record,
+                fault: fault?,
+            })
+        })
+        .collect()
+    }
 }
 
 impl<P: Co2Persistence> Co2Service<P> {
