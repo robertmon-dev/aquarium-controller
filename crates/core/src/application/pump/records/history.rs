@@ -1,5 +1,6 @@
 use super::{entry, Codec};
 use crate::application::pump::state::State;
+use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{LastOperations, OperationRecord};
 use crate::ports::outbound::PumpRecord;
 
@@ -20,14 +21,28 @@ impl Codec for History {
         object
     }
 
-    fn wanted(state: &State) -> bool {
-        state.pending_finish.is_none()
+    fn restore(state: &mut State, stored: Option<serde_json::Value>, _status: RecordStatus) {
+        if let Some(stored) = stored.as_ref().and_then(decode) {
+            state.last = if state.pending_finish.is_some() {
+                merged(state.last, stored)
+            } else {
+                stored
+            };
+        }
     }
 
-    fn restore(state: &mut State, stored: Option<serde_json::Value>) {
-        if let Some(last) = stored.as_ref().and_then(decode) {
-            state.last = last;
+    fn merge(state: &mut State, stored: Option<serde_json::Value>, _epoch: Option<u64>) {
+        if let Some(stored) = stored.as_ref().and_then(decode) {
+            state.last = merged(state.last, stored);
         }
+    }
+}
+
+pub(super) fn merged(first: LastOperations, second: LastOperations) -> LastOperations {
+    LastOperations {
+        top_off: first.top_off.or(second.top_off),
+        water_change: first.water_change.or(second.water_change),
+        drained_at: first.drained_at.max(second.drained_at),
     }
 }
 

@@ -1,5 +1,6 @@
 use super::{entry, Codec};
 use crate::application::pump::state::{Expiry, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::StoredOverride;
 use crate::ports::outbound::PumpRecord;
 
@@ -9,10 +10,27 @@ impl Codec for Overrides {
     const RECORD: PumpRecord = PumpRecord::Overrides;
     type Stored = Vec<serde_json::Value>;
 
-    fn restore(state: &mut State, stored: Option<Self::Stored>) {
+    fn restore(state: &mut State, stored: Option<Self::Stored>, _status: RecordStatus) {
         if let Some(entries) = stored {
             state.overrides = decode(&entries);
         }
+    }
+
+    fn merge(state: &mut State, stored: Option<Self::Stored>, epoch: Option<u64>) {
+        let recovered = stored.map_or([None; 2], |entries| decode(&entries));
+        for ((slot, stored), touched) in state
+            .overrides
+            .iter_mut()
+            .zip(recovered)
+            .zip(state.override_touched)
+        {
+            let expired =
+                matches!((stored, epoch), (Some(Expiry::Epoch(at)), Some(now)) if now >= at);
+            if !touched && !expired {
+                *slot = stored;
+            }
+        }
+        state.pending.overrides = true;
     }
 }
 

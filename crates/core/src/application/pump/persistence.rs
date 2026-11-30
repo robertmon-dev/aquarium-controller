@@ -2,8 +2,11 @@ use serde::Serialize;
 
 use super::service::{FinishedOperation, PumpService};
 use super::state::{Activity, FinishWrite, State};
-use crate::domain::pump::{Checkpoint, Operation};
+use crate::application::stored_record::RecordStatus;
+use crate::domain::pump::{Checkpoint, Operation, OperationKind};
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
+
+pub(super) const UNREAD: &str = "the stored pump record could not be read back";
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn checkpoint(&self) -> bool {
@@ -19,6 +22,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
     }
 
     pub(super) fn flush_pending(&self, state: &mut State) {
+        self.recover_on_pass(state);
         let pending = std::mem::take(&mut state.pending);
 
         if let Err(reason) = self.flush_finish(state) {
@@ -33,7 +37,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
         if pending.last {
             if let Err(reason) = self.write(PumpRecord::LastOperations, &state.last) {
-                tracing::warn!(reason, "pump history will be retried");
+                if reason != UNREAD {
+                    tracing::warn!(reason, "pump history will be retried");
+                }
                 state.pending.last = true;
             }
         }
@@ -55,13 +61,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
 
         if pending.overrides {
-            self.persist(PumpRecord::Overrides, &state.stored_overrides());
+            if let Err(reason) = self.write(PumpRecord::Overrides, &state.stored_overrides()) {
+                if reason != UNREAD {
+                    tracing::warn!(reason, "pump overrides will be retried");
+                }
+                state.pending.overrides = true;
+            }
         }
 
         if pending.hold {
             if let Err(reason) = self.write(PumpRecord::ReturnHold, &state.return_held_after_drain)
             {
-                tracing::warn!(reason, "return pump hold will be retried");
+                if reason != UNREAD {
+                    tracing::warn!(reason, "return pump hold will be retried");
+                }
                 state.pending.hold = true;
             }
         }
@@ -94,7 +107,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             self.invalidate_checkpoint()?;
         } else {
             self.write(PumpRecord::LastOperations, &state.last)?;
-            if let Err(reason) = self.store.erase(PumpRecord::Checkpoint) {
+            if let Err(reason) = self.erase(PumpRecord::Checkpoint) {
                 tracing::warn!(reason, "archived pump completion remains in storage");
             }
         }
@@ -103,7 +116,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
     }
 
     fn invalidate_checkpoint(&self) -> Result<(), &'static str> {
-        let Err(reason) = self.store.erase(PumpRecord::Checkpoint) else {
+        let Err(reason) = self.erase(PumpRecord::Checkpoint) else {
             return Ok(());
         };
 
@@ -117,11 +130,15 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         operation: &Operation,
         epoch: Option<u64>,
     ) -> Result<(), &'static str> {
-        if state
+        if let Some(finish) = state
             .pending_finish
-            .is_some_and(|finish| finish.next != FinishWrite::InvalidateActive)
+            .filter(|finish| finish.next != FinishWrite::InvalidateActive)
         {
-            self.write(PumpRecord::LastOperations, &state.last)?;
+            match self.write(PumpRecord::LastOperations, &state.last) {
+                Ok(()) => {}
+                Err(UNREAD) if finish.kind == OperationKind::TopOff => state.pending.last = true,
+                Err(reason) => return Err(reason),
+            }
         }
         self.write(
             PumpRecord::Checkpoint,
@@ -145,14 +162,38 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         record: PumpRecord,
         value: &T,
     ) -> Result<(), &'static str> {
+        self.writable(record)?;
         let bytes =
             serde_json::to_vec(value).map_err(|_| "the pump record could not be encoded")?;
-        self.store.store(record, &bytes)
+        self.store.store(record, &bytes)?;
+        self.records().set(record, RecordStatus::Stored);
+        Ok(())
+    }
+
+    fn erase(&self, record: PumpRecord) -> Result<(), &'static str> {
+        self.writable(record)?;
+        self.store.erase(record)?;
+        self.records().set(record, RecordStatus::Stored);
+        Ok(())
+    }
+
+    fn writable(&self, record: PumpRecord) -> Result<(), &'static str> {
+        if self.records().get(record) == RecordStatus::Unread {
+            return Err(UNREAD);
+        }
+        Ok(())
     }
 
     pub(super) fn persist<T: Serialize>(&self, record: PumpRecord, value: &T) {
-        if let Err(reason) = self.write(record, value) {
-            tracing::error!(record = record.key(), reason, "pump record not stored");
+        match self.write(record, value) {
+            Ok(()) => {}
+            Err(UNREAD) => tracing::debug!(
+                record = record.key(),
+                "pump record write waits for a readable record"
+            ),
+            Err(reason) => {
+                tracing::error!(record = record.key(), reason, "pump record not stored");
+            }
         }
     }
 }

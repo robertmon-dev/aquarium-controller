@@ -2,12 +2,13 @@ use tokio::time::Instant;
 
 use super::service::PumpService;
 use super::state::{Activity, FinishWrite, PendingFinish, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{
-    litres, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
+    litres, Blocker, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
     OperationResult, SkipReason, SkippedWindow,
 };
 use crate::ports::inbound::StartError;
-use crate::ports::outbound::{Clock, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
 const fn kind_slot(kind: OperationKind) -> usize {
     match kind {
@@ -42,6 +43,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
         state.last_fired_minute = Some(minute);
         state.levels = levels;
+        self.recover(&mut state);
 
         let mut due: Vec<(OperationKind, usize, OperationPlan)> = Vec::new();
 
@@ -107,6 +109,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let epoch = self.clock.epoch_seconds();
         {
             let mut state = self.lock();
+            self.recover(&mut state);
 
             if plan.kind == OperationKind::WaterChange
                 && !state.settings.drain_fits_reservoir(plan.drain_s)
@@ -130,6 +133,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         now: Instant,
         epoch: Option<u64>,
     ) -> Result<(), StartError> {
+        self.records_allow(plan.kind)?;
         state.admit(&plan, now, epoch)?;
 
         let operation = Operation::start(plan, epoch);
@@ -149,6 +153,18 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         state.fresh_operation = true;
         tracing::info!(kind = ?plan.kind, "pump operation started");
 
+        Ok(())
+    }
+
+    fn records_allow(&self, kind: OperationKind) -> Result<(), StartError> {
+        let records = self.records();
+        let unread = |record| records.get(record) == RecordStatus::Unread;
+
+        if unread(PumpRecord::Checkpoint)
+            || (kind == OperationKind::WaterChange && unread(PumpRecord::LastOperations))
+        {
+            return Err(StartError::Blocked(Blocker::StorageUnavailable));
+        }
         Ok(())
     }
 

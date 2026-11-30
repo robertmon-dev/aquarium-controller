@@ -2,9 +2,10 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::persistence::UNREAD;
 use super::schedule::Schedule;
 use super::service::PumpService;
-use super::state::{Activity, Expiry};
+use super::state::{Activity, Expiry, State};
 use crate::domain::flood::FloodStatus;
 use crate::domain::pump::{
     validate_override, validate_top_off, Blocker, ChannelStatus, OperationKind, OperationPlan,
@@ -15,6 +16,32 @@ use crate::ports::inbound::{
     CancelError, FloodResetError, PumpControl, PumpSettingsError, StartError,
 };
 use crate::ports::outbound::{Clock, PumpRecord, PumpStatusSource, PumpStore, WaterChangeActivity};
+
+impl<S: PumpStore, C: Clock> PumpService<S, C> {
+    fn store_overrides(
+        &self,
+        state: &mut State,
+        slot: usize,
+        previous: Option<Expiry>,
+    ) -> Result<(), OverrideError> {
+        match self.write(PumpRecord::Overrides, &state.stored_overrides()) {
+            Ok(()) => Ok(()),
+            Err(UNREAD) => {
+                state.pending.overrides = true;
+                Ok(())
+            }
+            Err(reason) => {
+                state.overrides[slot] = previous;
+                tracing::error!(
+                    record = PumpRecord::Overrides.key(),
+                    reason,
+                    "override not stored"
+                );
+                Err(OverrideError::NotPersisted(reason))
+            }
+        }
+    }
+}
 
 impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
     fn status(&self) -> PumpsStatus {
@@ -43,6 +70,7 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
     fn apply_settings(&self, patch: PumpSettingsPatch) -> Result<PumpSettings, PumpSettingsError> {
         let candidate = {
             let mut state = self.lock();
+            self.recover(&mut state);
             let candidate = patch.merge_onto(&state.settings);
 
             candidate.validate().map_err(PumpSettingsError::Invalid)?;
@@ -86,18 +114,12 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
 
         let status = {
             let mut state = self.lock();
+            self.recover(&mut state);
             let previous = state.overrides[slot].replace(expiry);
+            state.override_touched[slot] = true;
 
             if expiry.stored().is_some() || previous.and_then(Expiry::stored).is_some() {
-                if let Err(reason) = self.write(PumpRecord::Overrides, &state.stored_overrides()) {
-                    state.overrides[slot] = previous;
-                    tracing::error!(
-                        record = PumpRecord::Overrides.key(),
-                        reason,
-                        "override not stored"
-                    );
-                    return Err(OverrideError::NotPersisted(reason));
-                }
+                self.store_overrides(&mut state, slot, previous)?;
             }
 
             state.channel(id, now, epoch)
@@ -113,18 +135,12 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
 
         {
             let mut state = self.lock();
+            self.recover(&mut state);
             let previous = state.overrides[slot].take();
+            state.override_touched[slot] = true;
 
             if previous.and_then(Expiry::stored).is_some() {
-                if let Err(reason) = self.write(PumpRecord::Overrides, &state.stored_overrides()) {
-                    state.overrides[slot] = previous;
-                    tracing::error!(
-                        record = PumpRecord::Overrides.key(),
-                        reason,
-                        "override not stored"
-                    );
-                    return Err(OverrideError::NotPersisted(reason));
-                }
+                self.store_overrides(&mut state, slot, previous)?;
             }
         }
 
