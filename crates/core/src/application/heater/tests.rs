@@ -590,6 +590,7 @@ async fn ssr_probe_retries_off_before_switching_to_the_other_heater() {
 const WATCHDOG: Duration = Duration::from_secs(6);
 
 struct Loop {
+    snapshots: watch::Sender<TankTelemetryDto>,
     tx: watch::Sender<Option<TemperatureSample>>,
     outputs: FakeOutputs,
     service: Arc<TestService>,
@@ -600,6 +601,7 @@ struct Loop {
 
 fn spawn_loop() -> Loop {
     let (tx, rx) = watch::channel(None);
+    let (snapshots, telemetry) = watch::channel(TankTelemetryDto::empty());
     let outputs = FakeOutputs::default();
     let service = shared_service();
     let republish = Arc::new(Notify::new());
@@ -607,7 +609,14 @@ fn spawn_loop() -> Loop {
 
     let handle = tokio::spawn(heater_loop(
         HeaterController::new(outputs.clone(), Arc::clone(&service)),
-        rx,
+        HeaterInputs {
+            temperatures: rx,
+            snapshots: telemetry,
+        },
+        Divergence {
+            celsius: 2.0,
+            duration: Duration::from_secs(600),
+        },
         service.change_signal(),
         Arc::clone(&republish),
         WATCHDOG,
@@ -615,6 +624,7 @@ fn spawn_loop() -> Loop {
     ));
 
     Loop {
+        snapshots,
         tx,
         outputs,
         service,
@@ -716,6 +726,98 @@ async fn the_other_zones_cutoff_turns_off_an_active_manual_override() {
         assert!(subject.outputs.pin(id));
         assert_eq!(subject.service.status().get(id).fault, None);
     }
+}
+
+#[test]
+fn an_interruption_before_the_trip_requires_a_full_new_interval() {
+    let duration = Duration::from_secs(600);
+    let config = Divergence {
+        celsius: 2.0,
+        duration,
+    };
+    let start = Instant::now();
+    let apart = snapshot(Some(23.0), Some(26.0));
+    for (tank, confirmed) in [
+        (Some(24.0), true),
+        (None, true),
+        (Some(f32::NAN), true),
+        (Some(23.0), false),
+    ] {
+        let mut watch = DivergenceWatch::default();
+        watch.update(config, Some(&apart), true, start);
+        watch.update(
+            config,
+            Some(&snapshot(tank, Some(26.0))),
+            confirmed,
+            start + duration,
+        );
+        assert!(!watch.tripped());
+        assert_eq!(watch.deadline(), None);
+        watch.update(config, Some(&apart), true, start + duration);
+        assert_eq!(watch.deadline(), Some(start + duration * 2));
+    }
+}
+
+async fn heater_readings(subject: &Loop, tank: Option<f32>, sump: Option<f32>, pump: Option<bool>) {
+    if let Some(confirmed) = pump {
+        subject
+            .snapshots
+            .send_modify(|s| s.pumps.return_confirmed = confirmed);
+    }
+    subject.tx.send_replace(Some(snapshot(tank, sump)));
+    tokio::task::yield_now().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn divergence_trips_at_ten_minutes_and_releases_only_with_agreement_and_circulation() {
+    let subject = spawn_loop();
+    for id in HeaterId::ALL {
+        subject
+            .service
+            .set_override(id, OverrideState::On, Some(3600))
+            .unwrap();
+    }
+    for _ in 0..119 {
+        heater_readings(&subject, Some(23.0), Some(26.0), Some(true)).await;
+        tokio::time::advance(Duration::from_secs(5)).await;
+    }
+    heater_readings(&subject, Some(23.0), Some(26.0), Some(true)).await;
+    tokio::time::advance(Duration::from_secs(4)).await;
+    tokio::task::yield_now().await;
+    for id in HeaterId::ALL {
+        assert!(subject.outputs.pin(id), "still heating at 599 seconds");
+    }
+    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    for id in HeaterId::ALL {
+        assert!(!subject.outputs.pin(id));
+        assert_eq!(
+            subject.service.status().get(id).fault,
+            Some(HeaterFault::SensorFault)
+        );
+    }
+    for (tank, pump) in [(Some(24.4), true), (None, true), (Some(24.5), false)] {
+        heater_readings(&subject, tank, Some(26.0), Some(pump)).await;
+        assert!(!subject.outputs.pin(HeaterId::Tank));
+        assert!(!subject.outputs.pin(HeaterId::Sump));
+    }
+    heater_readings(&subject, Some(24.5), Some(26.0), Some(true)).await;
+    for id in HeaterId::ALL {
+        assert!(subject.outputs.pin(id));
+        assert_eq!(subject.service.status().get(id).fault, None);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn fresh_temperatures_alone_cannot_keep_pump_confirmation_alive() {
+    let subject = spawn_loop();
+    heater_readings(&subject, Some(23.0), Some(26.0), Some(true)).await;
+    for _ in 0..121 {
+        tokio::time::advance(Duration::from_secs(5)).await;
+        heater_readings(&subject, Some(23.0), Some(26.0), None).await;
+    }
+    assert!(subject.outputs.pin(HeaterId::Tank));
+    assert_eq!(subject.service.status().tank.fault, None);
 }
 
 #[tokio::test(start_paused = true)]

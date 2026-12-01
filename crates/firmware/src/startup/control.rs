@@ -17,6 +17,7 @@ use aquarium_controller::adapters::outbound::ssr::SsrOutputs;
 use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
 use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
+use aquarium_core::application::heater::HeaterInputs;
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
     PumpService, ReservoirController, ReservoirService,
@@ -24,6 +25,7 @@ use aquarium_core::application::{
 use aquarium_core::domain::flood::FloodProbes;
 use aquarium_core::domain::pump::OperationEvent;
 use aquarium_core::domain::reservoir::FillEvent;
+use aquarium_core::ports::inbound::TelemetryQuery;
 use aquarium_core::ports::outbound::PumpStatusSource;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::{mpsc::UnboundedSender, Notify};
@@ -85,7 +87,11 @@ impl Heaters {
                 (
                     Some(heater_loop(
                         HeaterController::new(outputs, Arc::clone(&self.service)),
-                        store.subscribe_temperature(),
+                        HeaterInputs {
+                            temperatures: store.subscribe_temperature(),
+                            snapshots: store.subscribe(),
+                        },
+                        SETTINGS.heaters.divergence,
                         self.service.change_signal(),
                         Arc::clone(&self.republish),
                         SETTINGS.heaters.watchdog,

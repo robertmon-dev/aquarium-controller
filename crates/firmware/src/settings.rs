@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use aquarium_core::application::heater::Divergence;
 use aquarium_core::application::{PumpTiming, ReservoirTiming};
 use aquarium_core::domain::calibration::{Calibration, PhCalibration};
 use aquarium_core::domain::co2::Co2Settings;
@@ -94,6 +95,7 @@ pub struct PumpControlSettings {
 #[derive(Debug)]
 pub struct HeaterControlSettings {
     pub defaults: HeaterSettings,
+    pub divergence: Divergence,
     pub watchdog: Duration,
 }
 
@@ -246,6 +248,10 @@ impl Settings {
                     cutoff_celsius: 30.0,
                 },
                 watchdog: Duration::from_secs(6),
+                divergence: Divergence {
+                    celsius: 2.0,
+                    duration: Duration::from_secs(600),
+                },
             },
             reservoir: ReservoirControlSettings {
                 contacts: [Contact::NormallyOpen; 4],

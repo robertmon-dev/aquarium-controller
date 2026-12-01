@@ -1,3 +1,8 @@
+mod divergence;
+
+pub use divergence::Divergence;
+use divergence::DivergenceWatch;
+
 use super::sleep_until_some;
 use super::stored_record::StoredRecord;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,6 +16,7 @@ use crate::domain::heater::{
     decide, validate_override, Decision, HeaterFault, HeaterId, HeaterMode, HeaterSettings,
     HeaterSettingsPatch, HeaterStatus, HeatersStatus, OverrideState,
 };
+use crate::domain::metrics::TankTelemetryDto;
 use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 use crate::ports::outbound::StorageFaultSource;
@@ -275,6 +281,7 @@ pub struct HeaterController<O, P> {
     levels: [bool; 2],
     uncertain: [bool; 2],
     cross_cutoff: [bool; 2],
+    divergence: DivergenceWatch,
 }
 
 impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
@@ -285,6 +292,7 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             levels: [false; 2],
             uncertain: [false; 2],
             cross_cutoff: [false; 2],
+            divergence: DivergenceWatch::default(),
         }
     }
 
@@ -295,14 +303,21 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
         for id in HeaterId::ALL {
             let own = sample.and_then(|sample| reading(sample, id));
             let other = sample.and_then(|sample| reading(sample, id.other()));
-            let decision = decide(
-                own,
-                settings.zone(id),
-                settings.cutoff_celsius,
-                self.service.active_override(id),
-                self.service.is_on(id),
-                other,
-            );
+            let decision = if self.divergence.tripped() {
+                Decision {
+                    on: false,
+                    fault: Some(HeaterFault::SensorFault),
+                }
+            } else {
+                decide(
+                    own,
+                    settings.zone(id),
+                    settings.cutoff_celsius,
+                    self.service.active_override(id),
+                    self.service.is_on(id),
+                    other,
+                )
+            };
 
             let cross_cutoff = decision.fault == Some(HeaterFault::OverTemperature)
                 && own.is_some_and(|value| value < settings.cutoff_celsius);
@@ -418,9 +433,15 @@ pub async fn probe_heaters(outputs: &mut impl HeaterOutputs, period: Duration) -
 
 const OUTPUT_RETRY: Duration = Duration::from_secs(1);
 
+pub struct HeaterInputs {
+    pub temperatures: watch::Receiver<Option<TemperatureSample>>,
+    pub snapshots: watch::Receiver<TankTelemetryDto>,
+}
+
 pub async fn heater_loop<O, P>(
     mut controller: HeaterController<O, P>,
-    mut samples: watch::Receiver<Option<TemperatureSample>>,
+    mut inputs: HeaterInputs,
+    divergence: Divergence,
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
     watchdog: Duration,
@@ -429,7 +450,8 @@ pub async fn heater_loop<O, P>(
     O: HeaterOutputs,
     P: HeaterPersistence,
 {
-    let mut latest: Option<TemperatureSample> = None;
+    let mut confirmed_until = None;
+    let mut snapshots_open = true;
     let mut stale_at = Some(Instant::now() + watchdog);
     let mut ticker = tokio::time::interval(OUTPUT_RETRY);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -437,24 +459,37 @@ pub async fn heater_loop<O, P>(
     loop {
         heartbeat.fetch_add(1, Ordering::Relaxed);
 
-        let wake_at = [stale_at, controller.service.next_override_expiry()]
+        let announce_at = [stale_at, controller.service.next_override_expiry()]
             .into_iter()
             .flatten()
             .min();
 
+        let wake_at = [
+            announce_at,
+            confirmed_until,
+            controller.divergence.deadline(),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        let previous_confirmation = confirmed_until;
         let announce = tokio::select! {
             biased;
-            received = samples.changed() => {
+            received = inputs.snapshots.changed(), if snapshots_open => {
+                snapshots_open = received.is_ok();
+                confirmed_until = (snapshots_open && inputs.snapshots.borrow_and_update().pumps.return_confirmed)
+                    .then(|| Instant::now() + watchdog);
+                false
+            }
+            received = inputs.temperatures.changed() => {
                 if received.is_err() {
                     controller.tick(None);
                     return;
                 }
-
-                latest = *samples.borrow_and_update();
                 false
             }
             () = api_changed.notified() => true,
-            () = sleep_until_some(wake_at) => true,
+            () = sleep_until_some(wake_at) => false,
             _ = ticker.tick() => {
                 if !controller.retrying() {
                     continue;
@@ -464,10 +499,19 @@ pub async fn heater_loop<O, P>(
         };
 
         let now = Instant::now();
+        if stale_at.is_some_and(|at| now >= at) || previous_confirmation.is_some_and(|at| now >= at)
+        {
+            controller.divergence.interrupt();
+        }
+        confirmed_until = confirmed_until.filter(|at| now < *at);
+        let latest = *inputs.temperatures.borrow_and_update();
         let fresh = latest.filter(|sample| now < sample.measured_at + watchdog);
         stale_at = fresh.map(|sample| sample.measured_at + watchdog);
 
-        if controller.tick(fresh.as_ref()) || announce {
+        controller
+            .divergence
+            .update(divergence, fresh.as_ref(), confirmed_until.is_some(), now);
+        if controller.tick(fresh.as_ref()) || announce || announce_at.is_some_and(|at| now >= at) {
             republish.notify_one();
         }
     }
