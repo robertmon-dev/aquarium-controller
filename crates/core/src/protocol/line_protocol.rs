@@ -133,6 +133,10 @@ fn health(snapshot: &TankTelemetryDto) -> Fields {
     fields.integer("uptime_s", snapshot.system_health.uptime_seconds);
     fields.optional_integer("rssi_dbm", snapshot.system_health.wifi_rssi_dbm);
     fields.integer("free_heap_kb", snapshot.system_health.free_heap_kb);
+    fields.integer(
+        "storage_faults",
+        snapshot.system_health.storage_records.len(),
+    );
     fields.string("mode", mode_name(&snapshot.system_mode));
     fields.boolean("leak", snapshot.leak_detected);
     fields.boolean("flood_latched", snapshot.flood.latched);

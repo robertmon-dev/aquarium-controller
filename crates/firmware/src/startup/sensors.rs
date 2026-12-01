@@ -108,10 +108,13 @@ pub(super) fn calibration(
             .context("Failed to open the calibration namespace in NVS")?,
     ));
 
+    let active = calibration.calibration();
     info!(
-        makeup_tank_celsius = calibration.calibration().makeup_tank_celsius,
-        tds_factor = calibration.calibration().tds_factor,
-        "Calibration loaded"
+        makeup_tank_celsius = active.value.makeup_tank_celsius,
+        tds_factor = active.value.tds_factor,
+        ph_trusted = active.ph_trusted,
+        tds_trusted = active.tds_trusted,
+        "Calibration settings"
     );
     Ok(calibration)
 }

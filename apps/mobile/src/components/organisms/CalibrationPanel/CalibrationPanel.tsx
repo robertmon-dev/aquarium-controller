@@ -6,6 +6,7 @@ import {
   usePatchCalibration,
   useProbeVoltages,
   useTelemetry,
+  type Calibration,
   type CalibrationFormValues,
   type ParsedCalibrationForm,
   type Transport,
@@ -16,6 +17,7 @@ import {
   describeCalibrationFailure,
   EM_DASH,
   formatPh,
+  hasCalibrationStorageFault,
   probeAge,
   probeStability,
   tdsFactorFromReference,
@@ -43,6 +45,8 @@ export const CalibrationPanel = ({
 }): ReactNode => {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [tdsReferenceCalibration, setTdsReferenceCalibration] =
+    useState<Calibration | null>(null);
 
   const calibration = useCalibration(transport);
   const probes = useProbeVoltages(transport, { enabled: open });
@@ -88,6 +92,8 @@ export const CalibrationPanel = ({
   };
 
   const reportedPpm = telemetry.data?.tds.ppm ?? null;
+  const rawReferencePpm = probes.data?.tds_reference_ppm ?? null;
+  const comparisonPpm = rawReferencePpm ?? reportedPpm;
 
   const tdsLive: LiveProbe = {
     volts: probes.data?.tds ?? null,
@@ -113,34 +119,43 @@ export const CalibrationPanel = ({
 
   const onReferenceEntered = (referencePpm: string) => {
     const reference = Number(referencePpm.replace(",", "."));
-    const currentFactor = calibration.data?.tds_factor;
+    const currentFactor =
+      rawReferencePpm === null ? calibration.data?.tds_factor : 1;
 
     const ageSeconds = probes.data
       ? probeAge(probes.data.sampled_at_epoch_s, nowEpochSeconds())
       : null;
     if (
-      reportedPpm === null ||
+      comparisonPpm === null ||
       currentFactor === undefined ||
-      !canUseTdsReading({ reportedPpm, ageSeconds })
+      !canUseTdsReading({ reportedPpm: comparisonPpm, ageSeconds })
     ) {
       return;
     }
 
     const factor = tdsFactorFromReference({
-      reportedPpm,
+      reportedPpm: comparisonPpm,
       currentFactor,
       referencePpm: reference,
     });
 
     if (factor === null) return;
 
+    setTdsReferenceCalibration(
+      rawReferencePpm === null ? null : (calibration.data ?? null),
+    );
     setValue("tdsFactor", factor.toFixed(3), { shouldValidate: true });
   };
 
   const onSave = handleSubmit(async (values) => {
     if (!calibration.data) return;
 
-    await save.mutateAsync(toCalibrationPatch(values, calibration.data));
+    const patch = toCalibrationPatch(values, calibration.data);
+    if (tdsReferenceCalibration === calibration.data) {
+      patch.tds_factor = values.tdsFactor;
+    }
+    await save.mutateAsync(patch);
+    setTdsReferenceCalibration(null);
   });
 
   if (!open) {
@@ -156,6 +171,10 @@ export const CalibrationPanel = ({
   return (
     <Card variant="outlined" padding="md" width="full">
       <View style={{ gap: spacing.sm }}>
+        {hasCalibrationStorageFault(telemetry.data) ? (
+          <Alert variant="warning">{t("storage.calibrationNotLoaded")}</Alert>
+        ) : null}
+
         <PhSection
           control={control}
           live={phLive}
@@ -166,7 +185,7 @@ export const CalibrationPanel = ({
         <TdsSection
           control={control}
           live={tdsLive}
-          reportedPpm={reportedPpm}
+          reportedPpm={comparisonPpm}
           onReferenceEntered={onReferenceEntered}
         />
 

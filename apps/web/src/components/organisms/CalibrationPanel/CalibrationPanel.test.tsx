@@ -27,14 +27,20 @@ function json(body: unknown): Response {
   });
 }
 
-function transportWith(probeVolts: number | null): {
-  transport: Transport;
-  fetchImpl: ReturnType<typeof vi.fn>;
-} {
-  const fetchImpl = vi.fn((url: string) => {
+function transportWith(
+  probeVolts: number | null,
+  tdsReferencePpm?: number,
+  calibrationUnread = false,
+) {
+  const fetchImpl = vi.fn<Transport["fetchImpl"]>((url) => {
     if (url.endsWith("/api/probe")) {
       return Promise.resolve(
-        json({ ph: probeVolts, tds: 0.9, sampled_at_epoch_s: 1_750_000_000 }),
+        json({
+          ph: probeVolts,
+          tds: 0.9,
+          tds_reference_ppm: tdsReferencePpm,
+          sampled_at_epoch_s: 1_750_000_000,
+        }),
       );
     }
 
@@ -45,6 +51,14 @@ function transportWith(probeVolts: number | null): {
     return Promise.resolve(
       json({
         timestamp_epoch_s: 1_750_000_000,
+        system_health: {
+          uptime_seconds: 1,
+          wifi_rssi_dbm: null,
+          free_heap_kb: 100,
+          storage_records: calibrationUnread
+            ? [{ record: "cal_rec", state: "damaged" }]
+            : [],
+        },
         co2: {
           current_ph: 6.85,
           ph_electrode_health: 0.94,
@@ -55,7 +69,10 @@ function transportWith(probeVolts: number | null): {
           ph_latched: false,
           available: true,
         },
-        tds: { ppm: 400, ec_us_cm: 800 },
+        tds:
+          tdsReferencePpm === undefined
+            ? { ppm: 400, ec_us_cm: 800 }
+            : { ppm: null, ec_us_cm: null },
       }),
     );
   });
@@ -116,6 +133,13 @@ function renderPanel(transport: Transport) {
 describe("CalibrationPanel", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows the recovery notice for an incomplete calibration", async () => {
+    const { transport } = transportWith(1.52, undefined, true);
+    renderPanel(transport);
+    fireEvent.click(await screen.findByText("calibrate probes"));
+    expect(await screen.findByText(/Probe calibration is incomplete/)).toBeTruthy();
   });
 
   it("captures a stable reading the device is still refreshing", async () => {
@@ -246,5 +270,38 @@ describe("CalibrationPanel", () => {
     await waitFor(() =>
       expect(screen.getByText("probe not connected")).toBeTruthy(),
     );
+  });
+
+  it("restores TDS from a fresh diagnostic even when its factor equals the default", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_750_000_001_000);
+    const { transport, fetchImpl } = transportWith(1.52, 400);
+    renderPanel(transport);
+    fireEvent.click(await screen.findByText("calibrate probes"));
+
+    const factor =
+      await screen.findByLabelText<HTMLInputElement>("correction factor");
+    await waitFor(() => expect(Number(factor.value)).toBe(1));
+    fireEvent.change(screen.getByLabelText("reference solution ppm"), {
+      target: { value: "400" },
+    });
+    const calculate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "fills in the factor from the current reading",
+    });
+    await waitFor(() => expect(calculate.disabled).toBe(false));
+    fireEvent.click(calculate);
+    fireEvent.click(screen.getByRole("button", { name: "save calibration" }));
+
+    await waitFor(() => {
+      const request = fetchImpl.mock.calls.find(
+        ([, init]) => init?.method === "PATCH",
+      );
+      expect(request).toBeDefined();
+      expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+        ph: null,
+        makeup_tank_celsius: null,
+        tds_factor: 1,
+      });
+    });
   });
 });

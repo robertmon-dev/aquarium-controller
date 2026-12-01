@@ -42,13 +42,19 @@ async fn the_last_sampled_voltages_are_served() {
     LocalSet::new()
         .run_until(async {
             let store = Arc::new(InMemoryTelemetryStore::new());
-            store.publish_volts(Some(1.52), Some(0.91), 1_750_000_000);
+            store.publish_volts(ProbeVoltagesDto {
+                ph: Some(1.52),
+                tds: Some(0.91),
+                tds_reference_ppm: Some(315.0),
+                sampled_at_epoch_s: 1_750_000_000,
+            });
 
             let addr = start(Arc::clone(&store)).await;
             let probes = parse(&raw(addr, &get(PATH, Some(TOKEN))).await);
 
             assert!((probes.ph.expect("a pH voltage") - 1.52).abs() < 1e-4);
             assert!((probes.tds.expect("a TDS voltage") - 0.91).abs() < 1e-4);
+            assert_eq!(probes.tds_reference_ppm, Some(315.0));
             assert_eq!(probes.sampled_at_epoch_s, 1_750_000_000);
         })
         .await;
@@ -59,7 +65,11 @@ async fn a_disconnected_probe_is_served_as_null_not_as_zero() {
     LocalSet::new()
         .run_until(async {
             let store = Arc::new(InMemoryTelemetryStore::new());
-            store.publish_volts(None, Some(0.91), 1_750_000_000);
+            store.publish_volts(ProbeVoltagesDto {
+                tds: Some(0.91),
+                sampled_at_epoch_s: 1_750_000_000,
+                ..ProbeVoltagesDto::NEVER_SAMPLED
+            });
 
             let addr = start(Arc::clone(&store)).await;
             let response = raw(addr, &get(PATH, Some(TOKEN))).await;

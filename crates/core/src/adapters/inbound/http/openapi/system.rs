@@ -5,7 +5,7 @@ use crate::domain::metrics::SystemHealthDto;
     path = "/api/health",
     tag = "system",
     summary = "Device health",
-    description = "Uptime, WiFi RSSI and free heap: the `system_health` block of the telemetry snapshot.",
+    description = "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap and the current unreadable or damaged NVS records.",
     responses((status = 200, description = "Device health", body = SystemHealthDto))
 )]
 pub(super) fn get_health() {}

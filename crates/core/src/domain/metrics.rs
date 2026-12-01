@@ -5,6 +5,7 @@ use super::heater::HeatersStatus;
 use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
 use super::reservoir::ReservoirTelemetry;
+use crate::domain::storage::StorageRecordDto;
 use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 use std::fmt;
@@ -191,6 +192,7 @@ impl TankTelemetryDto {
                 uptime_seconds: 0,
                 wifi_rssi_dbm: None,
                 free_heap_kb: 0,
+                storage_records: Vec::new(),
             },
             temperature: TemperatureMetricsDto {
                 tank_celsius: None,
@@ -309,6 +311,10 @@ pub struct ProbeVoltagesDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub tds: Option<f32>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub tds_reference_ppm: Option<f32>,
+
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub sampled_at_epoch_s: u64,
 }
@@ -317,6 +323,7 @@ impl ProbeVoltagesDto {
     pub const NEVER_SAMPLED: Self = Self {
         ph: None,
         tds: None,
+        tds_reference_ppm: None,
         sampled_at_epoch_s: 0,
     };
 }
@@ -353,6 +360,12 @@ pub struct SystemHealthDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub wifi_rssi_dbm: Option<i8>,
     pub free_heap_kb: u32,
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "ts-export",
+        ts(optional, as = "Option<Vec<StorageRecordDto>>")
+    )]
+    pub storage_records: Vec<StorageRecordDto>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

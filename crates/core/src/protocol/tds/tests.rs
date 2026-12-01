@@ -162,6 +162,21 @@ fn a_cold_sample_inflates_the_reading_enough_to_leave_the_board_range() {
 }
 
 #[test]
+fn a_reference_can_calibrate_a_raw_value_above_the_measurement_range() {
+    let voltage = 1.5;
+    let temperature = Calibration::MIN_MAKEUP_CELSIUS;
+    let reference = reference_ppm(voltage, temperature).unwrap();
+    assert!(reference > Tds::MAX_PLAUSIBLE_PPM);
+    assert!(matches!(
+        convert(voltage, temperature, 1.0),
+        Err(TdsError::OutOfRange(_))
+    ));
+    let corrected = convert(voltage, temperature, 600.0 / reference).unwrap();
+    assert_close(corrected.ppm.as_ppm(), 600.0);
+    assert!(reference_ppm(BOARD_MAX_VOLTS + 0.01, temperature).is_err());
+}
+
+#[test]
 fn a_strongly_negative_voltage_is_a_fault_not_an_empty_tank() {
     assert!(matches!(
         convert(-1.0, 25.0, 1.0),

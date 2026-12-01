@@ -8,6 +8,7 @@ use tokio::task::LocalSet;
 
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::domain::metrics::{TankTelemetryDto, WaterLevelMetricsDto};
+use aquarium_core::domain::storage::{RecordFault, StorageRecordDto};
 use aquarium_core::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use aquarium_core::ports::outbound::TelemetrySink;
 
@@ -44,11 +45,26 @@ async fn telemetry_with_a_valid_token_returns_the_snapshot() {
 async fn health_with_a_valid_token_returns_system_health() {
     LocalSet::new()
         .run_until(async {
-            let addr = start(Arc::new(InMemoryTelemetryStore::new())).await;
+            let store = Arc::new(InMemoryTelemetryStore::new());
+            let mut snapshot = TankTelemetryDto::empty();
+            snapshot.system_health.storage_records = vec![StorageRecordDto {
+                record: "cal_rec".into(),
+                state: RecordFault::Damaged,
+            }];
+            store.publish(snapshot);
+            let addr = start(store).await;
             let response = raw(addr, &get("/api/health", Some(TOKEN))).await;
 
             assert!(response.starts_with("HTTP/1.1 200"), "got: {response}");
             assert!(response.contains("free_heap_kb"), "got: {response}");
+            let (_, body) = response.split_once("\r\n\r\n").unwrap();
+            let health: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(
+                health["storage_records"],
+                serde_json::json!([
+                    { "record": "cal_rec", "state": "damaged" }
+                ])
+            );
         })
         .await;
 }

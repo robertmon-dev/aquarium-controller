@@ -240,23 +240,26 @@ fn a_fresh_telemetry_store_reports_that_nothing_was_sampled_yet() {
 fn the_telemetry_store_hands_back_the_last_published_voltages() {
     let store = InMemoryTelemetryStore::new();
 
-    store.publish_volts(Some(1.52), Some(0.91), 1_750_000_000);
+    let sample = ProbeVoltagesDto {
+        ph: Some(1.52),
+        tds: Some(0.91),
+        sampled_at_epoch_s: 1_750_000_000,
+        ..ProbeVoltagesDto::NEVER_SAMPLED
+    };
+    store.publish_volts(sample);
 
-    assert_eq!(
-        store.probe_voltages(),
-        ProbeVoltagesDto {
-            ph: Some(1.52),
-            tds: Some(0.91),
-            sampled_at_epoch_s: 1_750_000_000,
-        }
-    );
+    assert_eq!(store.probe_voltages(), sample);
 }
 
 #[test]
 fn a_missing_probe_is_published_as_absent_rather_than_zero() {
     let store = InMemoryTelemetryStore::new();
 
-    store.publish_volts(None, Some(0.91), 1_750_000_000);
+    store.publish_volts(ProbeVoltagesDto {
+        tds: Some(0.91),
+        sampled_at_epoch_s: 1_750_000_000,
+        ..ProbeVoltagesDto::NEVER_SAMPLED
+    });
 
     let read = store.probe_voltages();
 
@@ -268,8 +271,16 @@ fn a_missing_probe_is_published_as_absent_rather_than_zero() {
 fn publishing_voltages_replaces_the_previous_sample() {
     let store = InMemoryTelemetryStore::new();
 
-    store.publish_volts(Some(1.50), None, 10);
-    store.publish_volts(Some(1.51), None, 12);
+    store.publish_volts(ProbeVoltagesDto {
+        ph: Some(1.50),
+        sampled_at_epoch_s: 10,
+        ..ProbeVoltagesDto::NEVER_SAMPLED
+    });
+    store.publish_volts(ProbeVoltagesDto {
+        ph: Some(1.51),
+        sampled_at_epoch_s: 12,
+        ..ProbeVoltagesDto::NEVER_SAMPLED
+    });
 
     assert_eq!(store.probe_voltages().sampled_at_epoch_s, 12);
     assert_eq!(store.probe_voltages().ph, Some(1.51));
@@ -279,7 +290,15 @@ fn publishing_voltages_replaces_the_previous_sample() {
 fn voltages_published_through_an_arc_reach_the_store() {
     let store = Arc::new(InMemoryTelemetryStore::new());
 
-    ProbeVoltageSink::publish_volts(&store, Some(1.49), Some(0.80), 7);
+    ProbeVoltageSink::publish_volts(
+        &store,
+        ProbeVoltagesDto {
+            ph: Some(1.49),
+            tds: Some(0.80),
+            sampled_at_epoch_s: 7,
+            ..ProbeVoltagesDto::NEVER_SAMPLED
+        },
+    );
 
     assert_eq!(store.probe_voltages().ph, Some(1.49));
 }

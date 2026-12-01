@@ -162,6 +162,26 @@ describe("assertTelemetry", () => {
 
   it("accepts a snapshot carrying the fields the app reads", () => {
     expect(assertTelemetry(valid).timestamp_epoch_s).toBe(1);
+    expect(assertTelemetry(valid).system_health.storage_records).toBeUndefined();
+  });
+
+  it("keeps storage record names and falls back to unreadable for a new state", () => {
+    const first = { record: "cal_rec", state: "damaged" };
+    const snapshot = {
+      ...valid,
+      system_health: {
+        ...valid.system_health,
+        storage_records: [
+          first,
+          { record: "future_record", state: "future_state" },
+        ],
+      },
+    };
+
+    expect(assertTelemetry(snapshot).system_health.storage_records).toEqual([
+      first,
+      { record: "future_record", state: "unreadable" },
+    ]);
   });
 
   it("accepts an unreadable wifi signal as null", () => {

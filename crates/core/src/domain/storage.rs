@@ -15,3 +15,21 @@ pub struct StorageFault {
     pub record: &'static str,
     pub fault: RecordFault,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct StorageRecordDto {
+    pub record: String,
+    pub state: RecordFault,
+}
+
+impl From<StorageFault> for StorageRecordDto {
+    fn from(fault: StorageFault) -> Self {
+        Self {
+            record: fault.record.to_owned(),
+            state: fault.fault,
+        }
+    }
+}

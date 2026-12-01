@@ -185,6 +185,27 @@ export const en = {
     pl: "Polski",
   },
 
+  storage: {
+    title: "Saved data unavailable",
+    body: "The device could not load some saved data ({{records}}). Related functions may be limited until the data is recovered or saved again.",
+    overridesLost: "Saved pump overrides may be unavailable. Check the return pump and UV modes.",
+    calibrationNotLoaded: "Probe calibration is incomplete. Save the missing pH buffer settings or TDS factor to restore the corresponding reading.",
+    record: {
+      heat_rec: "heater settings",
+      light_rec: "lighting palette",
+      cal_rec: "probe calibration",
+      co2_settings: "CO₂ settings",
+      co2_lockout: "CO₂ lockout",
+      pump_cfg: "pump settings",
+      pump_ovr: "pump overrides",
+      pump_op: "pump operation checkpoint",
+      pump_rt: "pump runtime counters",
+      pump_last: "pump history",
+      pump_hold: "return pump hold",
+      res_cfg: "barrel settings",
+      res_rt: "barrel runtime counters",
+    },
+  },
   telemetry: {
     loading: "fetching snapshot…",
     failedTitle: "telemetry failed",

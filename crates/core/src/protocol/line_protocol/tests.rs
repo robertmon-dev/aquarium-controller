@@ -10,6 +10,7 @@ use crate::domain::reservoir::{
     FillEvent, FillFault, FillPhase, FillRecord, FillResult, FillTrigger, ReservoirTelemetry,
     RunningMarker,
 };
+use crate::domain::storage::{RecordFault, StorageRecordDto};
 use crate::domain::sump_light::SumpLightStatus;
 use crate::domain::water::{ExpanderState, ExpanderStatus};
 
@@ -338,6 +339,28 @@ fn the_leak_flag_and_water_sensor_health_ride_on_the_health_line() {
 
     assert!(health.contains("leak=true"), "got: {health}");
     assert!(health.contains("water_healthy=false"), "got: {health}");
+    assert!(health.contains("storage_faults=0i"), "got: {health}");
+}
+
+#[test]
+fn the_health_line_counts_unreadable_and_damaged_records() {
+    let mut dto = populated();
+    dto.system_health.storage_records = vec![
+        StorageRecordDto {
+            record: "pump_ovr".into(),
+            state: RecordFault::Unreadable,
+        },
+        StorageRecordDto {
+            record: "cal_rec".into(),
+            state: RecordFault::Damaged,
+        },
+    ];
+    let encoded = encode(&dto).expect("encodes");
+    let health = encoded
+        .lines()
+        .find(|line| line.starts_with("aquarium_health "))
+        .unwrap();
+    assert!(health.contains("storage_faults=2i"), "got: {health}");
 }
 
 #[test]

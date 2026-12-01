@@ -230,3 +230,36 @@ async fn a_missing_ph_probe_publishes_an_empty_sample() {
 
     assert_eq!(sink.ph.lock().unwrap()[0].ph, None);
 }
+
+#[tokio::test]
+async fn only_trusted_probes_publish_calibrated_samples() {
+    for (ph_trusted, tds_trusted) in [(false, false), (true, false), (false, true)] {
+        let sink = RecordingSink::default();
+        let mut calibration = FakeCalibration::standard();
+        calibration.0.ph_trusted = ph_trusted;
+        calibration.0.tds_trusted = tds_trusted;
+        let mut subject = analog_subject(
+            &sink,
+            FakeReader::healthy(),
+            FakeAnalog {
+                ph_volts: Some(CAL.neutral_volts),
+                tds_volts: Some(1.0),
+            },
+            calibration,
+        );
+        subject.sample().await;
+
+        let snapshot = sink.last();
+        assert_eq!(snapshot.co2.current_ph.is_some(), ph_trusted);
+        assert_eq!(snapshot.co2.ph_electrode_health.is_some(), ph_trusted);
+        assert_eq!(snapshot.tds.ppm.is_some(), tds_trusted);
+        assert_eq!(snapshot.tds.ec_us_cm.is_some(), tds_trusted);
+        assert_eq!(sink.ph.lock().unwrap()[0].ph, snapshot.co2.current_ph);
+        assert_eq!(sink.tds.lock().unwrap()[0].ppm, snapshot.tds.ppm);
+        let volts = sink.last_volts();
+        assert_eq!(volts.ph, Some(CAL.neutral_volts));
+        assert_eq!(volts.tds, Some(1.0));
+        let reference = tds::convert(1.0, 25.0, 1.0).unwrap().ppm.as_ppm();
+        assert_eq!(volts.tds_reference_ppm, (!tds_trusted).then_some(reference));
+    }
+}

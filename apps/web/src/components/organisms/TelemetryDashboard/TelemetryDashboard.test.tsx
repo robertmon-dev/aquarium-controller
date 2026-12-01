@@ -120,6 +120,18 @@ describe("TelemetryDashboard", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("names known and unknown storage records and warns about pump overrides", async () => {
+    const dto = snapshot();
+    dto.system_health.storage_records = [
+      { record: "pump_ovr", state: "unreadable" },
+      { record: "future_record", state: "damaged" },
+    ];
+    renderDashboard(dto);
+
+    expect(await screen.findByText(/pump overrides, future_record/)).toBeTruthy();
+    expect(screen.getByText(/Check the return pump and UV modes/)).toBeTruthy();
+  });
+
   it("puts the co2 card it is given into the grid", async () => {
     render(
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>

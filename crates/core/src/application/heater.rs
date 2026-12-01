@@ -13,6 +13,7 @@ use crate::domain::heater::{
 };
 use crate::domain::storage::StorageFault;
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
+use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{
     HeaterOutputs, HeaterPersistence, HeaterStatusSource, RecordError, TemperatureSample,
 };
@@ -156,6 +157,12 @@ fn load_valid(persistence: &impl HeaterPersistence) -> Result<Option<HeaterSetti
         )),
         other => Ok(other),
     })
+}
+
+impl<P: HeaterPersistence> StorageFaultSource for HeaterService<P> {
+    fn storage_faults(&self) -> Vec<StorageFault> {
+        Self::storage_faults(self)
+    }
 }
 
 impl<P: HeaterPersistence> HeaterControl for HeaterService<P> {

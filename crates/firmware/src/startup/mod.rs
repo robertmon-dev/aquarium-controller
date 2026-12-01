@@ -141,28 +141,38 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     );
     let analog = i2c.and_then(sensors::analog);
     let collector = if components.telemetry.is_initialized() {
-        Some(TelemetryCollector::new(
-            TelemetrySources {
-                temperature,
-                clock: Arc::clone(&clock),
-                health: EspSystemHealth,
-                lighting: Arc::clone(&lighting.service),
-                levels: Arc::clone(&levels),
-                analog,
-                calibration: Arc::clone(&calibration),
-                heaters: Arc::clone(&heaters.service),
-                pumps: Arc::clone(&pumps.service),
-                reservoir: Arc::clone(&reservoir.service),
-                sump_light: Arc::clone(&sump_light.service),
-                co2: co2.status_source(),
-            },
-            Arc::clone(&store),
-            TelemetryConfig {
-                target_celsius: SETTINGS.sensors.target_celsius,
-                ph_nominal_volts_per_ph: SETTINGS.sensors.ph.nominal_volts_per_ph,
-                level_stale: SETTINGS.pumps.timing.level_stale,
-            },
-        ))
+        Some(
+            TelemetryCollector::new(
+                TelemetrySources {
+                    temperature,
+                    clock: Arc::clone(&clock),
+                    health: EspSystemHealth,
+                    lighting: Arc::clone(&lighting.service),
+                    levels: Arc::clone(&levels),
+                    analog,
+                    calibration: Arc::clone(&calibration),
+                    heaters: Arc::clone(&heaters.service),
+                    pumps: Arc::clone(&pumps.service),
+                    reservoir: Arc::clone(&reservoir.service),
+                    sump_light: Arc::clone(&sump_light.service),
+                    co2: co2.status_source(),
+                },
+                Arc::clone(&store),
+                TelemetryConfig {
+                    target_celsius: SETTINGS.sensors.target_celsius,
+                    ph_nominal_volts_per_ph: SETTINGS.sensors.ph.nominal_volts_per_ph,
+                    level_stale: SETTINGS.pumps.timing.level_stale,
+                },
+            )
+            .with_storage_sources(vec![
+                heaters.service.clone(),
+                lighting.service.clone(),
+                calibration.clone(),
+                co2.service.clone(),
+                pumps.service.clone(),
+                reservoir.service.clone(),
+            ]),
+        )
     } else {
         None
     };

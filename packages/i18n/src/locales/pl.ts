@@ -187,6 +187,27 @@ export const pl: DeepString<typeof en> = {
     pl: "Polski",
   },
 
+  storage: {
+    title: "Zapisane dane niedostępne",
+    body: "Urządzenie nie wczytało części zapisanych danych ({{records}}). Powiązane funkcje mogą być ograniczone do czasu odczytu lub ponownego zapisu danych.",
+    overridesLost: "Zapisane wymuszenia pomp mogą być niedostępne. Sprawdź tryb pompy powrotnej i UV.",
+    calibrationNotLoaded: "Kalibracja sond jest niepełna. Zapisz brakujące ustawienia buforów pH lub współczynnik TDS, aby przywrócić odpowiedni odczyt.",
+    record: {
+      heat_rec: "ustawienia grzałek",
+      light_rec: "paleta oświetlenia",
+      cal_rec: "kalibracja sond",
+      co2_settings: "ustawienia CO₂",
+      co2_lockout: "blokada CO₂",
+      pump_cfg: "ustawienia pomp",
+      pump_ovr: "wymuszenia pomp",
+      pump_op: "stan operacji pomp",
+      pump_rt: "liczniki pracy pomp",
+      pump_last: "historia pomp",
+      pump_hold: "blokada pompy powrotnej",
+      res_cfg: "ustawienia beczki",
+      res_rt: "liczniki pracy beczki",
+    },
+  },
   telemetry: {
     loading: "pobieranie odczytu…",
     failedTitle: "błąd telemetrii",
