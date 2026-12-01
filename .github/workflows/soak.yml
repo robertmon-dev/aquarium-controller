@@ -16,15 +16,13 @@ jobs:
   soak:
     name: Simulated aquarium soak (one month)
     runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Setup Rust
-        uses: esp-rs/xtensa-toolchain@v1.6
-        with:
-          default: true
-          buildtargets: esp32s3
-          ldproxy: true
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
       - name: Enable caching
         uses: Swatinem/rust-cache@v2
 
