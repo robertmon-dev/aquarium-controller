@@ -126,6 +126,7 @@ Notes:
 * An SSR usually fails shorted, which keeps a heater on regardless of firmware. Keep each heater's own thermostat set 1–2 °C above the target as the last line of defence.
 * Mount the SSRs on a heatsink: the triac drops about 1–1.5 V at load current.
 * **Firmware safeguards.** A heater stays off when its own reading is unavailable or when either zone reports a valid temperature at or above `cutoff_celsius`, even under a manual ON override. If the other probe is unavailable, the heater still uses its own reading. The firmware switches the heater off once its temperature sample is 6 s old, however often telemetry is republished. A timed override ends on time, without waiting for the next reading. A GPIO write the driver refuses is reported as `fault: output_error`. If turning a heater off fails, the status keeps showing it as possibly on and the firmware retries OFF on every tick. Targets, hysteresis and the cutoff live in NVS and are set over `PATCH /api/heaters/settings`. Overrides live in RAM and expire on reboot.
+* With the return pump confirmed running, a difference above 2 °C between the tank and sump probes for 10 continuous minutes turns both heaters off with `sensor_fault`, including under manual ON. A missing reading, a gap at or below 2 °C, or loss of fresh pump confirmation restarts the timer. Once tripped, both heaters stay off until fresh readings are within 1.5 °C with the return pump confirmed running. The timer and fault reset on reboot.
 * Servicing: unplug a heater from its outlet before emptying the chamber it sits in, and keep it unplugged until the chamber is refilled. A manual OFF from the app is not a lockout: it lives in RAM, so a restart or power cut brings the heater back under automatic control, and a dry heater with water still below its probe may switch on.
 * With both temperature probes missing at boot the controller still starts (API, pumps): both heaters stay off with `sensor_fault` and the firmware retries the 1-Wire bus every 5 s, backing off to once a minute, and checks the probes' power mode before trusting their readings again.
 * Enable control with `components.heaters` in `crates/firmware/src/settings.rs`.
@@ -417,6 +418,8 @@ INFLUX_TOKEN="<influx api token>"
 ### Firmware settings
 
 Everything that is not a secret is a `const` in `crates/firmware/src/settings.rs`, evaluated at compile time: per-component modes, the HTTP port (`80`), connection limit and SSE keepalive, sampling intervals, the two DS18B20 ROM addresses, the target temperature, the ADS1115 front-end (address, gain, data rate, sample count, channel assignment), and the water-level polarity and debounce/flap windows.
+
+`heaters.divergence.celsius` (default 2 °C) and `heaters.divergence.duration` (default 600 s) configure the probe disagreement check. Its release threshold is 0.5 °C below the configured difference.
 
 `Settings.timezone` (a POSIX TZ string, default `CET-1CEST,M3.5.0,M10.5.0/3`) sets the local time used by the lighting schedule and the pump cron schedules.
 
