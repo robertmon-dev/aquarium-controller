@@ -267,6 +267,7 @@ pub struct HeaterController<O, P> {
     service: Arc<HeaterService<P>>,
     levels: [bool; 2],
     uncertain: [bool; 2],
+    cross_cutoff: [bool; 2],
 }
 
 impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
@@ -276,6 +277,7 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             service,
             levels: [false; 2],
             uncertain: [false; 2],
+            cross_cutoff: [false; 2],
         }
     }
 
@@ -284,13 +286,30 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
         let mut changed = false;
 
         for id in HeaterId::ALL {
+            let own = sample.and_then(|sample| reading(sample, id));
+            let other = sample.and_then(|sample| reading(sample, id.other()));
             let decision = decide(
-                sample.and_then(|sample| reading(sample, id)),
+                own,
                 settings.zone(id),
                 settings.cutoff_celsius,
                 self.service.active_override(id),
                 self.service.is_on(id),
+                other,
             );
+
+            let cross_cutoff = decision.fault == Some(HeaterFault::OverTemperature)
+                && own.is_some_and(|value| value < settings.cutoff_celsius);
+            let previous = &mut self.cross_cutoff[id.index()];
+            if cross_cutoff && !*previous {
+                tracing::warn!(
+                    heater = id.name(),
+                    probe_zone = id.other().name(),
+                    temperature_celsius = ?other,
+                    cutoff_celsius = settings.cutoff_celsius,
+                    "heater cutoff triggered by the other zone"
+                );
+            }
+            *previous = cross_cutoff;
 
             let output = self.drive(id, decision);
             changed |= self.service.record(id, output.on, output.fault);

@@ -148,7 +148,7 @@ fn tank() -> ZoneSettings {
 }
 
 fn auto(reading: f32, previously_on: bool) -> Decision {
-    decide(Some(reading), tank(), CUTOFF, None, previously_on)
+    decide(Some(reading), tank(), CUTOFF, None, previously_on, None)
 }
 
 #[test]
@@ -180,7 +180,14 @@ fn inside_the_band_the_previous_state_holds() {
 fn a_missing_reading_is_a_sensor_fault() {
     for reading in [None, Some(f32::NAN), Some(f32::INFINITY)] {
         assert_eq!(
-            decide(reading, tank(), CUTOFF, Some(OverrideState::On), true),
+            decide(
+                reading,
+                tank(),
+                CUTOFF,
+                Some(OverrideState::On),
+                true,
+                Some(CUTOFF)
+            ),
             Decision {
                 on: false,
                 fault: Some(HeaterFault::SensorFault)
@@ -192,7 +199,14 @@ fn a_missing_reading_is_a_sensor_fault() {
 #[test]
 fn the_cutoff_beats_a_manual_on() {
     assert_eq!(
-        decide(Some(30.0), tank(), CUTOFF, Some(OverrideState::On), true),
+        decide(
+            Some(CUTOFF),
+            tank(),
+            CUTOFF,
+            Some(OverrideState::On),
+            true,
+            None
+        ),
         Decision {
             on: false,
             fault: Some(HeaterFault::OverTemperature)
@@ -201,9 +215,52 @@ fn the_cutoff_beats_a_manual_on() {
 }
 
 #[test]
+fn only_a_valid_reading_at_or_above_the_cutoff_stops_the_other_zone() {
+    for other in [None, Some(f32::NAN), Some(f32::INFINITY), Some(29.9)] {
+        assert_eq!(
+            decide(Some(24.0), tank(), CUTOFF, None, false, other),
+            Decision {
+                on: true,
+                fault: None
+            },
+        );
+    }
+
+    for other in [CUTOFF, CUTOFF + 0.5] {
+        assert_eq!(
+            decide(Some(24.0), tank(), CUTOFF, None, false, Some(other)),
+            Decision {
+                on: false,
+                fault: Some(HeaterFault::OverTemperature)
+            },
+        );
+    }
+}
+
+#[test]
 fn an_override_beats_the_thermostat() {
-    assert!(decide(Some(29.0), tank(), CUTOFF, Some(OverrideState::On), false).on);
-    assert!(!decide(Some(20.0), tank(), CUTOFF, Some(OverrideState::Off), true).on);
+    assert!(
+        decide(
+            Some(29.0),
+            tank(),
+            CUTOFF,
+            Some(OverrideState::On),
+            false,
+            None
+        )
+        .on
+    );
+    assert!(
+        !decide(
+            Some(20.0),
+            tank(),
+            CUTOFF,
+            Some(OverrideState::Off),
+            true,
+            None
+        )
+        .on
+    );
 }
 
 #[test]
@@ -246,7 +303,14 @@ fn the_cutoff_must_sit_above_the_sump_target() {
 #[test]
 fn a_nan_cutoff_fails_safe() {
     assert_eq!(
-        decide(Some(20.0), tank(), f32::NAN, Some(OverrideState::On), true),
+        decide(
+            Some(20.0),
+            tank(),
+            f32::NAN,
+            Some(OverrideState::On),
+            true,
+            None
+        ),
         Decision {
             on: false,
             fault: Some(HeaterFault::OverTemperature)

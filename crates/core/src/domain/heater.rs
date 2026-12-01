@@ -29,6 +29,13 @@ impl HeaterId {
         }
     }
 
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Tank => Self::Sump,
+            Self::Sump => Self::Tank,
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Tank => "tank",
@@ -236,6 +243,7 @@ pub fn decide(
     cutoff_celsius: f32,
     forced: Option<OverrideState>,
     previously_on: bool,
+    other: Option<f32>,
 ) -> Decision {
     let Some(celsius) = reading.filter(|value| value.is_finite()) else {
         return Decision {
@@ -244,7 +252,8 @@ pub fn decide(
         };
     };
 
-    if celsius >= cutoff_celsius || cutoff_celsius.is_nan() {
+    let other_at_cutoff = other.is_some_and(|value| value.is_finite() && value >= cutoff_celsius);
+    if celsius >= cutoff_celsius || cutoff_celsius.is_nan() || other_at_cutoff {
         return Decision {
             on: false,
             fault: Some(HeaterFault::OverTemperature),
