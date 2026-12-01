@@ -43,7 +43,7 @@ pub(super) fn patch_heater_settings() {}
     path = "/api/heaters/{id}/override",
     tag = "heaters",
     summary = "Force a heater on or off",
-    description = "`on` needs `duration_s` of 1-3600; `off` without one lasts until cleared. A manual `on` never beats the safeguards: at or above the cutoff, or without a temperature reading, the heater stays off and its status says why. Overrides live in RAM.",
+    description = "`on` needs `duration_s` of 1-3600; `off` without one lasts until cleared. A manual `on` is subject to the same safeguards. The heater stays off if its own temperature is unavailable or either zone reports a temperature at or above the cutoff. Status reports the reason. Overrides live in RAM.",
     params(("id" = HeaterId, Path, description = "Heater")),
     request_body = SetHeaterOverrideRequest,
     responses(

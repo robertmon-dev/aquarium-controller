@@ -38,9 +38,12 @@ jobs:
         with:
           default: true
           buildtargets: esp32s3
-          ldproxy: true
+          ldproxy: false
       - name: Enable caching
         uses: Swatinem/rust-cache@v2
+
+      - name: Install ldproxy
+        run: cargo +stable install ldproxy --version 0.3.5 --locked
 
       - name: Format
         run: cargo fmt --all -- --check --color always

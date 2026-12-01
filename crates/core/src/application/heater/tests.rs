@@ -681,6 +681,44 @@ async fn a_fresh_snapshot_drives_the_outputs_and_requests_a_republish() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_other_zones_cutoff_turns_off_an_active_manual_override() {
+    for (id, tank, sump) in [(HeaterId::Tank, 28.0, 30.0), (HeaterId::Sump, 30.0, 28.0)] {
+        let subject = spawn_loop();
+        subject
+            .tx
+            .send_replace(Some(snapshot(Some(28.0), Some(28.0))));
+        expect_republish(&subject.republish).await;
+
+        subject
+            .service
+            .set_override(id, OverrideState::On, Some(60))
+            .unwrap();
+        expect_republish(&subject.republish).await;
+        assert!(subject.outputs.pin(id));
+
+        subject
+            .tx
+            .send_replace(Some(snapshot(Some(tank), Some(sump))));
+        expect_republish(&subject.republish).await;
+        for heater in HeaterId::ALL {
+            assert!(!subject.outputs.pin(heater));
+            assert_eq!(
+                subject.service.status().get(heater).fault,
+                Some(HeaterFault::OverTemperature)
+            );
+        }
+        assert_eq!(subject.service.status().get(id).mode, HeaterMode::ManualOn);
+
+        subject
+            .tx
+            .send_replace(Some(snapshot(Some(29.9), Some(29.9))));
+        expect_republish(&subject.republish).await;
+        assert!(subject.outputs.pin(id));
+        assert_eq!(subject.service.status().get(id).fault, None);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn silence_past_the_watchdog_turns_both_heaters_off() {
     let subject = spawn_loop();
     subject
