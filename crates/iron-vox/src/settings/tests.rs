@@ -1,0 +1,109 @@
+use std::collections::HashMap;
+
+use super::*;
+use crate::dto::NotificationChannel;
+
+fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let map: HashMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    move |name| map.get(name).cloned()
+}
+
+const OBSERVER: &[(&str, &str)] = &[
+    ("REDIS_URL", "redis://redis:6379"),
+    ("INFLUX_URL", "http://influxdb:8086"),
+    ("INFLUX_ORG", "home"),
+    ("INFLUX_BUCKET", "aquarium"),
+];
+
+#[test]
+fn observer_defaults_leave_every_channel_unavailable() {
+    let settings = ObserverSettings::from_vars(vars(OBSERVER)).unwrap();
+    assert_eq!(settings.available, Availability::default());
+    assert_eq!(settings.delivery_attempts, 12);
+    assert_eq!(settings.monitor.poll_interval, Duration::from_secs(30));
+    assert_eq!(
+        settings.monitor.thresholds.outage_after,
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        settings.monitor.thresholds.recovery_after,
+        Duration::from_secs(120)
+    );
+    assert_eq!(
+        settings.influx.endpoint.as_str(),
+        "http://influxdb:8086/api/v2/query"
+    );
+}
+
+#[test]
+fn browser_push_needs_both_the_worker_and_a_public_key() {
+    let mut pairs = OBSERVER.to_vec();
+    pairs.push(("WORKERS", "push"));
+    let without = ObserverSettings::from_vars(vars(&pairs)).unwrap().available;
+    assert!(without.has(NotificationChannel::MobilePush));
+    assert!(!without.has(NotificationChannel::WebPush));
+    pairs.push(("VAPID_PUBLIC_KEY", "public"));
+    let with = ObserverSettings::from_vars(vars(&pairs)).unwrap().available;
+    assert!(with.has(NotificationChannel::WebPush));
+    assert!(!with.has(NotificationChannel::Email));
+}
+
+#[test]
+fn reports_every_problem_at_once() {
+    let error = WorkerSettings::from_vars(vars(&[
+        ("WORKERS", "mail, sms,pigeon"),
+        ("SMS_CONCURRENCY", "0"),
+        ("MAIL_FROM", "a@example.org"),
+    ]))
+    .unwrap_err()
+    .to_string();
+    for expected in [
+        "pigeon",
+        "REDIS_URL",
+        "SENDGRID_API_KEY",
+        "MAIL_TO",
+        "TWILIO_ACCOUNT_SID",
+        "SMS_CONCURRENCY",
+    ] {
+        assert!(error.contains(expected), "{expected} missing in {error}");
+    }
+    assert!(!error.contains("MAIL_FROM"));
+}
+
+#[test]
+fn reads_only_the_secrets_of_enabled_channels() {
+    let settings = WorkerSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("WORKERS", "push"),
+        ("PUSH_CONCURRENCY", "4"),
+    ]))
+    .unwrap();
+    assert!(settings.mail.is_none() && settings.sms.is_none());
+    let push = settings.push.unwrap();
+    assert_eq!(push.concurrency, 4);
+    assert!(push.vapid.is_none());
+}
+
+#[test]
+fn vapid_key_and_subject_come_together() {
+    let error = WorkerSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("WORKERS", "push"),
+        ("VAPID_PRIVATE_KEY", "private"),
+    ]))
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("VAPID_SUBJECT"));
+}
+
+#[test]
+fn debug_output_hides_secrets() {
+    let mut pairs = OBSERVER.to_vec();
+    pairs.push(("INFLUX_READ_TOKEN", "very-secret"));
+    pairs.push(("API_TOKEN", "also-secret"));
+    let printed = format!("{:?}", ObserverSettings::from_vars(vars(&pairs)).unwrap());
+    assert!(!printed.contains("secret"));
+}

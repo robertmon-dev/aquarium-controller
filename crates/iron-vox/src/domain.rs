@@ -29,3 +29,9 @@ impl Telemetry {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct Thresholds {
+    pub outage_after: std::time::Duration,
+    pub recovery_after: std::time::Duration,
+}

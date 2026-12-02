@@ -67,6 +67,25 @@ impl QueuedNotification {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Availability {
+    pub email: bool,
+    pub sms: bool,
+    pub mobile_push: bool,
+    pub web_push: bool,
+}
+
+impl Availability {
+    pub fn has(self, channel: NotificationChannel) -> bool {
+        match channel {
+            NotificationChannel::Email => self.email,
+            NotificationChannel::Sms => self.sms,
+            NotificationChannel::MobilePush => self.mobile_push,
+            NotificationChannel::WebPush => self.web_push,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;
 

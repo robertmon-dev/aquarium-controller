@@ -3,6 +3,8 @@ use std::sync::Arc;
 use bullmq::options::RedisConnectionOptions;
 use bullmq::worker::WorkerEvent;
 use bullmq::{Job, Worker, WorkerOptions};
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 
 use crate::dto::{QueuedNotification, MAIL_JOB};
 use crate::ports::Delivery;
@@ -10,6 +12,7 @@ use crate::ports::Delivery;
 pub async fn start_worker(
     connection: RedisConnectionOptions,
     queue: &'static str,
+    concurrency: usize,
     delivery: impl Delivery + Send + Sync + 'static,
 ) -> bullmq::Result<Worker> {
     let delivery = Arc::new(delivery);
@@ -40,27 +43,54 @@ pub async fn start_worker(
                 Ok(serde_json::Value::Null)
             }
         },
-        WorkerOptions::new().connection(connection),
+        WorkerOptions::new()
+            .connection(connection)
+            .concurrency(concurrency),
     )
     .await
 }
 
+const CLOSE_TIMEOUT_MS: u64 = 15_000;
+
+pub type Running = (&'static str, Worker);
+
 pub async fn run_until_shutdown(
-    worker: Worker,
-    stop: tokio_util::sync::CancellationToken,
+    workers: Vec<Running>,
+    stop: CancellationToken,
 ) -> anyhow::Result<()> {
-    loop {
+    if workers.is_empty() {
+        stop.cancelled().await;
+        return Ok(());
+    }
+    let halt = stop.child_token();
+    let mut watchers = JoinSet::new();
+    for (queue, worker) in workers {
+        watchers.spawn(watch(queue, worker, halt.clone()));
+    }
+    let mut result = Ok(());
+    while let Some(joined) = watchers.join_next().await {
+        halt.cancel();
+        result = result.and(joined.map_err(anyhow::Error::from).and_then(|r| r));
+    }
+    result
+}
+
+async fn watch(queue: &'static str, worker: Worker, halt: CancellationToken) -> anyhow::Result<()> {
+    let unexpected = loop {
         tokio::select! {
             biased;
-            _ = stop.cancelled() => break,
+            _ = halt.cancelled() => break false,
             event = worker.next_event() => match event {
-                Some(WorkerEvent::Failed { job_id, error }) => eprintln!("Notification job {job_id}: {error}"),
-                Some(WorkerEvent::Error(error)) => eprintln!("Notification worker: {error}"),
-                Some(WorkerEvent::Closed) | None => break,
+                Some(WorkerEvent::Failed { job_id, error }) => {
+                    eprintln!("Iron Vox {queue} job {job_id}: {error}");
+                }
+                Some(WorkerEvent::Error(error)) => eprintln!("Iron Vox {queue}: {error}"),
+                Some(WorkerEvent::Closed) | None => break true,
                 _ => {}
             }
         }
-    }
-    worker.close(15_000).await?;
+    };
+    worker.close(CLOSE_TIMEOUT_MS).await?;
+    anyhow::ensure!(!unexpected, "worker {queue} stopped unexpectedly");
     Ok(())
 }
