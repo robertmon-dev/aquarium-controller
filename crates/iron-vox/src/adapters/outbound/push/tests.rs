@@ -10,7 +10,7 @@ fn addresses_the_android_channel_and_authenticates_when_configured() {
         &Client::new(),
         Some("access"),
         "ExponentPushToken[abc]",
-        Notice::TelemetryMissing.into(),
+        NotificationDto::email(Notice::TelemetryMissing),
     )
     .build()
     .unwrap();

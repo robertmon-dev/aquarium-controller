@@ -15,7 +15,10 @@ fn sends_each_notice_to_the_configured_recipient() {
         (Notice::LeakDetected, "Iron Vox: leak detected"),
         (Notice::PhLatched, "Iron Vox: pH latch tripped"),
     ] {
-        let request = mailer.request(notice.into()).build().unwrap();
+        let request = mailer
+            .request(NotificationDto::email(notice))
+            .build()
+            .unwrap();
         assert_eq!(request.method(), reqwest::Method::POST);
         assert_eq!(
             request.url().as_str(),

@@ -1,4 +1,8 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+
+const LATE_AFTER: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +98,18 @@ impl Alert {
         match self.celsius {
             Some(celsius) => format!("{}: {celsius:.1} C.", self.notice.sentence()),
             None => format!("{}.", self.notice.sentence()),
+        }
+    }
+
+    pub fn message_after(self, waited: Duration) -> String {
+        let message = self.message();
+        if waited < LATE_AFTER {
+            return message;
+        }
+        let minutes = waited.as_secs() / 60;
+        match (minutes / 60, minutes % 60) {
+            (0, minutes) => format!("{message} Raised {minutes} min ago."),
+            (hours, minutes) => format!("{message} Raised {hours} h {minutes} min ago."),
         }
     }
 }

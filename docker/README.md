@@ -76,11 +76,12 @@ new samples longer than 60 s or two poll intervals, whichever is greater,
 restarts the count, and so does an empty or failed query. `0` reports recovery
 at the first sample.
 
-An alert that cannot be queued waits in memory and is retried in order at the
-following polls. Alerts raised meanwhile still reach the history while
-PostgreSQL works. Restarting the observer loses waiting alerts, and a restart
-during an outage can queue another "telemetry missing". Errors appear in
-`docker compose logs iron-vox`.
+Queueing runs apart from polling, so an unreachable Redis does not slow the
+polls down. An alert that cannot be queued waits in memory and is retried in
+order, one attempt per poll interval. Alerts raised meanwhile still reach the
+history while PostgreSQL works. Restarting the observer loses waiting alerts,
+and a restart during an outage can queue another "telemetry missing". Errors
+appear in `docker compose logs iron-vox`.
 
 ## Alarms and snapshots
 
@@ -143,8 +144,9 @@ The delay doubles from 5 s, with random jitter over its upper half, which
 spreads 12 attempts over roughly 1.4 to 2.8 hours. HTTP 4xx answers other than
 408 and 429 are not retried. A completed job means the provider accepted the
 message, or that the push subscription no longer exists. An interrupted attempt
-may deliver twice. Redis keeps the queues on the `mail-redis` volume. Inspect
-failures with `docker compose logs worker`.
+may deliver twice. A message sent 2 minutes or more after its alert says how
+long ago the alert was raised. Redis keeps the queues on the `mail-redis`
+volume. Inspect failures with `docker compose logs worker`.
 
 ## Notification settings
 
@@ -191,7 +193,7 @@ the environment. A change looks like:
   Compose directly, add `--remove-orphans`.
 - Migration `0003` converts existing preferences to one row per channel and
   topic. Rebuild the observer and the worker together: an older worker rejects
-  the new alert kinds.
+  the new alert kinds and fields.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.

@@ -49,6 +49,7 @@ async fn each_channel_retries_its_queued_job_and_stops_on_request() -> anyhow::R
                 .map(|channel| NotificationDto {
                     subscription_id: None,
                     celsius: None,
+                    raised_at_epoch_s: None,
                     kind: Notice::TelemetryMissing,
                     channel,
                 })

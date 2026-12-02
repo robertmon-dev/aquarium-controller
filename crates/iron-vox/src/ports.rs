@@ -77,8 +77,11 @@ pub trait Notifications {
         alert: Alert,
         raised: SystemTime,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
-    fn publish(&self, alert: Alert)
-        -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
+    fn publish(
+        &self,
+        alert: Alert,
+        raised: SystemTime,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub struct Snapshot {

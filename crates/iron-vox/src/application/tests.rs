@@ -52,7 +52,7 @@ impl Notifications for Sink {
         Ok(())
     }
 
-    async fn publish(&self, alert: Alert) -> Result<()> {
+    async fn publish(&self, alert: Alert, _raised: SystemTime) -> Result<()> {
         ensure!(
             !self.fail_next.swap(false, Ordering::Relaxed),
             "delivery failed"
@@ -62,11 +62,23 @@ impl Notifications for Sink {
     }
 }
 
-fn observer() -> Observer {
+struct Station {
+    observer: Observer,
+    courier: Courier,
+}
+
+impl Station {
+    async fn poll(&mut self, source: &impl TelemetrySource, sink: &Sink) -> Result<()> {
+        let observed = self.observer.poll(source, sink).await;
+        observed.and(self.courier.flush(sink).await)
+    }
+}
+
+fn observer() -> Station {
     observer_recovering_after(Duration::ZERO)
 }
 
-fn observer_recovering_after(recovery_after: Duration) -> Observer {
+fn observer_recovering_after(recovery_after: Duration) -> Station {
     let thresholds = Thresholds {
         outage_after: Duration::from_secs(300),
         recovery_after,
@@ -79,7 +91,8 @@ fn observer_recovering_after(recovery_after: Duration) -> Observer {
         recovery_after,
         stall_after: Duration::from_secs(60),
     };
-    Observer::new(thresholds, alarms)
+    let (observer, courier) = Observer::new(thresholds, alarms);
+    Station { observer, courier }
 }
 
 #[tokio::test]
@@ -191,17 +204,17 @@ async fn flushes_a_pending_notice_during_a_poll_whose_query_fails() {
 }
 
 #[tokio::test]
-async fn reports_a_failed_query_together_with_a_failed_publication() {
+async fn reports_a_failed_query_together_with_a_failed_history_write() {
     let mut observer = observer();
     let sink = Sink::default();
-    sink.fail_next.store(true, Ordering::Relaxed);
+    sink.fail_next_record.store(true, Ordering::Relaxed);
     let missing = Source(Some(Telemetry::Missing));
     assert!(observer.poll(&missing, &sink).await.is_err());
-    sink.fail_next.store(true, Ordering::Relaxed);
+    sink.fail_next_record.store(true, Ordering::Relaxed);
     let error = observer.poll(&Source(None), &sink).await.unwrap_err();
     let report = format!("{error:#}");
     assert!(report.contains("query failed"), "{report}");
-    assert!(report.contains("delivery failed"), "{report}");
+    assert!(report.contains("history failed"), "{report}");
     observer.poll(&missing, &sink).await.unwrap();
     assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TelemetryMissing]);
 }
@@ -266,7 +279,7 @@ async fn queues_only_channels_that_have_a_worker() {
         queue: Queued::default(),
     };
     notifications
-        .publish(Notice::TelemetryMissing.into())
+        .publish(Notice::TelemetryMissing.into(), SystemTime::now())
         .await
         .unwrap();
     assert_eq!(

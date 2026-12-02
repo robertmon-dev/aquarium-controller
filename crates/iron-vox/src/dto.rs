@@ -1,3 +1,5 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{Alert, Notice, Topic};
@@ -34,6 +36,8 @@ pub struct NotificationDto {
     pub kind: Notice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub celsius: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raised_at_epoch_s: Option<u64>,
     pub channel: NotificationChannel,
 }
 
@@ -43,8 +47,27 @@ impl NotificationDto {
             subscription_id,
             kind: alert.notice,
             celsius: alert.celsius,
+            raised_at_epoch_s: None,
             channel,
         }
+    }
+
+    pub fn raised(self, at: SystemTime) -> Self {
+        Self {
+            raised_at_epoch_s: at
+                .duration_since(UNIX_EPOCH)
+                .ok()
+                .map(|since| since.as_secs()),
+            ..self
+        }
+    }
+
+    pub fn message(&self, now: SystemTime) -> String {
+        let waited = self.raised_at_epoch_s.and_then(|at| {
+            now.duration_since(UNIX_EPOCH + Duration::from_secs(at))
+                .ok()
+        });
+        self.alert().message_after(waited.unwrap_or_default())
     }
 
     pub fn email(kind: Notice) -> Self {

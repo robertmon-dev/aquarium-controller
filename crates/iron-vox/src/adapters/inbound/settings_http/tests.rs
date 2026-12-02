@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -118,13 +119,13 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         queue: Recorded::default(),
     };
     next_process
-        .publish(Notice::TelemetryMissing.into())
+        .publish(Notice::TelemetryMissing.into(), SystemTime::now())
         .await?;
     next_process
-        .publish(Notice::TelemetryRestored.into())
+        .publish(Notice::TelemetryRestored.into(), SystemTime::now())
         .await?;
     next_process
-        .publish(Alert::from(Notice::LeakDetected))
+        .publish(Alert::from(Notice::LeakDetected), SystemTime::now())
         .await?;
     assert_eq!(
         *next_process.queue.0.lock().unwrap(),

@@ -25,7 +25,7 @@ impl TelemetrySource for Sample {
 }
 
 async fn every_ten_seconds(
-    observer: &mut Observer,
+    observer: &mut Station,
     sink: &Sink,
     seconds: std::ops::RangeInclusive<u64>,
     source: impl Fn(u64) -> Option<Sample>,

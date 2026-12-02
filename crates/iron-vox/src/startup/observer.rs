@@ -72,7 +72,7 @@ pub async fn run(
 
 async fn watch(
     source: impl TelemetrySource,
-    notifications: impl Notifications,
+    notifications: impl Notifications + Sync,
     monitor: MonitorSettings,
     stop: CancellationToken,
 ) {

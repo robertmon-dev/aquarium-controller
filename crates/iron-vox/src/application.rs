@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::time::SystemTime;
 
 use anyhow::Context;
+use tokio::sync::mpsc::{self, UnboundedSender};
 
 use crate::domain::{AlarmLimits, Alarms, Alert, Monitor, Reading, Telemetry, Thresholds};
 use crate::dto::Availability;
@@ -20,27 +21,11 @@ impl<P: Destinations + History + Sync, N: JobQueue + Sync> Notifications
         self.preferences.record(alert, raised).await
     }
 
-    async fn publish(&self, alert: Alert) -> anyhow::Result<()> {
+    async fn publish(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
         let mut targets = self.preferences.targets(alert).await?;
         targets.retain(|job| self.available.has(job.channel));
+        let targets = targets.into_iter().map(|job| job.raised(raised)).collect();
         self.queue.enqueue(targets).await
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Pending {
-    alert: Alert,
-    raised: SystemTime,
-    recorded: bool,
-}
-
-impl From<Alert> for Pending {
-    fn from(alert: Alert) -> Self {
-        Self {
-            alert,
-            raised: SystemTime::now(),
-            recorded: false,
-        }
     }
 }
 
@@ -49,18 +34,22 @@ pub struct Observer {
     limits: Thresholds,
     alarms: Alarms,
     alarm_limits: AlarmLimits,
-    pending: VecDeque<Pending>,
+    unrecorded: VecDeque<Raised>,
+    recorded: UnboundedSender<Raised>,
 }
 
 impl Observer {
-    pub fn new(limits: Thresholds, alarm_limits: AlarmLimits) -> Self {
-        Self {
+    pub fn new(limits: Thresholds, alarm_limits: AlarmLimits) -> (Self, Courier) {
+        let (recorded, inbox) = mpsc::unbounded_channel();
+        let observer = Self {
             monitor: Monitor::default(),
             limits,
             alarms: Alarms::default(),
             alarm_limits,
-            pending: VecDeque::new(),
-        }
+            unrecorded: VecDeque::new(),
+            recorded,
+        };
+        (observer, Courier::new(inbox))
     }
 
     pub async fn poll(
@@ -74,8 +63,8 @@ impl Observer {
         let telemetry = current.map(|reading| reading.telemetry);
         let (next, notice) = self.monitor.observe(telemetry, now, self.limits);
         self.monitor = next;
-        self.pending
-            .extend(notice.map(|notice| Pending::from(Alert::from(notice))));
+        self.unrecorded
+            .extend(notice.map(|notice| Raised::from(Alert::from(notice))));
         if let Some(Reading {
             telemetry: Telemetry::Fresh { uptime_s },
             vitals: Some(vitals),
@@ -85,9 +74,9 @@ impl Observer {
                 .alarms
                 .observe(uptime_s, vitals, now, self.alarm_limits);
             self.alarms = next;
-            self.pending.extend(alerts.into_iter().map(Pending::from));
+            self.unrecorded.extend(alerts.into_iter().map(Raised::from));
         }
-        if let Err(error) = self.flush(notifications).await {
+        if let Err(error) = self.record(notifications).await {
             return Err(match reading {
                 Ok(_) => error,
                 Err(cause) => error.context(format!("reading telemetry: {cause:#}")),
@@ -96,29 +85,22 @@ impl Observer {
         reading.map(drop).context("reading telemetry")
     }
 
-    async fn flush(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
-        let recorded = self.record_pending(notifications).await;
-        while let Some(next) = self.pending.front().filter(|next| next.recorded) {
+    async fn record(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
+        while let Some(&next) = self.unrecorded.front() {
             notifications
-                .publish(next.alert)
-                .await
-                .context("publishing notification")?;
-            self.pending.pop_front();
-        }
-        recorded
-    }
-
-    async fn record_pending(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
-        for next in self.pending.iter_mut().filter(|next| !next.recorded) {
-            notifications
-                .record(next.alert, next.raised)
+                .record(next.alert, next.at)
                 .await
                 .context("recording notification")?;
-            next.recorded = true;
+            let _ = self.recorded.send(next);
+            self.unrecorded.pop_front();
         }
         Ok(())
     }
 }
+
+mod courier;
+pub use courier::Courier;
+use courier::Raised;
 
 pub mod recording;
 
