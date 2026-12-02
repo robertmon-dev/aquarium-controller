@@ -93,9 +93,10 @@ These need `DEVICE_URL`.
 | CO2 pH latch | each time the latch trips | no message |
 
 A probe that disappears while in alarm holds back the all-clear, not new alarms
-from the other probe. Only answers with a new `uptime_s` count. A single failed
-poll does not restart the waits above; a gap between new samples longer than
-60 s or two poll intervals, whichever is greater, does.
+from the other probe. Only answers with a new `uptime_s` count, and the
+placeholder with `uptime_s` 0 that a booting controller serves is ignored. A
+single failed poll does not restart the waits above; a gap between new samples
+longer than 60 s or two poll intervals, whichever is greater, does.
 
 Alarms are a notification layer: the controller's own interlocks act without
 the stack, and nothing is sent while the stack or the network is down. An alarm

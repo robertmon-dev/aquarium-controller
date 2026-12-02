@@ -67,7 +67,7 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
         telemetry: Telemetry::Fresh {
             uptime_s: dto.system_health.uptime_seconds,
         },
-        vitals: Some(Vitals {
+        vitals: (dto.system_health.uptime_seconds > 0).then(|| Vitals {
             leak: dto.leak_detected || dto.flood.is_some_and(|flood| flood.latched),
             tank_c: dto.temperature.tank_celsius,
             sump_c: dto.temperature.sump_celsius,

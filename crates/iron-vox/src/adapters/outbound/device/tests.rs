@@ -44,3 +44,10 @@ fn a_latched_flood_counts_as_a_leak() {
 fn rejects_answers_that_are_not_telemetry() {
     assert!(parse_snapshot("{\"error\":\"unauthorized\"}".into()).is_err());
 }
+
+#[test]
+fn the_placeholder_served_before_the_first_sample_carries_no_vitals() {
+    let raw = payload(false, None).replace("\"uptime_seconds\":42", "\"uptime_seconds\":0");
+    assert!(raw.contains("\"uptime_seconds\":0"));
+    assert_eq!(parse_snapshot(raw).unwrap().reading.vitals, None);
+}
