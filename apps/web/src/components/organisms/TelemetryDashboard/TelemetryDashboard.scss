@@ -1,0 +1,19 @@
+.dashboard-panel {
+  container-type: inline-size;
+
+  &__grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+
+    > * {
+      grid-column: span 2;
+    }
+  }
+}
+
+@container (max-width: 535px) {
+  .dashboard-panel__grid > * {
+    grid-column: 1 / -1;
+  }
+}
