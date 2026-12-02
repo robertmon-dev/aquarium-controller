@@ -1,8 +1,8 @@
 # docker
 
 InfluxDB stores telemetry history. Caddy serves the web app and proxies its
-read-only queries. Iron Vox observes telemetry and queues email alerts in
-Redis with BullMQ. A separate worker delivers them through Twilio SendGrid.
+read-only queries. Iron Vox observes telemetry and queues alerts in Redis with
+BullMQ. One worker process delivers them by email, SMS and push.
 
 ## Make targets
 
@@ -52,47 +52,92 @@ bucket id, which only exists after the first start.
 | port | what |
 | --- | --- |
 | 8086 | Influx, published on the LAN because the ESP32 writes to it |
-| 8080 | Caddy: the web app, plus `/influx/*` |
+| 8080 | Caddy: the web app, `/influx/*` and the Iron Vox routes listed below |
 
 ## Iron Vox
 
-Iron Vox checks `aquarium_health.uptime_s` every 30 seconds. An empty
-five-minute window triggers one alert. The next fresh sample triggers a
-recovery message. Query failures appear in `docker compose logs iron-vox`.
-The observer remembers the last observed state in memory, so a restart during
-an outage can queue another alert.
+Iron Vox reads `aquarium_health.uptime_s` every `POLL_INTERVAL_S` (30 s). It
+raises "telemetry missing" when the last `OUTAGE_AFTER_S` (300 s) hold no
+sample, or when InfluxDB queries have failed for that long.
 
-The default stack collects jobs in the `iron-vox-mail` queue. To enable
-delivery, set `COMPOSE_PROFILES=mail`, `SENDGRID_API_KEY` (Mail Send permission),
-`MAIL_FROM` (a verified sender) and `MAIL_TO` (one recipient) in `docker/.env`.
-Run `make stack-up` to start the worker. It also processes jobs queued before
-delivery was enabled. Redis keeps the queue on the `mail-redis` volume.
+It raises "telemetry restored" once new samples, each with a changed
+`uptime_s`, have kept arriving for `RECOVERY_AFTER_S` (120 s). A gap between
+new samples longer than 60 s or two poll intervals, whichever is greater,
+restarts the count, and so does an empty or failed query. `0` reports recovery
+at the first sample.
 
-BullMQ makes up to five delivery attempts with exponential backoff starting
-at five seconds. A completed job means SendGrid accepted the message.
-An interrupted attempt may result in duplicate mail. Inspect failures with
-`docker compose --profile mail logs mail-worker` from the `docker` directory.
+An alert that cannot be queued waits in memory and is retried in order at the
+following polls. Restarting the observer loses waiting alerts, and a restart
+during an outage can queue another "telemetry missing". Errors appear in
+`docker compose logs iron-vox`.
+
+## Delivery
+
+One `worker` service delivers every channel listed in `WORKERS`, a
+comma-separated list:
+
+| channel | needs |
+| --- | --- |
+| `mail` | `SENDGRID_API_KEY` (Mail Send permission), `MAIL_FROM` (a verified sender), `MAIL_TO` (one recipient) |
+| `sms` | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM`, `SMS_TO` |
+| `push` | nothing for phones (`EXPO_ACCESS_TOKEN` if the Expo project requires it); browsers also need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) |
+
+Generate the VAPID keys once with `npx web-push generate-vapid-keys`. Replacing
+them means pressing "Enable on this browser" again in every browser. Set all
+three variables or none. `VAPID_PRIVATE_KEY` must be 32 bytes in unpadded
+base64url.
+
+`MAIL_CONCURRENCY`, `SMS_CONCURRENCY` and `PUSH_CONCURRENCY` set how many jobs
+of a channel run at once (default 1).
+
+Only channels with a worker are queued: with `WORKERS` empty, an alert is not
+stored for later. An unknown name in `WORKERS` or an invalid number stops the
+service that reads it at start. The worker also refuses to start when a listed
+channel lacks a credential or the VAPID settings are invalid; one message names
+every problem. A panic exits the process with code 101 and Compose restarts it.
+
+A failed delivery is attempted up to `DELIVERY_ATTEMPTS` (12) times in total.
+The delay doubles from 5 s, with random jitter over its upper half, which
+spreads 12 attempts over roughly 1.4 to 2.8 hours. HTTP 4xx answers other than
+408 and 429 are not retried. A completed job means the provider accepted the
+message, or that the push subscription no longer exists. An interrupted attempt
+may deliver twice. Redis keeps the queues on the `mail-redis` volume. Inspect
+failures with `docker compose logs worker`.
 
 ## Notification settings
 
-Web Settings controls the two email events for the aquarium. Both start enabled.
-Iron Vox reads preferences from PostgreSQL before adding each job. Changing a
-preference applies to future events. Jobs already accepted by BullMQ keep their
-payload. The observer applies SQL migrations on startup.
+Web Settings controls both events for each channel; the mobile app controls
+phone push. Email, phone push and browser push start enabled, SMS starts
+disabled. A channel without a worker is shown greyed out; browser push also
+counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
+HTTPS or `localhost`.
 
-For an existing installation, add a fresh `POSTGRES_PASSWORD` to `docker/.env`
-before the first upgrade (generate one with `openssl rand -hex 32`). A fresh
-`make stack-env` generates it. The database uses the `notification-settings`
-volume. `make stack-up` also reads the device's `API_TOKEN` from the root
-`.env`. When starting Compose directly, pass the same token in the environment.
+Iron Vox reads the preferences from PostgreSQL before queueing an alert. Jobs
+already queued are not affected by a later change. The preferences and push
+subscriptions live on the `notification-settings` volume, and SQL migrations
+are applied on startup.
 
-Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications` to Iron Vox.
-GET returns the current preferences. PATCH requires the device bearer token
-and changes one event for one channel. For example:
+Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications`,
+`GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
+Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
+the repo-root `.env`, and when starting Compose directly, pass the same token in
+the environment. A change looks like:
 
 ```json
 {"kind":"telemetry_missing","channel":"email","enabled":false}
 ```
+
+## Upgrading
+
+- Add a `POSTGRES_PASSWORD` to `docker/.env` if it has none
+  (`openssl rand -hex 32`).
+- Replace `COMPOSE_PROFILES` with `WORKERS`, listing the same channels, for
+  example `WORKERS=mail`.
+- Run `make stack-up`, which removes the old worker containers. When starting
+  Compose directly, add `--remove-orphans`.
+- A database that already applied an earlier draft of migration `0002` must be
+  dropped: remove the `notification-settings` volume. This also discards the
+  preferences and push subscriptions.
 
 ## What the Influx proxy allows
 
@@ -118,6 +163,11 @@ existence of buckets you may not read.
 
 ## Querying
 
+The web app takes the org and bucket of its history queries from `INFLUX_ORG`
+and `INFLUX_BUCKET` in `docker/.env` when it is built (`make web-build`, which
+`make stack-up` runs), falling back to `home` and `aquarium`. Rebuild after
+changing them.
+
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than
 `application/vnd.flux`, or the response carries no column types:
@@ -133,6 +183,7 @@ Responses are CRLF-terminated.
 
 ## Resetting
 
-`make stack-reset CONFIRM=yes` (or `docker compose down -v`) removes queued emails, notification preferences, telemetry history
-and the Influx setup, so the next start re-bootstraps and every token has to
-be recreated. To keep the data, use `make stack-down`.
+`make stack-reset CONFIRM=yes` (or `docker compose down -v`) removes queued
+notifications, notification preferences, push subscriptions, telemetry history
+and the Influx setup, so the next start re-bootstraps and every Influx token has
+to be recreated. To keep the data, use `make stack-down`.

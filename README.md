@@ -415,6 +415,25 @@ INFLUX_BUCKET="<bucket>"
 INFLUX_TOKEN="<influx api token>"
 ```
 
+#### Notifications
+
+Iron Vox sends an alert when telemetry stops arriving and another when it
+returns, by email, SMS, phone push and browser push. Its settings live in
+`docker/.env` and are described in [`docker/README.md`](docker/README.md).
+
+The mobile app needs two variables at bundle time:
+`EXPO_PUBLIC_IRON_VOX_URL=http://<stack-host>:8080` and, unless `app.json`
+carries `extra.eas.projectId`, `EXPO_PUBLIC_EAS_PROJECT_ID`. Phone push needs a
+development or release build; on Android it also needs FCM credentials
+configured for the EAS project. Expo Go does not receive remote push on
+Android. Android release builds block cleartext HTTP by default and `app.json`
+has no setting that allows it, so an `http://` stack URL is expected to fail
+there (not verified on a device).
+
+Registering a phone in the app's settings screen requires the device token.
+Unregistering also retries the removal of earlier tokens that could not be
+removed before.
+
 ### Firmware settings
 
 Everything that is not a secret is a `const` in `crates/firmware/src/settings.rs`, evaluated at compile time: per-component modes, the HTTP port (`80`), connection limit and SSE keepalive, sampling intervals, the two DS18B20 ROM addresses, the target temperature, the ADS1115 front-end (address, gain, data rate, sample count, channel assignment), and the water-level polarity and debounce/flap windows.
@@ -595,6 +614,9 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │   │   │   └── outbound/    # in-memory stores
 │   │   │   └── secret.rs        # redacting Secret<T> newtype
 │   │   └── tests/               # http_* route tests, e2e_* scenario tests on the simulator
+│   ├── iron-vox/                # notification service: telemetry observer, settings API, delivery workers
+│   │   ├── migrations/          # PostgreSQL preferences and push subscriptions
+│   │   └── src/                 # domain, ports, adapters, startup, settings
 │   └── firmware/                # aquarium-controller — ESP32-S3 firmware
 │       ├── .cargo/config.toml   # xtensa target, linker, ESP-IDF env
 │       ├── src/
@@ -720,7 +742,7 @@ sizes as on the web.
 
 Two workflows, split by toolchain and by path:
 
-* `rust_ci.yml` — formatting, clippy (core on host, firmware on xtensa), host tests, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
+* `rust_ci.yml` — formatting, clippy (core and Iron Vox on host, firmware on xtensa), host tests, Iron Vox tests against Redis and PostgreSQL, an Iron Vox image build that runs `iron-vox --version`, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
 * `js_ci.yml` — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
 
 ## Support
