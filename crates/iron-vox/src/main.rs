@@ -47,9 +47,16 @@ async fn shutdown_signal() -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{signal, SignalKind};
+        let mut interrupt = signal(SignalKind::interrupt())?;
         let mut term = signal(SignalKind::terminate())?;
+        let mut quit = signal(SignalKind::quit())?;
+        let mut hangup = signal(SignalKind::hangup())?;
+        let mut pipe = signal(SignalKind::pipe())?;
         tokio::select! {
-            result = tokio::signal::ctrl_c() => result,
+            _ = interrupt.recv() => Ok(()),
+            _ = quit.recv() => Ok(()),
+            _ = hangup.recv() => Ok(()),
+            _ = pipe.recv() => Ok(()),
             _ = term.recv() => Ok(()),
         }
     }
