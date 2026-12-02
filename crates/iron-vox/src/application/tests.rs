@@ -35,10 +35,21 @@ impl TelemetrySource for Wet {
 #[derive(Default)]
 struct Sink {
     fail_next: AtomicBool,
+    fail_next_record: AtomicBool,
+    recorded: Mutex<Vec<Notice>>,
     delivered: Mutex<Vec<Notice>>,
 }
 
 impl Notifications for Sink {
+    async fn record(&self, alert: Alert) -> Result<()> {
+        ensure!(
+            !self.fail_next_record.swap(false, Ordering::Relaxed),
+            "history failed"
+        );
+        self.recorded.lock().unwrap().push(alert.notice);
+        Ok(())
+    }
+
     async fn publish(&self, alert: Alert) -> Result<()> {
         ensure!(
             !self.fail_next.swap(false, Ordering::Relaxed),
@@ -192,7 +203,28 @@ async fn reports_a_failed_query_together_with_a_failed_publication() {
     assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TelemetryMissing]);
 }
 
+#[tokio::test]
+async fn records_an_alert_once_however_often_publishing_is_retried() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    let missing = Source(Some(Telemetry::Missing));
+    sink.fail_next_record.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&missing, &sink).await.is_err());
+    assert!(sink.delivered.lock().unwrap().is_empty());
+    sink.fail_next.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&missing, &sink).await.is_err());
+    observer.poll(&missing, &sink).await.unwrap();
+    assert_eq!(*sink.recorded.lock().unwrap(), [Notice::TelemetryMissing]);
+    assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TelemetryMissing]);
+}
+
 struct Everyone;
+
+impl History for Everyone {
+    async fn record(&self, _alert: Alert) -> Result<()> {
+        Ok(())
+    }
+}
 
 impl Destinations for Everyone {
     async fn targets(&self, alert: Alert) -> Result<Vec<NotificationDto>> {

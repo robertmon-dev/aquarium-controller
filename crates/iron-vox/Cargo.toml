@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 bullmq = { package = "bullmq-official", version = "1.5.2" }
 base64 = "0.22"
 web-push = { version = "0.11", default-features = false }

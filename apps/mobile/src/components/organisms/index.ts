@@ -7,3 +7,4 @@ export { CalibrationPanel } from "./CalibrationPanel/CalibrationPanel";
 export { Co2Card } from "./Co2Card/Co2Card";
 export { Co2SettingsPanel } from "./Co2SettingsPanel/Co2SettingsPanel";
 export { MobilePush } from "./MobilePush/MobilePush";
+export { NotificationInbox } from "./NotificationInbox/NotificationInbox";

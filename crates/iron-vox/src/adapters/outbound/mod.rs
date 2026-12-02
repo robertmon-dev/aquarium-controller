@@ -1,4 +1,5 @@
 pub mod device;
+pub mod inbox;
 pub mod influx;
 pub mod job_queue;
 pub mod postgres;

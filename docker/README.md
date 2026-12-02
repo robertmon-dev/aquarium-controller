@@ -153,7 +153,17 @@ already queued are not affected by a later change. The preferences and push
 subscriptions live on the `notification-settings` volume, and SQL migrations
 are applied on startup.
 
-Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications`,
+Every alert is also written to the `notifications` table, whether or not a
+channel delivers it. Each row has a `status` of the PostgreSQL enum
+`notification_status`: `unread`, `read` or `archived`. The web page
+Notifications and the mobile device screen list them and mark them as read;
+archived rows are hidden but kept.
+
+`GET /iron-vox/notifications?limit=50` returns `unread` and `items`.
+`PATCH /iron-vox/notifications/<id>` with `{"status":"read"}` and
+`POST /iron-vox/notifications/read-all` require the device bearer token.
+
+Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
 `GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
 Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
 the repo-root `.env`, and when starting Compose directly, pass the same token in

@@ -1,0 +1,76 @@
+use anyhow::{Context, Result};
+use serde_json::Value;
+
+use super::postgres::PostgresPreferences;
+use crate::domain::{Alert, Notice};
+use crate::dto::inbox::{InboxDto, InboxEntryDto, NotificationStatus};
+use crate::ports::{History, Inbox};
+
+type Row = (i64, i64, String, Option<f32>, NotificationStatus);
+
+impl History for PostgresPreferences {
+    async fn record(&self, alert: Alert) -> Result<()> {
+        let kind = serde_json::to_value(alert.notice)?;
+        let kind = kind.as_str().context("notice has no name")?;
+        sqlx::query("INSERT INTO notifications (kind, celsius) VALUES ($1, $2)")
+            .bind(kind)
+            .bind(alert.celsius)
+            .execute(&self.0)
+            .await?;
+        Ok(())
+    }
+}
+
+impl Inbox for PostgresPreferences {
+    async fn list(&self, limit: i64) -> Result<InboxDto> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, extract(epoch FROM created_at)::bigint, kind, celsius, status
+             FROM notifications WHERE status <> 'archived' ORDER BY id DESC LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(&self.0)
+        .await?;
+        let (unread,): (i64,) =
+            sqlx::query_as("SELECT count(*) FROM notifications WHERE status = 'unread'")
+                .fetch_one(&self.0)
+                .await?;
+        Ok(InboxDto {
+            unread,
+            items: rows.into_iter().map(entry).collect::<Result<_>>()?,
+        })
+    }
+
+    async fn mark(&self, id: i64, status: NotificationStatus) -> Result<Option<InboxEntryDto>> {
+        let row: Option<Row> = sqlx::query_as(
+            "UPDATE notifications SET status = $2, status_changed_at = now() WHERE id = $1
+             RETURNING id, extract(epoch FROM created_at)::bigint, kind, celsius, status",
+        )
+        .bind(id)
+        .bind(status)
+        .fetch_optional(&self.0)
+        .await?;
+        row.map(entry).transpose()
+    }
+
+    async fn read_all(&self) -> Result<u64> {
+        let done = sqlx::query(
+            "UPDATE notifications SET status = 'read', status_changed_at = now()
+             WHERE status = 'unread'",
+        )
+        .execute(&self.0)
+        .await?;
+        Ok(done.rows_affected())
+    }
+}
+
+fn entry((id, created_at_epoch_s, kind, celsius, status): Row) -> Result<InboxEntryDto> {
+    let kind: Notice = serde_json::from_value(Value::String(kind))
+        .context("unknown notification kind in history")?;
+    Ok(InboxEntryDto {
+        id,
+        created_at_epoch_s,
+        kind,
+        celsius,
+        status,
+    })
+}

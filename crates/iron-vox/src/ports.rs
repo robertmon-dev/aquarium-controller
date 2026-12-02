@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use crate::domain::{Alert, Reading, Topic};
 
+use crate::dto::inbox::{InboxDto, InboxEntryDto, NotificationStatus};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
 pub trait Preferences {
@@ -52,7 +53,22 @@ pub trait TelemetrySource {
     async fn observe(&self) -> anyhow::Result<Reading>;
 }
 
+pub trait History {
+    fn record(&self, alert: Alert) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub trait Inbox {
+    fn list(&self, limit: i64) -> impl Future<Output = anyhow::Result<InboxDto>> + Send;
+    fn mark(
+        &self,
+        id: i64,
+        status: NotificationStatus,
+    ) -> impl Future<Output = anyhow::Result<Option<InboxEntryDto>>> + Send;
+    fn read_all(&self) -> impl Future<Output = anyhow::Result<u64>> + Send;
+}
+
 pub trait Notifications {
+    fn record(&self, alert: Alert) -> impl Future<Output = anyhow::Result<()>> + Send;
     fn publish(&self, alert: Alert)
         -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
 }

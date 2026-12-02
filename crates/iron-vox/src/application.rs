@@ -4,7 +4,7 @@ use anyhow::Context;
 
 use crate::domain::{AlarmLimits, Alarms, Alert, Monitor, Thresholds};
 use crate::dto::Availability;
-use crate::ports::{Destinations, JobQueue, Notifications, TelemetrySource};
+use crate::ports::{Destinations, History, JobQueue, Notifications, TelemetrySource};
 
 pub struct SelectedNotifications<P, N> {
     pub preferences: P,
@@ -12,11 +12,32 @@ pub struct SelectedNotifications<P, N> {
     pub queue: N,
 }
 
-impl<P: Destinations + Sync, N: JobQueue + Sync> Notifications for SelectedNotifications<P, N> {
+impl<P: Destinations + History + Sync, N: JobQueue + Sync> Notifications
+    for SelectedNotifications<P, N>
+{
+    async fn record(&self, alert: Alert) -> anyhow::Result<()> {
+        self.preferences.record(alert).await
+    }
+
     async fn publish(&self, alert: Alert) -> anyhow::Result<()> {
         let mut targets = self.preferences.targets(alert).await?;
         targets.retain(|job| self.available.has(job.channel));
         self.queue.enqueue(targets).await
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Pending {
+    alert: Alert,
+    recorded: bool,
+}
+
+impl From<Alert> for Pending {
+    fn from(alert: Alert) -> Self {
+        Self {
+            alert,
+            recorded: false,
+        }
     }
 }
 
@@ -25,7 +46,7 @@ pub struct Observer {
     limits: Thresholds,
     alarms: Alarms,
     alarm_limits: AlarmLimits,
-    pending: VecDeque<Alert>,
+    pending: VecDeque<Pending>,
 }
 
 impl Observer {
@@ -50,26 +71,41 @@ impl Observer {
         let telemetry = current.map(|reading| reading.telemetry);
         let (next, notice) = self.monitor.observe(telemetry, now, self.limits);
         self.monitor = next;
-        self.pending.extend(notice.map(Alert::from));
+        self.pending
+            .extend(notice.map(|notice| Pending::from(Alert::from(notice))));
         match current.and_then(|reading| reading.vitals) {
             Some(vitals) => {
                 let (next, alerts) = self.alarms.observe(vitals, now, self.alarm_limits);
                 self.alarms = next;
-                self.pending.extend(alerts);
+                self.pending.extend(alerts.into_iter().map(Pending::from));
             }
             None => self.alarms = self.alarms.interrupted(),
         }
-        while let Some(&alert) = self.pending.front() {
-            if let Err(error) = notifications.publish(alert).await {
-                let error = error.context("publishing notification");
-                return Err(match reading {
-                    Ok(_) => error,
-                    Err(cause) => error.context(format!("reading telemetry: {cause:#}")),
-                });
-            }
-            self.pending.pop_front();
+        if let Err(error) = self.flush(notifications).await {
+            return Err(match reading {
+                Ok(_) => error,
+                Err(cause) => error.context(format!("reading telemetry: {cause:#}")),
+            });
         }
         reading.map(drop).context("reading telemetry")
+    }
+
+    async fn flush(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
+        while let Some(next) = self.pending.front_mut() {
+            if !next.recorded {
+                notifications
+                    .record(next.alert)
+                    .await
+                    .context("recording notification")?;
+                next.recorded = true;
+            }
+            notifications
+                .publish(next.alert)
+                .await
+                .context("publishing notification")?;
+            self.pending.pop_front();
+        }
+        Ok(())
     }
 }
 

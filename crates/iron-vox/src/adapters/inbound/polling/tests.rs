@@ -17,6 +17,10 @@ impl TelemetrySource for SlowSource {
 struct Sink(mpsc::UnboundedSender<Notice>);
 
 impl Notifications for Sink {
+    async fn record(&self, _alert: Alert) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     async fn publish(&self, alert: Alert) -> anyhow::Result<()> {
         self.0.send(alert.notice)?;
         Ok(())

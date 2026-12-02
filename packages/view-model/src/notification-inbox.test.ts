@@ -1,0 +1,13 @@
+import type { Translate } from "@aquarium/i18n";
+import { describe, expect, it } from "vitest";
+import { notificationTitle } from "./notification-inbox";
+
+const t = ((key: string) => key) as Translate;
+const entry = { id: 1, created_at_epoch_s: 0, kind: "temperature_low", status: "unread" } as const;
+
+describe("notificationTitle", () => {
+  it("adds the temperature only when the alert carries one", () => {
+    expect(notificationTitle({ ...entry, celsius: 22.04 }, t)).toBe("notifications.events.temperature_low · 22.0 °C");
+    expect(notificationTitle({ ...entry, celsius: null }, t)).toBe("notifications.events.temperature_low");
+  });
+});

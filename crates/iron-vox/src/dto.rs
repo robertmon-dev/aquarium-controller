@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::{Alert, Notice, Topic};
 
+pub mod inbox;
+
 pub const MAIL_JOB: &str = "send-alert";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, sqlx::Type)]

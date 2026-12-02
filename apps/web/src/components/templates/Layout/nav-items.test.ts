@@ -12,6 +12,7 @@ describe("navItems", () => {
       "/",
       "/lighting",
       "/history",
+      "/notifications",
       "/settings",
       "/docs",
     ]);
