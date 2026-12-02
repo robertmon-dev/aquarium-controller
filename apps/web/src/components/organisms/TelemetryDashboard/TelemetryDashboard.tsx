@@ -69,8 +69,6 @@ export function TelemetryDashboard({
           <WaterLevelGrid chips={levels.chips} />
         </MetricCard>
 
-        {children}
-
         {cards.map((card) => (
           <MetricCard
             key={card.title}
@@ -81,6 +79,8 @@ export function TelemetryDashboard({
           />
         ))}
       </MetricGrid>
+
+      {children}
     </>
   );
 }
