@@ -168,3 +168,33 @@ fn a_subject_survives_the_queue_and_is_cut_to_its_size() {
     assert_eq!(Subject::new(&"x".repeat(80)).unwrap().as_str().len(), 31);
     assert_eq!(Subject::new(""), None);
 }
+
+#[test]
+fn no_heater_is_working_again_while_a_divergence_holds_both_off() {
+    let hot = [fault(Notice::HeaterOverTemperature, "tank")];
+    let apart = [fault(Notice::HeaterProbeDivergence, "")];
+    assert_eq!(
+        replay(&[(0, &hot), (100, &apart), (500, &apart)]),
+        [
+            told(60, Notice::HeaterOverTemperature, "tank"),
+            told(160, Notice::HeaterProbeDivergence, ""),
+        ]
+    );
+}
+
+#[test]
+fn the_end_of_a_divergence_is_not_the_all_clear_while_a_heater_is_still_broken() {
+    let both = [
+        fault(Notice::HeaterProbeDivergence, ""),
+        fault(Notice::HeaterOutputFault, "sump"),
+    ];
+    let output = [fault(Notice::HeaterOutputFault, "sump")];
+    assert_eq!(
+        replay(&[(0, &both), (100, &output), (400, &[]), (600, &[])]),
+        [
+            told(60, Notice::HeaterProbeDivergence, ""),
+            told(60, Notice::HeaterOutputFault, "sump"),
+            told(520, Notice::HeaterRecovered, "sump"),
+        ]
+    );
+}

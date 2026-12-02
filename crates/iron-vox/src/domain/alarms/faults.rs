@@ -83,7 +83,7 @@ impl Faults {
             let still_broken = self.tracked.iter().any(|tracked| {
                 matches!(tracked.state, State::Told { .. })
                     && tracked.fault.notice.is_heater_fault()
-                    && tracked.fault.subject == fault.subject
+                    && concern_the_same_heater(tracked.fault, *fault)
             });
             let alert = Alert::from(Fault {
                 notice: Notice::HeaterRecovered,
@@ -95,4 +95,8 @@ impl Faults {
         }
         recovered
     }
+}
+
+fn concern_the_same_heater(one: Fault, other: Fault) -> bool {
+    one.subject.is_none() || other.subject.is_none() || one.subject == other.subject
 }

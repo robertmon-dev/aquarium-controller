@@ -95,7 +95,7 @@ These need `DEVICE_URL`.
 | leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
 | water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s); no second message while the other probe already reports the same | once no probe is left in alarm, each after `RECOVERY_AFTER_S` at least 0.3 °C inside the range |
 | CO2 pH latch | each time the latch trips | no message |
-| heaters | probe divergence (both heaters), or per heater a lost probe, the cutoff or a failed output, after `ALERT_AFTER_S` | "working again" once that heater has had no fault for `RECOVERY_AFTER_S` |
+| heaters | probe divergence (both heaters), or per heater a lost probe, the cutoff or a failed output, after `ALERT_AFTER_S` | "working again" once that heater has had no fault for `RECOVERY_AFTER_S`; a divergence holds the message back for both |
 | water circulation | a dry return pump or a silent level expander after `ALERT_AFTER_S`; a return pump held after a drain or implausible level sensors at once | no message |
 | automation | a barrel fill fault or a failed CO2 valve output, at once | no message |
 | controller storage | each unreadable or damaged NVS record, at once | no message |
