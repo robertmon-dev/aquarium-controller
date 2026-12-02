@@ -2981,6 +2981,7 @@
         "type": "string",
         "enum": [
           "sensor_fault",
+          "probe_divergence",
           "over_temperature",
           "unavailable",
           "output_error"

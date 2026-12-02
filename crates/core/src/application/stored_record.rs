@@ -1,7 +1,12 @@
 use std::ops::Deref;
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use crate::domain::storage::RecordFault;
 use crate::ports::outbound::RecordError;
+
+const REREAD_EVERY: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RecordStatus {
@@ -39,6 +44,7 @@ pub(crate) struct StoredRecord<T> {
     value: T,
     absent: T,
     state: State<T>,
+    reread_at: Option<Instant>,
 }
 
 impl<T: Clone + PartialEq> StoredRecord<T> {
@@ -54,6 +60,21 @@ impl<T: Clone + PartialEq> StoredRecord<T> {
             value,
             absent,
             state,
+            reread_at: None,
+        }
+    }
+
+    pub(crate) fn reread(
+        &mut self,
+        now: Instant,
+        load: impl FnOnce() -> Result<Option<T>, RecordError>,
+    ) {
+        if self.state != State::Unread || self.reread_at.is_some_and(|at| now < at) {
+            return;
+        }
+        self.reread_at = Some(now + REREAD_EVERY);
+        if self.read_back(load, |_, stored| stored).is_ok() {
+            tracing::info!("an unreadable settings record was read back");
         }
     }
 

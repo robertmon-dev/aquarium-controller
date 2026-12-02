@@ -13,7 +13,7 @@ const heaterStatusGuard = z.object({
   active: z.boolean(),
   mode: z.enum(["auto", "manual_on", "manual_off"]),
   fault: z
-    .enum(["sensor_fault", "over_temperature", "unavailable", "output_error"])
+    .enum(["sensor_fault", "probe_divergence", "over_temperature", "unavailable", "output_error"])
     .nullable(),
   override_expires_in_s: z.number().nullable(),
   target_celsius: z.number(),

@@ -177,6 +177,7 @@ impl HeaterMode {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum HeaterFault {
     SensorFault,
+    ProbeDivergence,
     OverTemperature,
     Unavailable,
     OutputError,

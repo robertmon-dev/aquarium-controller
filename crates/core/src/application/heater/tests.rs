@@ -793,7 +793,7 @@ async fn divergence_trips_at_ten_minutes_and_releases_only_with_agreement_and_ci
         assert!(!subject.outputs.pin(id));
         assert_eq!(
             subject.service.status().get(id).fault,
-            Some(HeaterFault::SensorFault)
+            Some(HeaterFault::ProbeDivergence)
         );
     }
     for (tank, pump) in [(Some(24.4), true), (None, true), (Some(24.5), false)] {
@@ -1135,4 +1135,59 @@ fn an_invalid_heater_patch_on_an_unreadable_record_is_reported_as_invalid() {
         service.apply_settings(cutoff_patch(50.0)),
         Err(HeaterSettingsError::Invalid(_))
     ));
+}
+
+fn divergence_config() -> Divergence {
+    Divergence {
+        celsius: 2.0,
+        duration: Duration::from_secs(600),
+    }
+}
+
+fn trips_after(reading: impl Fn(u64) -> Option<f32>, seconds: u64) -> Option<u64> {
+    let start = Instant::now();
+    let mut watch = DivergenceWatch::default();
+    (0..seconds).step_by(2).find(|&at| {
+        watch.update(
+            divergence_config(),
+            Some(&snapshot(reading(at), Some(28.0))),
+            true,
+            start + Duration::from_secs(at),
+        );
+        watch.tripped()
+    })
+}
+
+#[test]
+fn occasional_lost_reads_do_not_postpone_the_divergence_trip() {
+    let lossy = |at: u64| (at % 540 < 530).then_some(22.0);
+    assert_eq!(trips_after(lossy, 3600), Some(600));
+}
+
+#[test]
+fn a_probe_missing_for_longer_than_the_tolerance_restarts_the_interval() {
+    let gap = |at: u64| (!(300..340).contains(&at)).then_some(22.0);
+    assert_eq!(trips_after(gap, 3600), Some(940));
+}
+
+#[test]
+fn a_probe_lost_at_the_deadline_trips_with_its_next_reading() {
+    let blink = |at: u64| (!(596..610).contains(&at)).then_some(22.0);
+    assert_eq!(trips_after(blink, 3600), Some(610));
+}
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_heater_settings_are_read_back_while_running() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.put(stored_settings());
+    store.fail_reads(true);
+    let service = service_on(&store);
+    assert_eq!(service.settings(), defaults());
+    store.fail_reads(false);
+    assert_eq!(service.settings(), defaults(), "not read again at once");
+
+    tokio::time::advance(Duration::from_secs(10)).await;
+
+    assert_eq!(service.settings(), stored_settings());
+    assert!(service.storage_faults().is_empty());
 }

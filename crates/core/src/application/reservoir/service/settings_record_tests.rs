@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::adapters::outbound::memory::VolatileReservoirStore;
 use crate::application::reservoir::fixtures::TestClock;
+use crate::application::reservoir::observe::Observation;
 use crate::application::reservoir::{ReservoirService, ReservoirTiming};
 use crate::domain::reservoir::{ReservoirChannel, ReservoirSettings, ReservoirSettingsPatch};
 use crate::domain::storage::{RecordFault, StorageFault};
@@ -177,4 +178,17 @@ fn an_invalid_barrel_patch_on_an_unreadable_record_is_reported_as_invalid() {
     });
 
     assert!(matches!(refused, Err(ReservoirSettingsError::Invalid(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_barrel_settings_are_read_back_while_running() {
+    let store = holding(ReservoirRecord::Settings, &encoded_settings());
+    store.fail_reads(ReservoirRecord::Settings, true);
+    let service = service_on(&store);
+    store.fail_reads(ReservoirRecord::Settings, false);
+
+    tokio::time::advance(std::time::Duration::from_secs(10)).await;
+    service.observe(Observation::idle(None, tokio::time::Instant::now()));
+
+    assert_eq!(service.settings(), STORED_SETTINGS);
 }
