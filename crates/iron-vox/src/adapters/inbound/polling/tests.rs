@@ -2,33 +2,40 @@ use tokio::sync::mpsc;
 use tokio::time::{sleep, Instant};
 
 use super::*;
-use crate::domain::{Notice, Telemetry, Thresholds};
+use crate::domain::{AlarmLimits, Alert, Notice, Reading, Telemetry, Thresholds};
 
 struct SlowSource(mpsc::UnboundedSender<Instant>);
 
 impl TelemetrySource for SlowSource {
-    async fn observe(&self) -> anyhow::Result<Telemetry> {
+    async fn observe(&self) -> anyhow::Result<Reading> {
         self.0.send(Instant::now())?;
         sleep(Duration::from_secs(4)).await;
-        Ok(Telemetry::Missing)
+        Ok(Telemetry::Missing.into())
     }
 }
 
 struct Sink(mpsc::UnboundedSender<Notice>);
 
 impl Notifications for Sink {
-    async fn publish(&self, notice: Notice) -> anyhow::Result<()> {
-        self.0.send(notice)?;
+    async fn publish(&self, alert: Alert) -> anyhow::Result<()> {
+        self.0.send(alert.notice)?;
         Ok(())
     }
 }
 
 fn start(source: SlowSource, sink: Sink, stop: CancellationToken) -> tokio::task::JoinHandle<()> {
-    let observer = Observer::new(Thresholds {
+    let thresholds = Thresholds {
         outage_after: Duration::from_secs(300),
         recovery_after: Duration::ZERO,
         stall_after: Duration::from_secs(60),
-    });
+    };
+    let alarms = AlarmLimits {
+        min_c: 24.0,
+        max_c: 29.0,
+        alert_after: Duration::ZERO,
+        recovery_after: Duration::ZERO,
+    };
+    let observer = Observer::new(thresholds, alarms);
     tokio::spawn(run(source, sink, observer, Duration::from_secs(30), stop))
 }
 

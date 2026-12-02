@@ -5,14 +5,30 @@ use std::time::Duration;
 use anyhow::{ensure, Result};
 
 use super::*;
-use crate::domain::{Notice, Telemetry, Thresholds};
+use crate::domain::{AlarmLimits, Alert, Notice, Reading, Telemetry, Thresholds, Vitals};
 use crate::dto::{Availability, NotificationChannel, NotificationDto};
 
 struct Source(Option<Telemetry>);
 
 impl TelemetrySource for Source {
-    async fn observe(&self) -> Result<Telemetry> {
-        self.0.context("query failed")
+    async fn observe(&self) -> Result<Reading> {
+        self.0.map(Reading::from).context("query failed")
+    }
+}
+
+struct Wet;
+
+impl TelemetrySource for Wet {
+    async fn observe(&self) -> Result<Reading> {
+        Ok(Reading {
+            telemetry: Telemetry::Fresh { uptime_s: 1 },
+            vitals: Some(Vitals {
+                leak: true,
+                tank_c: Some(26.0),
+                sump_c: None,
+                ph_latched: false,
+            }),
+        })
     }
 }
 
@@ -23,12 +39,12 @@ struct Sink {
 }
 
 impl Notifications for Sink {
-    async fn publish(&self, notice: Notice) -> Result<()> {
+    async fn publish(&self, alert: Alert) -> Result<()> {
         ensure!(
             !self.fail_next.swap(false, Ordering::Relaxed),
             "delivery failed"
         );
-        self.delivered.lock().unwrap().push(notice);
+        self.delivered.lock().unwrap().push(alert.notice);
         Ok(())
     }
 }
@@ -38,11 +54,28 @@ fn observer() -> Observer {
 }
 
 fn observer_recovering_after(recovery_after: Duration) -> Observer {
-    Observer::new(Thresholds {
+    let thresholds = Thresholds {
         outage_after: Duration::from_secs(300),
         recovery_after,
         stall_after: Duration::from_secs(60),
-    })
+    };
+    let alarms = AlarmLimits {
+        min_c: 24.0,
+        max_c: 29.0,
+        alert_after: Duration::from_secs(60),
+        recovery_after,
+    };
+    Observer::new(thresholds, alarms)
+}
+
+#[tokio::test]
+async fn a_leak_that_could_not_be_published_is_sent_on_the_next_poll() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.fail_next.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&Wet, &sink).await.is_err());
+    observer.poll(&Wet, &sink).await.unwrap();
+    assert_eq!(*sink.delivered.lock().unwrap(), [Notice::LeakDetected]);
 }
 
 #[tokio::test]
@@ -162,18 +195,14 @@ async fn reports_a_failed_query_together_with_a_failed_publication() {
 struct Everyone;
 
 impl Destinations for Everyone {
-    async fn targets(&self, kind: Notice) -> Result<Vec<NotificationDto>> {
+    async fn targets(&self, alert: Alert) -> Result<Vec<NotificationDto>> {
         Ok([
             NotificationChannel::Email,
             NotificationChannel::Sms,
             NotificationChannel::MobilePush,
             NotificationChannel::WebPush,
         ]
-        .map(|channel| NotificationDto {
-            subscription_id: None,
-            kind,
-            channel,
-        })
+        .map(|channel| NotificationDto::new(alert, channel, None))
         .to_vec())
     }
 }
@@ -202,7 +231,7 @@ async fn queues_only_channels_that_have_a_worker() {
         queue: Queued::default(),
     };
     notifications
-        .publish(Notice::TelemetryMissing)
+        .publish(Notice::TelemetryMissing.into())
         .await
         .unwrap();
     assert_eq!(

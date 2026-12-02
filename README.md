@@ -418,8 +418,10 @@ INFLUX_TOKEN="<influx api token>"
 #### Notifications
 
 Iron Vox sends an alert when telemetry stops arriving and another when it
-returns, by email, SMS, phone push and browser push. Its settings live in
-`docker/.env` and are described in [`docker/README.md`](docker/README.md).
+returns, by email, SMS, phone push and browser push. With `DEVICE_URL` set it
+reads the controller directly, stores telemetry snapshots in PostgreSQL and
+also alerts on leaks, water temperature and the CO2 pH latch. Its settings live
+in `docker/.env` and are described in [`docker/README.md`](docker/README.md).
 
 The mobile app needs two variables at bundle time:
 `EXPO_PUBLIC_IRON_VOX_URL=http://<stack-host>:8080` and, unless `app.json`

@@ -16,3 +16,19 @@ fn queued_mail_carries_its_kind_and_channel_and_older_jobs_remain_readable() {
     )
     .is_err());
 }
+
+#[test]
+fn a_temperature_alert_keeps_its_value_through_the_queue() {
+    let alert = Alert {
+        notice: Notice::TemperatureHigh,
+        celsius: Some(30.5),
+    };
+    let queued =
+        serde_json::to_value(NotificationDto::new(alert, NotificationChannel::Sms, None)).unwrap();
+    assert_eq!(
+        queued,
+        json!({"channel":"sms","kind":"temperature_high","celsius":30.5})
+    );
+    let job: QueuedNotification = serde_json::from_value(queued).unwrap();
+    assert_eq!(job.into_dto().alert(), alert);
+}

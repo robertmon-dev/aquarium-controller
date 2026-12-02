@@ -8,7 +8,7 @@ use web_push::{
 
 use super::postgres::PostgresPreferences;
 use super::rejection::rejected;
-use crate::domain::Notice;
+use crate::domain::Alert;
 use crate::dto::{NotificationDto, PushSubscription};
 use crate::ports::{Delivery, DeliveryError};
 
@@ -30,17 +30,17 @@ fn expo_request(
     client: &Client,
     access_token: Option<&str>,
     token: &str,
-    notice: Notice,
+    alert: Alert,
 ) -> RequestBuilder {
     let request = client
         .post("https://exp.host/--/api/v2/push/send")
         .json(&json!({
             "to": token,
             "title": "Iron Vox",
-            "body": notice.message(),
+            "body": alert.message(),
             "sound": "default",
             "channelId": "aquarium",
-            "data": {"kind": notice},
+            "data": {"kind": alert.notice},
         }));
     match access_token {
         Some(key) => request.bearer_auth(key),
@@ -70,12 +70,12 @@ fn expo_outcome(reply: &Value) -> Result<Outcome> {
 }
 
 impl Push {
-    async fn mobile(&self, token: &str, notice: Notice) -> Result<Outcome, DeliveryError> {
+    async fn mobile(&self, token: &str, alert: Alert) -> Result<Outcome, DeliveryError> {
         let response = expo_request(
             &self.client,
             self.expo_access_token.as_deref(),
             token,
-            notice,
+            alert,
         )
         .send()
         .await
@@ -87,15 +87,16 @@ impl Push {
         Ok(expo_outcome(&reply)?)
     }
 
-    fn signed_request(&self, sub: &SubscriptionInfo, notice: Notice) -> Result<RequestBuilder> {
+    fn signed_request(&self, sub: &SubscriptionInfo, alert: Alert) -> Result<RequestBuilder> {
         ensure!(
             !self.vapid_private_key.is_empty() && !self.vapid_subject.is_empty(),
             "VAPID is not configured"
         );
         let mut signature = VapidSignatureBuilder::from_base64(&self.vapid_private_key, sub)?;
         signature.add_claim("sub", self.vapid_subject.as_str());
-        let payload =
-            serde_json::to_vec(&json!({"title":"Iron Vox","body":notice.message(),"kind":notice}))?;
+        let payload = serde_json::to_vec(
+            &json!({"title":"Iron Vox","body":alert.message(),"kind":alert.notice}),
+        )?;
         let mut message = WebPushMessageBuilder::new(sub);
         message.set_ttl(300);
         message.set_payload(ContentEncoding::Aes128Gcm, &payload);
@@ -109,13 +110,9 @@ impl Push {
         Ok(request)
     }
 
-    async fn browser(
-        &self,
-        sub: SubscriptionInfo,
-        notice: Notice,
-    ) -> Result<Outcome, DeliveryError> {
+    async fn browser(&self, sub: SubscriptionInfo, alert: Alert) -> Result<Outcome, DeliveryError> {
         let response = self
-            .signed_request(&sub, notice)?
+            .signed_request(&sub, alert)?
             .send()
             .await
             .map_err(|error| anyhow::Error::from(error.without_url()))?;
@@ -132,13 +129,13 @@ impl Delivery for Push {
             return Ok(());
         };
         let outcome = match sub {
-            PushSubscription::MobilePush { token } => self.mobile(&token, job.kind).await?,
+            PushSubscription::MobilePush { token } => self.mobile(&token, job.alert()).await?,
             PushSubscription::WebPush {
                 endpoint,
                 p256dh,
                 auth,
             } => {
-                self.browser(SubscriptionInfo::new(endpoint, p256dh, auth), job.kind)
+                self.browser(SubscriptionInfo::new(endpoint, p256dh, auth), job.alert())
                     .await?
             }
         };

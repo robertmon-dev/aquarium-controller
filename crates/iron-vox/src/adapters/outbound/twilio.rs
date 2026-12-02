@@ -1,7 +1,7 @@
 use reqwest::{Client, RequestBuilder, StatusCode};
 
 use super::rejection::rejected;
-use crate::domain::Notice;
+use crate::domain::Alert;
 use crate::dto::NotificationDto;
 use crate::ports::{Delivery, DeliveryError};
 
@@ -14,7 +14,7 @@ pub struct Twilio {
 }
 
 impl Twilio {
-    fn request(&self, notice: Notice) -> RequestBuilder {
+    fn request(&self, alert: Alert) -> RequestBuilder {
         self.client
             .post(format!(
                 "https://api.twilio.com/2010-04-01/Accounts/{}/Messages.json",
@@ -24,7 +24,7 @@ impl Twilio {
             .form(&[
                 ("From", self.from.as_str()),
                 ("To", self.to.as_str()),
-                ("Body", notice.message()),
+                ("Body", alert.message().as_str()),
             ])
     }
 }
@@ -32,7 +32,7 @@ impl Twilio {
 impl Delivery for Twilio {
     async fn deliver(&self, job: NotificationDto) -> Result<(), DeliveryError> {
         let response = self
-            .request(job.kind)
+            .request(job.alert())
             .send()
             .await
             .map_err(|error| anyhow::Error::from(error.without_url()))?;

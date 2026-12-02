@@ -2,6 +2,7 @@ use reqwest::StatusCode;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::domain::Notice;
 
 #[test]
 fn addresses_the_android_channel_and_authenticates_when_configured() {
@@ -9,7 +10,7 @@ fn addresses_the_android_channel_and_authenticates_when_configured() {
         &Client::new(),
         Some("access"),
         "ExponentPushToken[abc]",
-        Notice::TelemetryMissing,
+        Notice::TelemetryMissing.into(),
     )
     .build()
     .unwrap();

@@ -34,10 +34,15 @@ fn observer_defaults_leave_every_channel_unavailable() {
         settings.monitor.thresholds.recovery_after,
         Duration::from_secs(120)
     );
+    let SourceSettings::Influx(influx) = settings.source else {
+        panic!("InfluxDB is the source without DEVICE_URL");
+    };
     assert_eq!(
-        settings.influx.endpoint.as_str(),
+        influx.endpoint.as_str(),
         "http://influxdb:8086/api/v2/query"
     );
+    assert_eq!(settings.monitor.alarms.min_c, 24.0);
+    assert_eq!(settings.monitor.alarms.max_c, 29.0);
 }
 
 #[test]
@@ -167,4 +172,43 @@ fn debug_output_hides_secrets() {
     pairs.push(("API_TOKEN", "also-secret"));
     let printed = format!("{:?}", ObserverSettings::from_vars(vars(&pairs)).unwrap());
     assert!(!printed.contains("secret"));
+}
+
+#[test]
+fn a_device_url_replaces_influx_and_polls_faster() {
+    let settings = ObserverSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("DEVICE_URL", "http://192.168.1.50"),
+        ("API_TOKEN", "device-token"),
+        ("SNAPSHOT_KEEP_DAYS", "7"),
+        ("TEMP_MAX_C", "28.5"),
+    ]))
+    .unwrap();
+    let SourceSettings::Device(device) = settings.source else {
+        panic!("the controller is the source");
+    };
+    assert_eq!(
+        device.endpoint.as_str(),
+        "http://192.168.1.50/api/telemetry"
+    );
+    assert_eq!(device.snapshot_every, Duration::from_secs(60));
+    assert_eq!(device.snapshot_keep, Duration::from_secs(7 * 86_400));
+    assert_eq!(settings.monitor.poll_interval, Duration::from_secs(10));
+    assert_eq!(settings.monitor.alarms.max_c, 28.5);
+}
+
+#[test]
+fn a_device_source_needs_its_token_and_a_sensible_temperature_range() {
+    let error = ObserverSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("DEVICE_URL", "192.168.1.50"),
+        ("TEMP_MIN_C", "29"),
+        ("TEMP_MAX_C", "29"),
+    ]))
+    .unwrap_err()
+    .to_string();
+    for expected in ["DEVICE_URL", "API_TOKEN", "TEMP_MAX_C"] {
+        assert!(error.contains(expected), "{expected} missing in {error}");
+    }
+    assert!(!error.contains("INFLUX"));
 }

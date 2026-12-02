@@ -8,8 +8,9 @@ use tokio::net::TcpListener;
 use super::*;
 use crate::adapters::outbound::postgres::PostgresPreferences;
 use crate::application::SelectedNotifications;
-use crate::domain::Notice;
+use crate::domain::{Alert, Notice, Topic};
 use crate::dto::{NotificationChannel, NotificationDto};
+use crate::ports::SnapshotStore;
 use crate::ports::{JobQueue, Notifications};
 
 #[derive(Default)]
@@ -31,10 +32,10 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
     let options: PgConnectOptions = std::env::var("IRON_VOX_TEST_DATABASE_URL")?.parse()?;
     let preferences = PostgresPreferences::connect(options.clone()).await?;
     preferences
-        .set(Notice::TelemetryMissing, NotificationChannel::Email, true)
+        .set(Topic::TelemetryMissing, NotificationChannel::Email, true)
         .await?;
     preferences
-        .set(Notice::TelemetryRestored, NotificationChannel::Email, true)
+        .set(Topic::TelemetryRestored, NotificationChannel::Email, true)
         .await?;
     let available = Availability {
         email: true,
@@ -60,19 +61,20 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         .error_for_status()?
         .json()
         .await?;
-    assert_eq!(
-        defaults,
-        json!([
-            {"kind":"telemetry_missing","channel":"email","enabled":true,"available":true},
-            {"kind":"telemetry_restored","channel":"email","enabled":true,"available":true},
-            {"kind":"telemetry_missing","channel":"mobile_push","enabled":true,"available":false},
-            {"kind":"telemetry_restored","channel":"mobile_push","enabled":true,"available":false},
-            {"kind":"telemetry_missing","channel":"sms","enabled":false,"available":false},
-            {"kind":"telemetry_restored","channel":"sms","enabled":false,"available":false},
-            {"kind":"telemetry_missing","channel":"web_push","enabled":true,"available":false},
-            {"kind":"telemetry_restored","channel":"web_push","enabled":true,"available":false}
-        ])
-    );
+    let expected: Vec<Value> = ["email", "mobile_push", "sms", "web_push"]
+        .into_iter()
+        .flat_map(|channel| {
+            Topic::ALL.map(|topic| {
+                json!({
+                    "kind": topic.as_str(),
+                    "channel": channel,
+                    "enabled": channel != "sms",
+                    "available": channel == "email",
+                })
+            })
+        })
+        .collect();
+    assert_eq!(defaults, Value::Array(expected));
     let write = client.patch(&url).bearer_auth("settings-test");
     let invalid = json!({"kind":"typo","channel":"email","enabled":false});
     assert_eq!(
@@ -115,12 +117,25 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         available,
         queue: Recorded::default(),
     };
-    next_process.publish(Notice::TelemetryMissing).await?;
-    next_process.publish(Notice::TelemetryRestored).await?;
+    next_process
+        .publish(Notice::TelemetryMissing.into())
+        .await?;
+    next_process
+        .publish(Notice::TelemetryRestored.into())
+        .await?;
+    next_process
+        .publish(Alert::from(Notice::LeakDetected))
+        .await?;
     assert_eq!(
         *next_process.queue.0.lock().unwrap(),
-        [Notice::TelemetryRestored]
+        [Notice::TelemetryRestored, Notice::LeakDetected]
     );
+    let store = next_process.preferences;
+    store.save(r#"{"leak_detected":false}"#).await?;
+    store.prune(std::time::Duration::from_secs(3600)).await?;
+    assert_eq!(store.count_snapshots().await?, 1);
+    store.prune(std::time::Duration::ZERO).await?;
+    assert_eq!(store.count_snapshots().await?, 0);
     server.abort();
     Ok(())
 }

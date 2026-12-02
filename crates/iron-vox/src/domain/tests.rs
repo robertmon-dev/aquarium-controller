@@ -2,6 +2,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+mod alarms;
+
 const LIMITS: Thresholds = Thresholds {
     outage_after: Duration::from_secs(300),
     recovery_after: Duration::from_secs(120),

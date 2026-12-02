@@ -1,7 +1,8 @@
+use anyhow::Context;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::PgPool;
 
-use crate::domain::Notice;
+use crate::domain::{Alert, Topic};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 use crate::ports::{Destinations, Preferences};
 
@@ -21,65 +22,61 @@ impl PostgresPreferences {
 
 impl Preferences for PostgresPreferences {
     async fn load(&self) -> anyhow::Result<Vec<NotificationPreferenceDto>> {
-        let rows: Vec<(NotificationChannel,bool,bool)> = sqlx::query_as(
-            "SELECT channel, telemetry_missing, telemetry_restored FROM notification_settings ORDER BY channel",
-        ).fetch_all(&self.0).await?;
-        Ok(rows
-            .into_iter()
-            .flat_map(|(channel, missing, restored)| {
-                [
-                    NotificationPreferenceDto {
-                        channel,
-                        kind: Notice::TelemetryMissing,
-                        enabled: missing,
-                    },
-                    NotificationPreferenceDto {
-                        channel,
-                        kind: Notice::TelemetryRestored,
-                        enabled: restored,
-                    },
-                ]
+        let topics = Topic::ALL.map(Topic::as_str).to_vec();
+        let rows: Vec<(NotificationChannel, String, bool)> = sqlx::query_as(
+            "SELECT channel, topic, enabled FROM notification_preferences
+             ORDER BY channel, array_position($1, topic)",
+        )
+        .bind(topics)
+        .fetch_all(&self.0)
+        .await?;
+        rows.into_iter()
+            .map(|(channel, topic, enabled)| {
+                Ok(NotificationPreferenceDto {
+                    kind: Topic::ALL
+                        .into_iter()
+                        .find(|known| known.as_str() == topic)
+                        .with_context(|| format!("unknown notification topic {topic}"))?,
+                    channel,
+                    enabled,
+                })
             })
-            .collect())
+            .collect()
     }
 
     async fn set(
         &self,
-        kind: Notice,
+        kind: Topic,
         channel: NotificationChannel,
         enabled: bool,
     ) -> anyhow::Result<()> {
-        let statement = match kind {
-            Notice::TelemetryMissing => "UPDATE notification_settings SET telemetry_missing = $1 WHERE channel = $2 RETURNING channel",
-            Notice::TelemetryRestored => "UPDATE notification_settings SET telemetry_restored = $1 WHERE channel = $2 RETURNING channel",
-        };
-        sqlx::query(statement)
-            .bind(enabled)
-            .bind(channel)
-            .fetch_one(&self.0)
-            .await?;
+        sqlx::query(
+            "UPDATE notification_preferences SET enabled = $1
+             WHERE channel = $2 AND topic = $3 RETURNING channel",
+        )
+        .bind(enabled)
+        .bind(channel)
+        .bind(kind.as_str())
+        .fetch_one(&self.0)
+        .await?;
         Ok(())
     }
 }
 
 impl Destinations for PostgresPreferences {
-    async fn targets(&self, kind: Notice) -> anyhow::Result<Vec<NotificationDto>> {
+    async fn targets(&self, alert: Alert) -> anyhow::Result<Vec<NotificationDto>> {
         let rows: Vec<(NotificationChannel, Option<i64>)> = sqlx::query_as(
-            "SELECT s.channel, p.id FROM notification_settings s
+            "SELECT s.channel, p.id FROM notification_preferences s
              LEFT JOIN push_subscriptions p ON p.channel = s.channel
-             WHERE (CASE WHEN $1 THEN s.telemetry_missing ELSE s.telemetry_restored END)
+             WHERE s.topic = $1 AND s.enabled
                AND (s.channel IN ('email','sms') OR p.id IS NOT NULL)",
         )
-        .bind(kind == Notice::TelemetryMissing)
+        .bind(alert.notice.topic().as_str())
         .fetch_all(&self.0)
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(channel, subscription_id)| NotificationDto {
-                channel,
-                subscription_id,
-                kind,
-            })
+            .map(|(channel, subscription_id)| NotificationDto::new(alert, channel, subscription_id))
             .collect())
     }
 }

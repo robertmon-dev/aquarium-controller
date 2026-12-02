@@ -1,6 +1,7 @@
 use std::future::Future;
+use std::time::Duration;
 
-use crate::domain::{Notice, Telemetry};
+use crate::domain::{Alert, Reading, Topic};
 
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
@@ -8,7 +9,7 @@ pub trait Preferences {
     fn load(&self) -> impl Future<Output = anyhow::Result<Vec<NotificationPreferenceDto>>> + Send;
     fn set(
         &self,
-        kind: Notice,
+        kind: Topic,
         channel: NotificationChannel,
         enabled: bool,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
@@ -17,7 +18,7 @@ pub trait Preferences {
 pub trait Destinations {
     fn targets(
         &self,
-        kind: Notice,
+        alert: Alert,
     ) -> impl Future<Output = anyhow::Result<Vec<NotificationDto>>> + Send;
 }
 
@@ -48,12 +49,24 @@ pub trait Delivery {
 }
 
 pub trait TelemetrySource {
-    async fn observe(&self) -> anyhow::Result<Telemetry>;
+    async fn observe(&self) -> anyhow::Result<Reading>;
 }
 
 pub trait Notifications {
-    fn publish(
-        &self,
-        notice: Notice,
-    ) -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
+    fn publish(&self, alert: Alert)
+        -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub struct Snapshot {
+    pub reading: Reading,
+    pub payload: String,
+}
+
+pub trait DeviceFeed {
+    async fn fetch(&self) -> anyhow::Result<Snapshot>;
+}
+
+pub trait SnapshotStore {
+    async fn save(&self, payload: &str) -> anyhow::Result<()>;
+    async fn prune(&self, older_than: Duration) -> anyhow::Result<()>;
 }

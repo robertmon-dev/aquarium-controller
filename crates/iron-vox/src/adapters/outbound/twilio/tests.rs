@@ -17,7 +17,7 @@ fn posts_the_notice_to_the_configured_number() {
             "Aquarium+telemetry+is+arriving+again.",
         ),
     ] {
-        let request = twilio.request(notice).build().unwrap();
+        let request = twilio.request(notice.into()).build().unwrap();
         assert_eq!(
             request.url().as_str(),
             "https://api.twilio.com/2010-04-01/Accounts/AC1/Messages.json"

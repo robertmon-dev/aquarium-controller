@@ -19,3 +19,11 @@ it("sends only the fields the stack accepts", async () => {
   await setNotificationPreference("", { ...change, available: true } as never, "token");
   expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual(change);
 });
+
+it("reads the alarm topics", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json(["leak", "temperature", "ph_latch"].map((kind) => ({ kind, channel: "sms", enabled: false, available: true }))),
+  ));
+  const rows = await readNotificationPreferences("", new AbortController().signal);
+  expect(rows.map((row) => row.kind)).toEqual(["leak", "temperature", "ph_latch"]);
+});

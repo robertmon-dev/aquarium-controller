@@ -4,7 +4,7 @@ use anyhow::{ensure, Context, Result};
 use reqwest::{Client, Url};
 use serde_json::json;
 
-use crate::domain::Telemetry;
+use crate::domain::{Reading, Telemetry};
 use crate::ports::TelemetrySource;
 
 pub struct Influx {
@@ -17,7 +17,7 @@ pub struct Influx {
 }
 
 impl TelemetrySource for Influx {
-    async fn observe(&self) -> Result<Telemetry> {
+    async fn observe(&self) -> Result<Reading> {
         let query = flux_query(&self.bucket, self.window)?;
         let response = self
             .client
@@ -33,7 +33,7 @@ impl TelemetrySource for Influx {
             "InfluxDB returned HTTP {}",
             response.status()
         );
-        parse_telemetry(&response.bytes().await?)
+        parse_telemetry(&response.bytes().await?).map(Reading::from)
     }
 }
 

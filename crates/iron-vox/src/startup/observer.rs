@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::Result;
 use bullmq::options::RedisConnectionOptions;
 use reqwest::Client;
@@ -7,10 +9,16 @@ use tokio_util::sync::CancellationToken;
 
 use crate::adapters::inbound::{polling, push_http, settings_http};
 use crate::adapters::outbound::{
-    influx::Influx, job_queue::NotificationQueues, postgres::PostgresPreferences,
+    device::Device, influx::Influx, job_queue::NotificationQueues, postgres::PostgresPreferences,
 };
+use crate::application::recording::{RecordedDevice, Retention};
 use crate::application::{Observer, SelectedNotifications};
-use crate::settings::ObserverSettings;
+use crate::ports::{Notifications, TelemetrySource};
+use crate::settings::{
+    DeviceSettings, InfluxSettings, MonitorSettings, ObserverSettings, SourceSettings,
+};
+
+const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub async fn run(
     settings: ObserverSettings,
@@ -18,14 +26,6 @@ pub async fn run(
     stop: CancellationToken,
 ) -> Result<()> {
     let redis = RedisConnectionOptions::new().url(settings.redis_url.expose().to_owned());
-    let influx = Influx {
-        client,
-        endpoint: settings.influx.endpoint,
-        org: settings.influx.org,
-        bucket: settings.influx.bucket,
-        token: settings.influx.token.expose().to_owned(),
-        window: settings.monitor.thresholds.outage_after,
-    };
     let connected = stop
         .run_until_cancelled(async {
             let preferences = PostgresPreferences::connect(PgConnectOptions::new()).await?;
@@ -43,20 +43,67 @@ pub async fn run(
         push_http::router(preferences.clone(), token, settings.api.vapid_public_key),
     );
     let notifications = SelectedNotifications {
-        preferences,
+        preferences: preferences.clone(),
         available: settings.available,
         queue,
     };
     let http = axum::serve(listener, api).with_graceful_shutdown(stop.clone().cancelled_owned());
-    let (result, ()) = tokio::join!(
-        async { http.await },
-        polling::run(
-            influx,
-            notifications,
-            Observer::new(settings.monitor.thresholds),
-            settings.monitor.poll_interval,
-            stop
-        )
-    );
+    let monitor = settings.monitor;
+    let observe = async {
+        match settings.source {
+            SourceSettings::Influx(source) => {
+                let window = monitor.thresholds.outage_after;
+                watch(influx(source, client, window), notifications, monitor, stop).await;
+            }
+            SourceSettings::Device(source) => {
+                watch(device(source, preferences)?, notifications, monitor, stop).await;
+            }
+        }
+        anyhow::Ok(())
+    };
+    let (result, observed) = tokio::join!(async { http.await }, observe);
+    observed?;
     Ok(result?)
+}
+
+async fn watch(
+    source: impl TelemetrySource,
+    notifications: impl Notifications,
+    monitor: MonitorSettings,
+    stop: CancellationToken,
+) {
+    let observer = Observer::new(monitor.thresholds, monitor.alarms);
+    polling::run(source, notifications, observer, monitor.poll_interval, stop).await;
+}
+
+fn influx(settings: InfluxSettings, client: Client, window: Duration) -> Influx {
+    Influx {
+        client,
+        endpoint: settings.endpoint,
+        org: settings.org,
+        bucket: settings.bucket,
+        token: settings.token.expose().to_owned(),
+        window,
+    }
+}
+
+fn device(
+    settings: DeviceSettings,
+    store: PostgresPreferences,
+) -> Result<RecordedDevice<Device, PostgresPreferences>> {
+    let client = Client::builder()
+        .timeout(DEVICE_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .pool_max_idle_per_host(0)
+        .build()?;
+    let feed = Device {
+        client,
+        endpoint: settings.endpoint,
+        token: settings.token.expose().to_owned(),
+    };
+    let retention = Retention {
+        every: settings.snapshot_every,
+        keep: settings.snapshot_keep,
+    };
+    Ok(RecordedDevice::new(feed, store, retention))
 }

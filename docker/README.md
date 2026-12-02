@@ -56,9 +56,18 @@ bucket id, which only exists after the first start.
 
 ## Iron Vox
 
-Iron Vox reads `aquarium_health.uptime_s` every `POLL_INTERVAL_S` (30 s). It
-raises "telemetry missing" when the last `OUTAGE_AFTER_S` (300 s) hold no
-sample, or when InfluxDB queries have failed for that long.
+Iron Vox watches one of two sources:
+
+- With `DEVICE_URL` empty it reads `aquarium_health.uptime_s` from InfluxDB
+  every `POLL_INTERVAL_S` (30 s) and reports only missing and restored
+  telemetry.
+- With `DEVICE_URL=http://<controller>` it calls `GET /api/telemetry` every
+  `POLL_INTERVAL_S` (10 s) with `API_TOKEN`, stores snapshots and also raises
+  the alarms below. Give the controller a fixed address, for example with a DHCP
+  reservation. InfluxDB history is unaffected.
+
+It raises "telemetry missing" when the source has failed, or InfluxDB has held
+no sample, for `OUTAGE_AFTER_S` (300 s).
 
 It raises "telemetry restored" once new samples, each with a changed
 `uptime_s`, have kept arriving for `RECOVERY_AFTER_S` (120 s). A gap between
@@ -70,6 +79,32 @@ An alert that cannot be queued waits in memory and is retried in order at the
 following polls. Restarting the observer loses waiting alerts, and a restart
 during an outage can queue another "telemetry missing". Errors appear in
 `docker compose logs iron-vox`.
+
+## Alarms and snapshots
+
+These need `DEVICE_URL`.
+
+| alarm | raised | cleared |
+| --- | --- | --- |
+| leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
+| water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s) | after `RECOVERY_AFTER_S` at least 0.3 °C inside the range, with every probe that was present still reporting |
+| CO2 pH latch | each time the latch trips | no message |
+
+A failed poll restarts these waits. Alarms are a notification layer: the
+controller's own interlocks act without the stack, and nothing is sent while the
+stack or the network is down. An alarm still active when the observer restarts
+is sent again.
+
+The controller's answer is stored as received in the PostgreSQL table
+`telemetry_snapshots` (`observed_at`, `payload jsonb`) every `SNAPSHOT_EVERY_S`
+(60 s) and at once when the leak or pH latch state changes. Rows older than
+`SNAPSHOT_KEEP_DAYS` (30) are removed hourly. Snapshots missed while the stack
+is down are not recovered. For example:
+
+```bash
+docker compose exec postgres psql -U iron_vox -c \
+  "select observed_at, payload->'temperature' from telemetry_snapshots order by observed_at desc limit 5"
+```
 
 ## Delivery
 
@@ -106,8 +141,9 @@ failures with `docker compose logs worker`.
 
 ## Notification settings
 
-Web Settings controls both events for each channel; the mobile app controls
-phone push. Email, phone push and browser push start enabled, SMS starts
+Web Settings controls five topics for each channel: telemetry missing, telemetry
+restored, leak, water temperature and CO2 pH latch. The mobile app controls them
+for phone push. Email, phone push and browser push start enabled, SMS starts
 disabled. A channel without a worker is shown greyed out; browser push also
 counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
 HTTPS or `localhost`.
@@ -135,6 +171,9 @@ the environment. A change looks like:
   example `WORKERS=mail`.
 - Run `make stack-up`, which removes the old worker containers. When starting
   Compose directly, add `--remove-orphans`.
+- Migration `0003` converts existing preferences to one row per channel and
+  topic. Rebuild the observer and the worker together: an older worker rejects
+  the new alert kinds.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.
