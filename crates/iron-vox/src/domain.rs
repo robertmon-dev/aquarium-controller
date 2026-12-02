@@ -1,10 +1,12 @@
 mod alarms;
 mod monitor;
 mod notice;
+mod subject;
 
 pub use alarms::{AlarmLimits, Alarms};
 pub use monitor::{Monitor, Thresholds};
 pub use notice::{Alert, Notice, Topic};
+pub use subject::Subject;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Telemetry {
@@ -12,15 +14,22 @@ pub enum Telemetry {
     Missing,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub notice: Notice,
+    pub subject: Option<Subject>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Vitals {
     pub leak: bool,
     pub tank_c: Option<f32>,
     pub sump_c: Option<f32>,
     pub ph_latched: bool,
+    pub faults: Vec<Fault>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Reading {
     pub telemetry: Telemetry,
     pub vitals: Option<Vitals>,

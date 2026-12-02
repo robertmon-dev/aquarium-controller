@@ -24,6 +24,7 @@ fn a_temperature_alert_keeps_its_value_through_the_queue() {
     let alert = Alert {
         notice: Notice::TemperatureHigh,
         celsius: Some(30.5),
+        subject: None,
     };
     let queued =
         serde_json::to_value(NotificationDto::new(alert, NotificationChannel::Sms, None)).unwrap();

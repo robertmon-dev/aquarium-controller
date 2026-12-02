@@ -50,6 +50,7 @@ async fn each_channel_retries_its_queued_job_and_stops_on_request() -> anyhow::R
                     subscription_id: None,
                     celsius: None,
                     raised_at_epoch_s: None,
+                    subject: None,
                     kind: Notice::TelemetryMissing,
                     channel,
                 })

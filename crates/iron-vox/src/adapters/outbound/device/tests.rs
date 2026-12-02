@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::domain::{Notice, Topic};
 
 fn payload(leak: bool, flood_latched: Option<bool>) -> String {
     let mut body = json!({
@@ -27,6 +28,7 @@ fn reads_vitals_and_keeps_the_snapshot_as_received() {
             tank_c: Some(26.5),
             sump_c: None,
             ph_latched: true,
+            faults: Vec::new(),
         })
     );
     assert_eq!(snapshot.payload, raw);
@@ -50,4 +52,73 @@ fn the_placeholder_served_before_the_first_sample_carries_no_vitals() {
     let raw = payload(false, None).replace("\"uptime_seconds\":42", "\"uptime_seconds\":0");
     assert!(raw.contains("\"uptime_seconds\":0"));
     assert_eq!(parse_snapshot(raw).unwrap().reading.vitals, None);
+}
+
+fn broken_controller() -> String {
+    json!({
+        "system_health": {
+            "uptime_seconds": 42,
+            "storage_records": [{"record": "heat_rec", "state": "unreadable"}],
+        },
+        "temperature": {"tank_celsius": 26.5, "sump_celsius": 26.4},
+        "heaters": {
+            "tank": {"fault": "probe_divergence"},
+            "sump": {"fault": "probe_divergence"},
+        },
+        "pumps": {"circulation_starved": true, "return_held_after_drain": true, "level_sensors_suspect": true},
+        "water_level": {"expander": {"state": "unreachable", "restores": 0}},
+        "reservoir": {"fault": "overtime"},
+        "co2": {"ph_latched": false, "fault": "output_error"},
+        "leak_detected": false,
+    })
+    .to_string()
+}
+
+fn faults_of(raw: String) -> Vec<(Notice, String)> {
+    parse_snapshot(raw)
+        .unwrap()
+        .reading
+        .vitals
+        .unwrap()
+        .faults
+        .into_iter()
+        .map(|fault| {
+            let subject = fault.subject.map(|subject| subject.as_str().to_owned());
+            (fault.notice, subject.unwrap_or_default())
+        })
+        .collect()
+}
+
+#[test]
+fn reads_every_fault_the_controller_reports() {
+    let expected = [
+        (Notice::HeaterProbeDivergence, ""),
+        (Notice::CirculationStarved, ""),
+        (Notice::ReturnHeld, ""),
+        (Notice::LevelSensorsSuspect, ""),
+        (Notice::ExpanderUnavailable, ""),
+        (Notice::BarrelFault, "overtime"),
+        (Notice::Co2ValveFault, ""),
+        (Notice::StorageFault, "heat_rec"),
+    ]
+    .map(|(notice, subject)| (notice, subject.to_owned()));
+    assert_eq!(faults_of(broken_controller()), expected);
+}
+
+#[test]
+fn names_the_heater_and_ignores_a_disabled_one() {
+    let raw = broken_controller()
+        .replacen("\"probe_divergence\"", "\"unavailable\"", 1)
+        .replacen("\"probe_divergence\"", "\"over_temperature\"", 1);
+    let heaters: Vec<_> = faults_of(raw)
+        .into_iter()
+        .filter(|(notice, _)| notice.topic() == Topic::Heaters)
+        .collect();
+    assert_eq!(heaters.len(), 1, "{heaters:?}");
+    assert_eq!(heaters[0].0, Notice::HeaterOverTemperature);
+}
+
+#[test]
+fn older_controllers_without_those_fields_report_no_faults() {
+    assert!(faults_of(payload(false, None)).is_empty());
 }

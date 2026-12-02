@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::Notice;
+use crate::domain::{Notice, Subject};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, sqlx::Type)]
 #[sqlx(type_name = "notification_status", rename_all = "snake_case")]
@@ -17,6 +17,7 @@ pub struct InboxEntryDto {
     pub created_at_epoch_s: i64,
     pub kind: Notice,
     pub celsius: Option<f32>,
+    pub subject: Option<Subject>,
     pub status: NotificationStatus,
 }
 

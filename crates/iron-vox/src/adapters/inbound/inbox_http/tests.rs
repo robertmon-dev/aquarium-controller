@@ -8,7 +8,7 @@ use tokio::net::TcpListener;
 
 use super::*;
 use crate::adapters::outbound::postgres::PostgresPreferences;
-use crate::domain::{Alert, Notice};
+use crate::domain::{Alert, Notice, Subject};
 use crate::ports::History;
 
 #[tokio::test]
@@ -23,6 +23,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
             Alert {
                 notice: Notice::TemperatureHigh,
                 celsius: Some(30.5),
+                subject: Subject::new("tank"),
             },
             SystemTime::now(),
         )
@@ -33,6 +34,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     history.queued(first.id).await?;
     let second = history.waiting().await?.context("nothing waiting")?;
     assert_eq!(second.alert.celsius, Some(30.5));
+    assert_eq!(second.alert.subject, Subject::new("tank"));
     history.queued(second.id).await?;
     assert!(history.waiting().await?.is_none());
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -49,6 +51,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     assert_eq!(before["unread"], 2);
     assert_eq!(before["items"][0]["kind"], "temperature_high");
     assert_eq!(before["items"][0]["celsius"], 30.5);
+    assert_eq!(before["items"][0]["subject"], "tank");
     assert_eq!(before["items"][1]["status"], "unread");
     assert_eq!(before["items"][1]["created_at_epoch_s"], 1_700_000_000);
     let newest = format!("{base}/{}", before["items"][0]["id"]);

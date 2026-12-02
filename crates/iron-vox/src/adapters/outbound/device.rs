@@ -2,7 +2,7 @@ use anyhow::{ensure, Context, Result};
 use reqwest::{Client, StatusCode, Url};
 use serde::Deserialize;
 
-use crate::domain::{Reading, Telemetry, Vitals};
+use crate::domain::{Fault, Notice, Reading, Subject, Telemetry, Vitals};
 use crate::ports::{DeviceFeed, Snapshot};
 
 pub struct Device {
@@ -18,11 +18,62 @@ struct TelemetryDto {
     co2: Co2Dto,
     flood: Option<FloodDto>,
     leak_detected: bool,
+    #[serde(default)]
+    heaters: Option<HeatersDto>,
+    #[serde(default)]
+    pumps: Option<PumpsDto>,
+    #[serde(default)]
+    water_level: Option<WaterLevelDto>,
+    #[serde(default)]
+    reservoir: Option<ReservoirDto>,
+}
+
+#[derive(Deserialize)]
+struct HeatersDto {
+    tank: HeaterDto,
+    sump: HeaterDto,
+}
+
+#[derive(Deserialize)]
+struct HeaterDto {
+    fault: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PumpsDto {
+    #[serde(default)]
+    circulation_starved: bool,
+    #[serde(default)]
+    return_held_after_drain: bool,
+    #[serde(default)]
+    level_sensors_suspect: bool,
+}
+
+#[derive(Deserialize)]
+struct WaterLevelDto {
+    expander: Option<ExpanderDto>,
+}
+
+#[derive(Deserialize)]
+struct ExpanderDto {
+    state: String,
+}
+
+#[derive(Deserialize)]
+struct ReservoirDto {
+    fault: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RecordDto {
+    record: String,
 }
 
 #[derive(Deserialize)]
 struct HealthDto {
     uptime_seconds: u64,
+    #[serde(default)]
+    storage_records: Vec<RecordDto>,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +86,8 @@ struct TemperatureDto {
 struct Co2Dto {
     #[serde(default)]
     ph_latched: bool,
+    #[serde(default)]
+    fault: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +116,7 @@ impl DeviceFeed for Device {
 fn parse_snapshot(payload: String) -> Result<Snapshot> {
     let dto: TelemetryDto =
         serde_json::from_str(&payload).context("unreadable controller telemetry")?;
+    let faults = faults(&dto);
     let reading = Reading {
         telemetry: Telemetry::Fresh {
             uptime_s: dto.system_health.uptime_seconds,
@@ -72,9 +126,66 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
             tank_c: dto.temperature.tank_celsius,
             sump_c: dto.temperature.sump_celsius,
             ph_latched: dto.co2.ph_latched,
+            faults,
         }),
     };
     Ok(Snapshot { reading, payload })
+}
+
+fn faults(dto: &TelemetryDto) -> Vec<Fault> {
+    let mut found = Vec::new();
+    let mut report = |notice, subject: &str| {
+        let fault = Fault {
+            notice,
+            subject: Subject::new(subject),
+        };
+        if !found.contains(&fault) {
+            found.push(fault);
+        }
+    };
+    if let Some(heaters) = &dto.heaters {
+        for (part, heater) in [("tank", &heaters.tank), ("sump", &heaters.sump)] {
+            match heater.fault.as_deref() {
+                Some("probe_divergence") => report(Notice::HeaterProbeDivergence, ""),
+                Some("sensor_fault") => report(Notice::HeaterSensorFault, part),
+                Some("over_temperature") => report(Notice::HeaterOverTemperature, part),
+                Some("output_error") => report(Notice::HeaterOutputFault, part),
+                _ => {}
+            }
+        }
+    }
+    if let Some(pumps) = &dto.pumps {
+        for (active, notice) in [
+            (pumps.circulation_starved, Notice::CirculationStarved),
+            (pumps.return_held_after_drain, Notice::ReturnHeld),
+            (pumps.level_sensors_suspect, Notice::LevelSensorsSuspect),
+        ] {
+            if active {
+                report(notice, "");
+            }
+        }
+    }
+    let expander = dto
+        .water_level
+        .as_ref()
+        .and_then(|water| water.expander.as_ref());
+    if expander.is_some_and(|expander| expander.state != "ready") {
+        report(Notice::ExpanderUnavailable, "");
+    }
+    if let Some(fault) = dto
+        .reservoir
+        .as_ref()
+        .and_then(|barrel| barrel.fault.as_deref())
+    {
+        report(Notice::BarrelFault, fault);
+    }
+    if dto.co2.fault.is_some() {
+        report(Notice::Co2ValveFault, "");
+    }
+    for record in &dto.system_health.storage_records {
+        report(Notice::StorageFault, &record.record);
+    }
+    found
 }
 
 #[cfg(test)]

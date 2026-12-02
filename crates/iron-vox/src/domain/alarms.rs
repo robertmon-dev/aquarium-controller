@@ -2,8 +2,10 @@ use std::time::{Duration, Instant};
 
 use super::{Alert, Notice, Vitals};
 
+mod faults;
 mod temperature;
 
+use faults::Faults;
 use temperature::Temperature;
 
 #[derive(Clone, Copy, Debug)]
@@ -15,28 +17,31 @@ pub struct AlarmLimits {
     pub stall_after: Duration,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct Alarms {
     sample: Option<(u64, Instant)>,
     leak: bool,
     dry_since: Option<Instant>,
     temperature: Temperature,
     ph_latched: bool,
+    faults: Faults,
 }
 
 impl Alarms {
     pub fn observe(
         mut self,
         sample: u64,
-        vitals: Vitals,
+        vitals: &Vitals,
         now: Instant,
         limits: AlarmLimits,
     ) -> (Self, Vec<Alert>) {
+        let mut lapsed = false;
         if let Some((last, at)) = self.sample {
             if last == sample {
                 return (self, Vec::new());
             }
-            if now.duration_since(at) > limits.stall_after {
+            lapsed = now.duration_since(at) > limits.stall_after;
+            if lapsed {
                 self.dry_since = None;
             }
         }
@@ -51,6 +56,7 @@ impl Alarms {
             alerts.push(Notice::PhLatched.into());
         }
         self.ph_latched = vitals.ph_latched;
+        alerts.extend(self.faults.observe(&vitals.faults, lapsed, now, limits));
         (self, alerts)
     }
 
