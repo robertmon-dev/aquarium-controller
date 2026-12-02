@@ -129,7 +129,7 @@ comma-separated list:
 | `push` | nothing for phones (`EXPO_ACCESS_TOKEN` if the Expo project requires it); browsers also need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) |
 
 Generate the VAPID keys once with `npx web-push generate-vapid-keys`. Replacing
-them means pressing "Enable on this browser" again in every browser. Set all
+them means pressing "Enable" under "This browser" again in every browser. Set all
 three variables or none. `VAPID_PRIVATE_KEY` must be 32 bytes in unpadded
 base64url.
 

@@ -1,13 +1,10 @@
-import { Button } from "@/components/atoms/Button/Button";
-import type {
-  ButtonSize,
-  ButtonVariant,
-} from "@/components/atoms/Button/types";
+import type { KeyboardEvent } from "react";
 import "./SegmentedControl.scss";
 
 export interface Segment<T extends string> {
   value: T;
   label: string;
+  tone?: "success" | "danger";
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -15,41 +12,55 @@ export interface SegmentedControlProps<T extends string> {
   selected: T;
   onSelect: (value: T) => void;
   ariaLabel: string;
-  variant?: ButtonVariant;
-  inactiveVariant?: ButtonVariant;
-  size?: ButtonSize;
+  size?: "sm" | "md";
+  disabled?: boolean;
 }
+
+const ARROWS: Partial<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
 
 export function SegmentedControl<T extends string>({
   segments,
   selected,
   onSelect,
   ariaLabel,
-  variant = "primary",
-  inactiveVariant = "outline",
   size = "md",
+  disabled = false,
 }: SegmentedControlProps<T>) {
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const step = ARROWS[event.key];
+    if (!step || disabled) return;
+    event.preventDefault();
+    const current = segments.findIndex((segment) => segment.value === selected);
+    const index = (current + step + segments.length) % segments.length;
+    const next = segments[index];
+    if (!next) return;
+    event.currentTarget.querySelectorAll("button")[index]?.focus();
+    onSelect(next.value);
+  }
+
   return (
-    <div className="segmented" role="group" aria-label={ariaLabel}>
+    <div className={`segmented segmented--${size}`} role="radiogroup" aria-label={ariaLabel} onKeyDown={move}>
       {segments.map((segment) => {
-        const active = segment.value === selected;
+        const checked = segment.value === selected;
 
         return (
-          <Button
+          <button
             key={segment.value}
             type="button"
-            size={size}
-            variant={active ? variant : inactiveVariant}
-            aria-pressed={active}
-            className={
-              active
-                ? "segmented__item segmented__item--active"
-                : "segmented__item"
-            }
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            disabled={disabled}
+            className={segment.tone ? `segmented__item segmented__item--${segment.tone}` : "segmented__item"}
             onClick={() => onSelect(segment.value)}
           >
             {segment.label}
-          </Button>
+          </button>
         );
       })}
     </div>

@@ -37,6 +37,11 @@ export function NotificationSettings({ token }: { token: string }) {
   return (
     <Card variant="outlined" padding="md" width="full" className="notification-settings">
       <h3>{t("notifications.title")}</h3>
+      {save.isSuccess && <Alert variant="success">{t("notifications.saved")}</Alert>}
+      {save.isError && (
+        <Alert variant="danger">{t(save.error instanceof NotificationSaveError && save.error.status === 401
+          ? "notifications.tokenRejected" : "notifications.saveFailed")}</Alert>
+      )}
       {settings.isPending && <p role="status">{t("notifications.loading")}</p>}
       {settings.isError && (
         <Alert variant="warning" action={
@@ -68,11 +73,6 @@ export function NotificationSettings({ token }: { token: string }) {
       </div>
       {!token && <p>{t("notifications.needToken")}</p>}
       {save.isPending && <p role="status">{t("notifications.saving")}</p>}
-      {save.isSuccess && <p role="status">{t("notifications.saved")}</p>}
-      {save.isError && (
-        <Alert variant="danger">{t(save.error instanceof NotificationSaveError && save.error.status === 401
-          ? "notifications.tokenRejected" : "notifications.saveFailed")}</Alert>
-      )}
     </Card>
   );
 }

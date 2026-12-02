@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { updatePushSubscription, type PushRegistration } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
-import { Alert, Button } from "@/components/atoms";
+import { Alert, SegmentedControl } from "@/components/atoms";
+import { toast } from "react-toastify";
 
 function serialize(sub: PushSubscription): PushRegistration {
   const { keys } = sub.toJSON();
@@ -27,9 +28,11 @@ function supportsPush() {
   return window.isSecureContext && "PushManager" in window && "serviceWorker" in navigator && "Notification" in window;
 }
 
+type Step = "untouched" | "pending" | "done" | "failed";
+
 export function BrowserPush({ token, available }: { token: string; available: boolean }) {
   const t = useT();
-  const [state, setState] = useState<"idle" | "subscribed" | "pending" | "enabled" | "disabled" | "failed">("idle");
+  const [{ step, registered }, setStatus] = useState<{ step: Step; registered: boolean }>({ step: "untouched", registered: false });
   const supported = supportsPush();
 
   useEffect(() => {
@@ -37,15 +40,15 @@ export function BrowserPush({ token, available }: { token: string; available: bo
     navigator.serviceWorker.getRegistration()
       .then((registration) => registration?.pushManager.getSubscription())
       .then((sub) => {
-        if (sub) setState((current) => (current === "idle" ? "subscribed" : current));
+        if (sub) setStatus((current) => (current.step === "untouched" ? { ...current, registered: true } : current));
       })
-      .catch(() => setState("failed"));
+      .catch(() => setStatus((current) => ({ ...current, step: "failed" })));
   }, [supported]);
 
   if (!supported) return <p>{t("notifications.browserUnavailable")}</p>;
 
   async function change(enable: boolean) {
-    setState("pending");
+    setStatus((current) => ({ ...current, step: "pending" }));
     try {
       if (enable && await Notification.requestPermission() !== "granted") throw new Error("Permission denied");
       if (enable) await navigator.serviceWorker.register("/push-sw.js");
@@ -57,6 +60,7 @@ export function BrowserPush({ token, available }: { token: string; available: bo
         if (sub && !madeWith(sub, key)) {
           await updatePushSubscription("", token, serialize(sub), "DELETE");
           await sub.unsubscribe();
+          setStatus((current) => ({ ...current, registered: false }));
           sub = null;
         }
         sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
@@ -65,20 +69,31 @@ export function BrowserPush({ token, available }: { token: string; available: bo
         await updatePushSubscription("", token, serialize(existing), "DELETE");
         await existing.unsubscribe();
       }
-      setState(enable ? "enabled" : "disabled");
+      setStatus({ step: "done", registered: enable });
+      if (enable) toast.success(t("notifications.enabled"));
+      else toast.info(t("notifications.disabled"));
     } catch {
-      setState("failed");
+      setStatus((current) => ({ ...current, step: "failed" }));
     }
   }
 
   return (
     <>
-      <div className="notification-settings__actions">
-        <Button type="button" disabled={!available || !token || state === "pending"} onClick={() => void change(true)}>{t("notifications.enableBrowser")}</Button>
-        <Button type="button" variant="outline" disabled={!available || !token || state === "pending"} onClick={() => void change(false)}>{t("notifications.disableBrowser")}</Button>
+      <div className="notification-settings__browser">
+        <span>{t("notifications.thisBrowser")}</span>
+        <SegmentedControl
+          size="sm"
+          ariaLabel={t("notifications.thisBrowser")}
+          segments={[
+            { value: "on", label: t("notifications.enableBrowser"), tone: "success" },
+            { value: "off", label: t("notifications.disableBrowser"), tone: "danger" },
+          ]}
+          selected={registered ? "on" : "off"}
+          disabled={!available || !token || step === "pending"}
+          onSelect={(value) => void change(value === "on")}
+        />
       </div>
-      {(state === "subscribed" || state === "enabled" || state === "disabled") && <p role="status">{t(`notifications.${state}`)}</p>}
-      {state === "failed" && <Alert variant="danger">{t("notifications.subscriptionFailed")}</Alert>}
+      {step === "failed" && <Alert variant="danger">{t("notifications.subscriptionFailed")}</Alert>}
     </>
   );
 }

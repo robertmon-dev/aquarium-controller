@@ -10,6 +10,14 @@
   color-scheme: dark;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+
+  --toastify-color-dark: #{$bg-surface};
+  --toastify-text-color-dark: #{$text-main};
+  --toastify-color-progress-dark: #{$primary};
+  --toastify-color-info: #{$primary};
+  --toastify-color-success: #{$success};
+  --toastify-color-warning: #{$warning};
+  --toastify-color-error: #{$danger};
 }
 
 body {
@@ -69,4 +77,16 @@ html {
   &:hover {
     background: rgba(255, 255, 255, 0.3);
   }
+}
+
+.Toastify__toast-container {
+  padding: $spacing-xs;
+}
+
+.Toastify__toast {
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  box-shadow: $shadow-surface-lg;
+  font-family: $font-stack;
+  font-size: 0.85rem;
 }

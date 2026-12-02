@@ -33,7 +33,9 @@ it("saves the selected event and channel with the device token", async () => {
   const fetchImpl = panel("token");
   const missing = await screen.findByLabelText<HTMLInputElement>("No telemetry");
   fireEvent.click(missing);
-  await screen.findByText("Notification settings saved.");
+  const saved = await screen.findByRole("alert");
+  expect(saved.textContent).toContain("Notification settings saved.");
+  expect(saved.compareDocumentPosition(missing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const call = fetchImpl.mock.calls.find(([, init]) => init?.method === "PATCH");
   expect(call?.[0]).toBe("/iron-vox/settings/notifications");
   expect(call?.[1]?.headers).toMatchObject({ Authorization: "Bearer token" });

@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { ToastContainer } from "react-toastify";
 import { Layout } from "@/components/templates/Layout/Layout";
 import { Dashboard } from "@/pages/Dashboard";
 import { History } from "@/pages/History";
@@ -8,6 +9,7 @@ import { Settings } from "@/pages/Settings";
 import { ApiDocs } from "@/pages/ApiDocs";
 import { ErrorPage } from "@/pages/Error/Error";
 import { AppProviders } from "@/providers/AppProviders";
+import "react-toastify/dist/ReactToastify.css";
 
 export function App() {
   return (
@@ -25,6 +27,7 @@ export function App() {
           </Routes>
         </Layout>
       </BrowserRouter>
+      <ToastContainer position="bottom-right" autoClose={4000} limit={4} theme="dark" />
     </AppProviders>
   );
 }
