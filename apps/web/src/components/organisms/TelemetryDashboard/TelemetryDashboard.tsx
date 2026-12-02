@@ -16,6 +16,7 @@ import { Alert } from "@/components/atoms";
 import { MetricCard, MetricGrid, WaterLevelGrid } from "@/components/molecules";
 import type { ReactNode } from "react";
 import { HeroCard } from "./HeroCard";
+import "./TelemetryDashboard.scss";
 
 export function TelemetryDashboard({
   snapshot,
@@ -69,8 +70,6 @@ export function TelemetryDashboard({
           <WaterLevelGrid chips={levels.chips} />
         </MetricCard>
 
-        {children}
-
         {cards.map((card) => (
           <MetricCard
             key={card.title}
@@ -81,6 +80,12 @@ export function TelemetryDashboard({
           />
         ))}
       </MetricGrid>
+
+      {children ? (
+        <div className="dashboard-panel">
+          <div className="dashboard-panel__grid">{children}</div>
+        </div>
+      ) : null}
     </>
   );
 }
