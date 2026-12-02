@@ -1,4 +1,3 @@
-import { MobilePush } from "@/components/organisms/MobilePush/MobilePush";
 import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { LanguageSwitcher } from "@/components/molecules";
@@ -7,6 +6,7 @@ import {
   Co2SettingsPanel,
   DeviceForm,
   DeviceInfo,
+  MobilePush,
 } from "@/components/organisms";
 import { screenStyles, spacing } from "@aquarium/theme";
 import { useDevice } from "@/components/utility/app-providers";
