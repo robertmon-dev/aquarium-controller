@@ -2,7 +2,7 @@ use tokio::sync::mpsc;
 use tokio::time::{sleep, Instant};
 
 use super::*;
-use crate::domain::{Notice, Telemetry};
+use crate::domain::{Notice, Telemetry, Thresholds};
 
 struct SlowSource(mpsc::UnboundedSender<Instant>);
 
@@ -23,12 +23,21 @@ impl Notifications for Sink {
     }
 }
 
+fn start(source: SlowSource, sink: Sink, stop: CancellationToken) -> tokio::task::JoinHandle<()> {
+    let observer = Observer::new(Thresholds {
+        outage_after: Duration::from_secs(300),
+        recovery_after: Duration::ZERO,
+        stall_after: Duration::from_secs(60),
+    });
+    tokio::spawn(run(source, sink, observer, Duration::from_secs(30), stop))
+}
+
 #[tokio::test(start_paused = true)]
 async fn poll_duration_does_not_shift_the_next_tick() {
     let (ticks, mut observed) = mpsc::unbounded_channel();
     let (notices, _received) = mpsc::unbounded_channel();
     let stop = CancellationToken::new();
-    let task = tokio::spawn(run(SlowSource(ticks), Sink(notices), stop.clone()));
+    let task = start(SlowSource(ticks), Sink(notices), stop.clone());
     let first = observed.recv().await.unwrap();
     let next = observed.recv().await.unwrap();
     assert_eq!(next - first, Duration::from_secs(30));
@@ -41,7 +50,7 @@ async fn shutdown_finishes_the_current_poll_and_stops_before_the_next() {
     let (ticks, mut observed) = mpsc::unbounded_channel();
     let (notices, mut received) = mpsc::unbounded_channel();
     let stop = CancellationToken::new();
-    let task = tokio::spawn(run(SlowSource(ticks), Sink(notices), stop.clone()));
+    let task = start(SlowSource(ticks), Sink(notices), stop.clone());
     observed.recv().await.unwrap();
     stop.cancel();
     task.await.unwrap();

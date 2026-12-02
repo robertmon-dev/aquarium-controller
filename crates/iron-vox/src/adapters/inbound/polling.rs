@@ -8,10 +8,11 @@ use crate::ports::{Notifications, TelemetrySource};
 pub async fn run(
     source: impl TelemetrySource,
     notifications: impl Notifications,
+    mut observer: Observer,
+    every: Duration,
     stop: CancellationToken,
 ) {
-    let mut observer = Observer::default();
-    let mut timer = interval(Duration::from_secs(30));
+    let mut timer = interval(every);
     timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         tokio::select! {

@@ -5,27 +5,46 @@ use axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use axum::{routing::get, Json, Router};
 use subtle::ConstantTimeEq;
 
-use crate::dto::NotificationPreferenceDto;
+use crate::dto::{Availability, NotificationPreferenceDto, NotificationPreferenceViewDto};
 use crate::ports::Preferences;
 
 struct Api<P> {
     preferences: P,
     token: String,
+    available: Availability,
 }
 
-pub fn router<P: Preferences + Send + Sync + 'static>(preferences: P, token: String) -> Router {
+pub fn router<P: Preferences + Send + Sync + 'static>(
+    preferences: P,
+    token: String,
+    available: Availability,
+) -> Router {
     Router::new()
         .route(
             "/iron-vox/settings/notifications",
             get(read::<P>).patch(update::<P>),
         )
-        .with_state(Arc::new(Api { preferences, token }))
+        .with_state(Arc::new(Api {
+            preferences,
+            token,
+            available,
+        }))
 }
 
 async fn read<P: Preferences>(
     State(api): State<Arc<Api<P>>>,
-) -> Result<Json<Vec<NotificationPreferenceDto>>, StatusCode> {
-    Ok(Json(api.preferences.load().await.map_err(storage_error)?))
+) -> Result<Json<Vec<NotificationPreferenceViewDto>>, StatusCode> {
+    let rows = api.preferences.load().await.map_err(storage_error)?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| NotificationPreferenceViewDto {
+                available: api.available.has(row.channel),
+                kind: row.kind,
+                channel: row.channel,
+                enabled: row.enabled,
+            })
+            .collect(),
+    ))
 }
 
 async fn update<P: Preferences>(

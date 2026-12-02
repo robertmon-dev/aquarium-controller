@@ -5,7 +5,7 @@ ALTER TABLE notification_settings
 ALTER TABLE notification_settings ADD PRIMARY KEY (channel);
 
 INSERT INTO notification_settings (channel, telemetry_missing, telemetry_restored)
-VALUES ('sms', false, false), ('mobile_push', false, false), ('web_push', false, false);
+VALUES ('sms', false, false), ('mobile_push', true, true), ('web_push', true, true);
 
 CREATE TABLE push_subscriptions (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -41,6 +41,19 @@ fn observer_defaults_leave_every_channel_unavailable() {
 }
 
 #[test]
+fn the_stall_limit_covers_two_polls_and_at_least_a_minute() {
+    for (poll, stall) in [("10", 60), ("30", 60), ("120", 240)] {
+        let mut pairs = OBSERVER.to_vec();
+        pairs.push(("POLL_INTERVAL_S", poll));
+        let settings = ObserverSettings::from_vars(vars(&pairs)).unwrap();
+        assert_eq!(
+            settings.monitor.thresholds.stall_after,
+            Duration::from_secs(stall)
+        );
+    }
+}
+
+#[test]
 fn browser_push_needs_both_the_worker_and_a_public_key() {
     let mut pairs = OBSERVER.to_vec();
     pairs.push(("WORKERS", "push"));

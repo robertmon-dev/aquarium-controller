@@ -51,6 +51,14 @@ pub struct NotificationPreferenceDto {
     pub enabled: bool,
 }
 
+#[derive(Serialize)]
+pub struct NotificationPreferenceViewDto {
+    pub kind: Notice,
+    pub channel: NotificationChannel,
+    pub enabled: bool,
+    pub available: bool,
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub enum QueuedNotification {

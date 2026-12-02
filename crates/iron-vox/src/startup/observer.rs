@@ -9,7 +9,7 @@ use crate::adapters::inbound::{polling, push_http, settings_http};
 use crate::adapters::outbound::{
     influx::Influx, job_queue::NotificationQueues, postgres::PostgresPreferences,
 };
-use crate::application::SelectedNotifications;
+use crate::application::{Observer, SelectedNotifications};
 use crate::settings::ObserverSettings;
 
 pub async fn run(
@@ -24,6 +24,7 @@ pub async fn run(
         org: settings.influx.org,
         bucket: settings.influx.bucket,
         token: settings.influx.token.expose().to_owned(),
+        window: settings.monitor.thresholds.outage_after,
     };
     let connected = stop
         .run_until_cancelled(async {
@@ -38,16 +39,24 @@ pub async fn run(
     };
     let (preferences, queue, listener) = connected?;
     let token = settings.api.token.expose().to_owned();
-    let api = settings_http::router(preferences.clone(), token.clone()).merge(push_http::router(
-        preferences.clone(),
-        token,
-        settings.api.vapid_public_key,
-    ));
-    let notifications = SelectedNotifications { preferences, queue };
+    let api = settings_http::router(preferences.clone(), token.clone(), settings.available).merge(
+        push_http::router(preferences.clone(), token, settings.api.vapid_public_key),
+    );
+    let notifications = SelectedNotifications {
+        preferences,
+        available: settings.available,
+        queue,
+    };
     let http = axum::serve(listener, api).with_graceful_shutdown(stop.clone().cancelled_owned());
     let (result, ()) = tokio::join!(
         async { http.await },
-        polling::run(influx, notifications, stop)
+        polling::run(
+            influx,
+            notifications,
+            Observer::new(settings.monitor.thresholds),
+            settings.monitor.poll_interval,
+            stop
+        )
     );
     Ok(result?)
 }

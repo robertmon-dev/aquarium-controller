@@ -19,6 +19,8 @@ const DEFAULT_DELIVERY_ATTEMPTS: u32 = 12;
 const DEFAULT_POLL_INTERVAL_S: u64 = 30;
 const DEFAULT_OUTAGE_AFTER_S: u64 = 300;
 const DEFAULT_RECOVERY_AFTER_S: u64 = 120;
+const MIN_STALL_AFTER: Duration = Duration::from_secs(60);
+const STALL_POLLS: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WorkerKind {
@@ -112,11 +114,15 @@ impl ObserverSettings {
         let bucket = vars.required("INFLUX_BUCKET");
         let influx_token = Secret::new(vars.optional("INFLUX_READ_TOKEN").unwrap_or_default());
         let api_token = Secret::new(vars.optional("API_TOKEN").unwrap_or_default());
+        let poll_interval = vars.seconds("POLL_INTERVAL_S", DEFAULT_POLL_INTERVAL_S, 1);
         let monitor = MonitorSettings {
-            poll_interval: vars.seconds("POLL_INTERVAL_S", DEFAULT_POLL_INTERVAL_S, 1),
+            poll_interval,
             thresholds: Thresholds {
                 outage_after: vars.seconds("OUTAGE_AFTER_S", DEFAULT_OUTAGE_AFTER_S, 1),
                 recovery_after: vars.seconds("RECOVERY_AFTER_S", DEFAULT_RECOVERY_AFTER_S, 0),
+                stall_after: poll_interval
+                    .saturating_mul(STALL_POLLS)
+                    .max(MIN_STALL_AFTER),
             },
         };
         let delivery_attempts = vars.number("DELIVERY_ATTEMPTS", DEFAULT_DELIVERY_ATTEMPTS, 1);

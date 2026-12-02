@@ -36,7 +36,11 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
     preferences
         .set(Notice::TelemetryRestored, NotificationChannel::Email, true)
         .await?;
-    let api = router(preferences, "settings-test".into());
+    let available = Availability {
+        email: true,
+        ..Availability::default()
+    };
+    let api = router(preferences, "settings-test".into(), available);
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!(
         "http://{}/iron-vox/settings/notifications",
@@ -56,7 +60,19 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         .error_for_status()?
         .json()
         .await?;
-    assert_eq!(defaults[0]["enabled"], true);
+    assert_eq!(
+        defaults,
+        json!([
+            {"kind":"telemetry_missing","channel":"email","enabled":true,"available":true},
+            {"kind":"telemetry_restored","channel":"email","enabled":true,"available":true},
+            {"kind":"telemetry_missing","channel":"mobile_push","enabled":true,"available":false},
+            {"kind":"telemetry_restored","channel":"mobile_push","enabled":true,"available":false},
+            {"kind":"telemetry_missing","channel":"sms","enabled":false,"available":false},
+            {"kind":"telemetry_restored","channel":"sms","enabled":false,"available":false},
+            {"kind":"telemetry_missing","channel":"web_push","enabled":true,"available":false},
+            {"kind":"telemetry_restored","channel":"web_push","enabled":true,"available":false}
+        ])
+    );
     let write = client.patch(&url).bearer_auth("settings-test");
     let invalid = json!({"kind":"typo","channel":"email","enabled":false});
     assert_eq!(
@@ -86,13 +102,17 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         .await?;
     assert_eq!(
         &listed.as_array().unwrap()[..2],
-        json!([patch, {"kind":"telemetry_restored","channel":"email","enabled":true}])
-            .as_array()
-            .unwrap()
+        json!([
+            {"kind":"telemetry_missing","channel":"email","enabled":false,"available":true},
+            {"kind":"telemetry_restored","channel":"email","enabled":true,"available":true}
+        ])
+        .as_array()
+        .unwrap()
     );
 
     let next_process = SelectedNotifications {
         preferences: PostgresPreferences::connect(options).await?,
+        available,
         queue: Recorded::default(),
     };
     next_process.publish(Notice::TelemetryMissing).await?;
