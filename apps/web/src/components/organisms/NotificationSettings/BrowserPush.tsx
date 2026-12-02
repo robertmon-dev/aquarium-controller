@@ -12,7 +12,7 @@ function serialize(sub: PushSubscription): PushRegistration {
 
 async function serverKey() {
   const key = await fetch("/iron-vox/push/key");
-  if (!key.ok) throw new Error("Missing public key");
+  if (!key.ok) throw new Error(`Public key returned HTTP ${key.status}`);
   const encoded: string = await key.json();
   return Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 }
@@ -24,6 +24,13 @@ function madeWith(sub: PushSubscription, key: Uint8Array) {
   return bytes.length === key.length && bytes.every((byte, index) => byte === key[index]);
 }
 
+function reason(error: unknown) {
+  if (typeof error !== "object" || error === null) return String(error);
+  const { name, message } = error as Partial<Error>;
+  if (!message) return String(error);
+  return !name || name === "Error" ? message : `${name}: ${message}`;
+}
+
 function supportsPush() {
   return window.isSecureContext && "PushManager" in window && "serviceWorker" in navigator && "Notification" in window;
 }
@@ -32,7 +39,7 @@ type Step = "untouched" | "pending" | "done" | "failed";
 
 export function BrowserPush({ token, available }: { token: string; available: boolean }) {
   const t = useT();
-  const [{ step, registered }, setStatus] = useState<{ step: Step; registered: boolean }>({ step: "untouched", registered: false });
+  const [{ step, registered, failure }, setStatus] = useState<{ step: Step; registered: boolean; failure?: string }>({ step: "untouched", registered: false });
   const supported = supportsPush();
 
   useEffect(() => {
@@ -42,7 +49,7 @@ export function BrowserPush({ token, available }: { token: string; available: bo
       .then((sub) => {
         if (sub) setStatus((current) => (current.step === "untouched" ? { ...current, registered: true } : current));
       })
-      .catch(() => setStatus((current) => ({ ...current, step: "failed" })));
+      .catch((error: unknown) => setStatus((current) => ({ ...current, step: "failed", failure: reason(error) })));
   }, [supported]);
 
   if (!supported) return <p>{t("notifications.browserUnavailable")}</p>;
@@ -72,8 +79,8 @@ export function BrowserPush({ token, available }: { token: string; available: bo
       setStatus({ step: "done", registered: enable });
       if (enable) toast.success(t("notifications.enabled"));
       else toast.info(t("notifications.disabled"));
-    } catch {
-      setStatus((current) => ({ ...current, step: "failed" }));
+    } catch (error) {
+      setStatus((current) => ({ ...current, step: "failed", failure: reason(error) }));
     }
   }
 
@@ -93,7 +100,12 @@ export function BrowserPush({ token, available }: { token: string; available: bo
           onSelect={(value) => void change(value === "on")}
         />
       </div>
-      {step === "failed" && <Alert variant="danger">{t("notifications.subscriptionFailed")}</Alert>}
+      {step === "failed" && (
+        <Alert variant="danger">
+          {t("notifications.subscriptionFailed")}
+          <code className="notification-settings__reason">{failure}</code>
+        </Alert>
+      )}
     </>
   );
 }

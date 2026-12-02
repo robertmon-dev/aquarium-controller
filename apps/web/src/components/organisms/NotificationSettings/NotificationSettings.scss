@@ -25,6 +25,8 @@
 
   &__note { font-size: 0.75rem; color: $text-muted; }
 
+  &__reason { display: block; margin-top: 0.35rem; overflow-wrap: anywhere; font-family: inherit; }
+
   &__browser {
     display: grid;
     gap: 0.4rem;

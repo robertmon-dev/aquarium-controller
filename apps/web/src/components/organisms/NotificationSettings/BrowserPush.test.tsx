@@ -19,11 +19,18 @@ function subscription(endpoint: string, key: number[]) {
   };
 }
 
-function browser(existing: ReturnType<typeof subscription> | null, serverKey: string) {
+function browser(
+  existing: ReturnType<typeof subscription> | null,
+  serverKey: string,
+  refusal: { subscribe?: Error; status?: number } = {},
+) {
   const fresh = subscription("https://fcm.googleapis.com/new", [4, 5, 6]);
   const pushManager = {
     getSubscription: vi.fn(async () => existing),
-    subscribe: vi.fn(async () => fresh),
+    subscribe: vi.fn(async () => {
+      if (refusal.subscribe) throw refusal.subscribe;
+      return fresh;
+    }),
   };
   const registration = { pushManager };
   vi.stubGlobal("isSecureContext", true);
@@ -37,7 +44,7 @@ function browser(existing: ReturnType<typeof subscription> | null, serverKey: st
     },
   });
   const fetchImpl = vi.fn<typeof fetch>(async (url) =>
-    url === "/iron-vox/push/key" ? Response.json(serverKey) : new Response(null, { status: 204 }),
+    url === "/iron-vox/push/key" ? Response.json(serverKey) : new Response(null, { status: refusal.status ?? 204 }),
   );
   vi.stubGlobal("fetch", fetchImpl);
   render(
@@ -95,4 +102,16 @@ it("colours enable green and disable red", () => {
   browser(null, "AQID");
   expect(screen.getByRole("radio", { name: "Enable" }).className).toContain("segmented__item--success");
   expect(screen.getByRole("radio", { name: "Disable" }).className).toContain("segmented__item--danger");
+});
+
+it("says why the browser refused to subscribe", async () => {
+  browser(null, "AQID", { subscribe: new DOMException("Registration failed - push service error", "AbortError") });
+  fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
+  await screen.findByText("AbortError: Registration failed - push service error");
+});
+
+it("says what the stack answered to a refused registration", async () => {
+  browser(null, "AQID", { status: 401 });
+  fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
+  await screen.findByText("Subscription returned HTTP 401");
 });
