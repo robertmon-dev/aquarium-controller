@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::domain::{Alert, Reading, Topic};
 
@@ -54,7 +54,11 @@ pub trait TelemetrySource {
 }
 
 pub trait History {
-    fn record(&self, alert: Alert) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn record(
+        &self,
+        alert: Alert,
+        raised: SystemTime,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub trait Inbox {
@@ -68,7 +72,11 @@ pub trait Inbox {
 }
 
 pub trait Notifications {
-    fn record(&self, alert: Alert) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn record(
+        &self,
+        alert: Alert,
+        raised: SystemTime,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
     fn publish(&self, alert: Alert)
         -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
 }

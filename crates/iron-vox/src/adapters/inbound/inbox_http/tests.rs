@@ -1,3 +1,5 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 use sqlx::postgres::PgConnectOptions;
@@ -13,12 +15,16 @@ use crate::ports::History;
 async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     let options: PgConnectOptions = std::env::var("IRON_VOX_TEST_DATABASE_URL")?.parse()?;
     let history = PostgresPreferences::connect(options).await?;
-    history.record(Notice::LeakDetected.into()).await?;
+    let raised = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    history.record(Notice::LeakDetected.into(), raised).await?;
     history
-        .record(Alert {
-            notice: Notice::TemperatureHigh,
-            celsius: Some(30.5),
-        })
+        .record(
+            Alert {
+                notice: Notice::TemperatureHigh,
+                celsius: Some(30.5),
+            },
+            SystemTime::now(),
+        )
         .await?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/iron-vox/notifications", listener.local_addr()?);
@@ -35,6 +41,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     assert_eq!(before["items"][0]["kind"], "temperature_high");
     assert_eq!(before["items"][0]["celsius"], 30.5);
     assert_eq!(before["items"][1]["status"], "unread");
+    assert_eq!(before["items"][1]["created_at_epoch_s"], 1_700_000_000);
     let newest = format!("{base}/{}", before["items"][0]["id"]);
     let read = json!({"status": "read"});
     assert_eq!(

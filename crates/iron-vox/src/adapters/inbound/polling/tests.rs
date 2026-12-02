@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Instant};
 
@@ -17,7 +19,7 @@ impl TelemetrySource for SlowSource {
 struct Sink(mpsc::UnboundedSender<Notice>);
 
 impl Notifications for Sink {
-    async fn record(&self, _alert: Alert) -> anyhow::Result<()> {
+    async fn record(&self, _alert: Alert, _raised: SystemTime) -> anyhow::Result<()> {
         Ok(())
     }
 

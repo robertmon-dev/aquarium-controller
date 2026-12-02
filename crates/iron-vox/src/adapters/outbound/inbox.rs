@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -9,10 +11,14 @@ use crate::ports::{History, Inbox};
 type Row = (i64, i64, String, Option<f32>, NotificationStatus);
 
 impl History for PostgresPreferences {
-    async fn record(&self, alert: Alert) -> Result<()> {
+    async fn record(&self, alert: Alert, raised: SystemTime) -> Result<()> {
+        let raised = raised.duration_since(UNIX_EPOCH)?.as_secs_f64();
         let kind = serde_json::to_value(alert.notice)?;
         let kind = kind.as_str().context("notice has no name")?;
-        sqlx::query("INSERT INTO notifications (kind, celsius) VALUES ($1, $2)")
+        sqlx::query(
+            "INSERT INTO notifications (created_at, kind, celsius) VALUES (to_timestamp($1), $2, $3)",
+        )
+            .bind(raised)
             .bind(kind)
             .bind(alert.celsius)
             .execute(&self.0)

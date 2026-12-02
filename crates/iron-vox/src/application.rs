@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::time::SystemTime;
 
 use anyhow::Context;
 
@@ -15,8 +16,8 @@ pub struct SelectedNotifications<P, N> {
 impl<P: Destinations + History + Sync, N: JobQueue + Sync> Notifications
     for SelectedNotifications<P, N>
 {
-    async fn record(&self, alert: Alert) -> anyhow::Result<()> {
-        self.preferences.record(alert).await
+    async fn record(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
+        self.preferences.record(alert, raised).await
     }
 
     async fn publish(&self, alert: Alert) -> anyhow::Result<()> {
@@ -29,6 +30,7 @@ impl<P: Destinations + History + Sync, N: JobQueue + Sync> Notifications
 #[derive(Clone, Copy)]
 struct Pending {
     alert: Alert,
+    raised: SystemTime,
     recorded: bool,
 }
 
@@ -36,6 +38,7 @@ impl From<Alert> for Pending {
     fn from(alert: Alert) -> Self {
         Self {
             alert,
+            raised: SystemTime::now(),
             recorded: false,
         }
     }
@@ -94,19 +97,24 @@ impl Observer {
     }
 
     async fn flush(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
-        while let Some(next) = self.pending.front_mut() {
-            if !next.recorded {
-                notifications
-                    .record(next.alert)
-                    .await
-                    .context("recording notification")?;
-                next.recorded = true;
-            }
+        let recorded = self.record_pending(notifications).await;
+        while let Some(next) = self.pending.front().filter(|next| next.recorded) {
             notifications
                 .publish(next.alert)
                 .await
                 .context("publishing notification")?;
             self.pending.pop_front();
+        }
+        recorded
+    }
+
+    async fn record_pending(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
+        for next in self.pending.iter_mut().filter(|next| !next.recorded) {
+            notifications
+                .record(next.alert, next.raised)
+                .await
+                .context("recording notification")?;
+            next.recorded = true;
         }
         Ok(())
     }

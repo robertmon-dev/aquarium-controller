@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{ensure, Result};
 
@@ -37,16 +37,18 @@ struct Sink {
     fail_next: AtomicBool,
     fail_next_record: AtomicBool,
     recorded: Mutex<Vec<Notice>>,
+    raised: Mutex<Vec<SystemTime>>,
     delivered: Mutex<Vec<Notice>>,
 }
 
 impl Notifications for Sink {
-    async fn record(&self, alert: Alert) -> Result<()> {
+    async fn record(&self, alert: Alert, raised: SystemTime) -> Result<()> {
         ensure!(
             !self.fail_next_record.swap(false, Ordering::Relaxed),
             "history failed"
         );
         self.recorded.lock().unwrap().push(alert.notice);
+        self.raised.lock().unwrap().push(raised);
         Ok(())
     }
 
@@ -222,7 +224,7 @@ async fn records_an_alert_once_however_often_publishing_is_retried() {
 struct Everyone;
 
 impl History for Everyone {
-    async fn record(&self, _alert: Alert) -> Result<()> {
+    async fn record(&self, _alert: Alert, _raised: SystemTime) -> Result<()> {
         Ok(())
     }
 }

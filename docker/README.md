@@ -77,7 +77,8 @@ restarts the count, and so does an empty or failed query. `0` reports recovery
 at the first sample.
 
 An alert that cannot be queued waits in memory and is retried in order at the
-following polls. Restarting the observer loses waiting alerts, and a restart
+following polls. Alerts raised meanwhile still reach the history while
+PostgreSQL works. Restarting the observer loses waiting alerts, and a restart
 during an outage can queue another "telemetry missing". Errors appear in
 `docker compose logs iron-vox`.
 
@@ -160,7 +161,8 @@ are applied on startup.
 
 Every alert is also written to the `notifications` table, whether or not a
 channel delivers it. Each row has a `status` of the PostgreSQL enum
-`notification_status`: `unread`, `read` or `archived`. The web page
+`notification_status`: `unread`, `read` or `archived`. `created_at` is when the
+alert was raised. The web page
 Notifications and the mobile device screen list them and mark them as read;
 archived rows are hidden but kept.
 

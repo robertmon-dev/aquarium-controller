@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use super::*;
 
@@ -82,4 +82,40 @@ async fn an_occasional_failed_poll_does_not_silence_a_hot_tank() {
     })
     .await;
     assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TemperatureHigh]);
+}
+
+#[tokio::test]
+async fn history_receives_new_alerts_while_publishing_keeps_failing() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.fail_next.store(true, Ordering::Relaxed);
+    assert!(observer
+        .poll(&Source(Some(Telemetry::Missing)), &sink)
+        .await
+        .is_err());
+    sink.fail_next.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&Wet, &sink).await.is_err());
+    assert!(sink
+        .recorded
+        .lock()
+        .unwrap()
+        .contains(&Notice::LeakDetected));
+    observer.poll(&Wet, &sink).await.unwrap();
+    assert_eq!(
+        *sink.recorded.lock().unwrap(),
+        *sink.delivered.lock().unwrap()
+    );
+}
+
+#[tokio::test]
+async fn history_keeps_the_time_an_alert_was_raised() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    let missing = Source(Some(Telemetry::Missing));
+    sink.fail_next_record.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&missing, &sink).await.is_err());
+    let failed_at = SystemTime::now();
+    std::thread::sleep(Duration::from_millis(20));
+    observer.poll(&missing, &sink).await.unwrap();
+    assert!(sink.raised.lock().unwrap()[0] <= failed_at);
 }
