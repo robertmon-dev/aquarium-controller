@@ -169,9 +169,9 @@ erase-nvs: check-port ## Erase only the NVS partition (settings, calibration, pu
 # ==============================================================================
 
 .PHONY: test
-test: ## Run host tests for aquarium-core
-	@$(MSG) "Host tests ($(CORE_CRATE))"
-	@cargo test -p $(CORE_CRATE)
+test: ## Run host tests for aquarium-core and Iron Vox
+	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox)"
+	@cargo test -p $(CORE_CRATE) -p iron-vox
 
 .PHONY: test-e2e
 test-e2e: ## Run the simulated-aquarium end-to-end pump tests
@@ -353,9 +353,9 @@ check-stack-env: ## Verify docker/.env carries the Influx settings
 	@$(SUB) "stack env ok"
 
 .PHONY: stack-up
-stack-up: check-stack-env web-build ## Start InfluxDB and Caddy, serving a fresh web build
+stack-up: check-stack-env web-build ## Build and start the web, telemetry and notification services
 	@$(MSG) "Starting the stack"
-	@$(COMPOSE) up -d --wait
+	@$(COMPOSE) up -d --build --wait
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"

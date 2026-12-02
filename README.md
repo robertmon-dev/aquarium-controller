@@ -621,7 +621,7 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │       ├── components/      # atoms / molecules / organisms / pages / utility
 │   │       └── device/          # config schema, secure storage, fetch seam, SSE hook
 │   └── web/                     # web client, served by Caddy (see docker/README.md)
-├── docker/                      # InfluxDB + Caddy stack
+├── docker/                      # InfluxDB, Caddy, Iron Vox and Redis for BullMQ mail jobs
 ├── Makefile                     # build, flash, monitor, test, lint, size, smoke, types
 └── package.json                 # yarn 4 workspace root
 ```

@@ -1,7 +1,8 @@
 # docker
 
-InfluxDB for telemetry history, and Caddy serving the web app while proxying
-read-only queries to Influx.
+InfluxDB stores telemetry history. Caddy serves the web app and proxies its
+read-only queries. Iron Vox observes telemetry and queues email alerts in
+Redis with BullMQ. A separate worker delivers them through Twilio SendGrid.
 
 ## Make targets
 
@@ -10,8 +11,8 @@ From the repo root, these wrap everything below:
 | target | what |
 | --- | --- |
 | `make stack-env` | write `docker/.env` from the example, with generated password and admin token |
-| `make stack-up` | build the web client, then start both services and wait for healthy |
-| `make stack-down` | stop both services, keeping the data volumes |
+| `make stack-up` | build the web client and Iron Vox, then start the stack |
+| `make stack-down` | stop the stack, keeping the data volumes |
 | `make stack-ps` | what the stack is doing |
 | `make stack-logs` | follow the logs |
 | `make stack-tokens` | list the tokens and their permissions, values masked |
@@ -38,7 +39,7 @@ bucket id, which only exists after the first start.
 
    Add `--json` to either if you want to script the token out of the output.
 6. Put them in `.env` as `INFLUX_WRITE_TOKEN` and `INFLUX_READ_TOKEN`.
-7. `docker compose up -d --force-recreate caddy` — Caddy reads the token at
+7. `docker compose up -d --force-recreate caddy iron-vox` — Caddy reads the token at
    config-parse time, so it must be recreated, not reloaded. (`make stack-down`
    followed by `make stack-up` does the same thing.)
 8. Put the firmware's values in the **repo-root** `.env`:
@@ -52,6 +53,25 @@ bucket id, which only exists after the first start.
 | --- | --- |
 | 8086 | Influx, published on the LAN because the ESP32 writes to it |
 | 8080 | Caddy: the web app, plus `/influx/*` |
+
+## Iron Vox
+
+Iron Vox checks `aquarium_health.uptime_s` every 30 seconds. An empty
+five-minute window triggers one alert. The next fresh sample triggers a
+recovery message. Query failures appear in `docker compose logs iron-vox`.
+The observer remembers the last queued state in memory, so a restart during
+an outage can queue another alert.
+
+The default stack collects jobs in the `iron-vox-mail` queue. To enable
+delivery, set `COMPOSE_PROFILES=mail`, `SENDGRID_API_KEY` (Mail Send permission),
+`MAIL_FROM` (a verified sender) and `MAIL_TO` (one recipient) in `docker/.env`.
+Run `make stack-up` to start the worker. It also processes jobs queued before
+delivery was enabled. Redis keeps the queue on the `mail-redis` volume.
+
+BullMQ makes up to five delivery attempts with exponential backoff starting
+at five seconds. A completed job means SendGrid accepted the message.
+An interrupted attempt may result in duplicate mail. Inspect failures with
+`docker compose --profile mail logs mail-worker` from the `docker` directory.
 
 ## What the proxy allows
 
@@ -68,7 +88,7 @@ authentication, by design, for a home network.
 | --- | --- | --- |
 | admin | local CLI only | everything |
 | write | firmware, via repo-root `.env` | write to the bucket |
-| read | Caddy, via `docker/.env` | read the bucket |
+| read | Caddy and Iron Vox, via `docker/.env` | read the bucket |
 
 Verify the scoping with `docker compose exec influxdb influx auth list`: each
 scoped token must show exactly **one** permission. A token that cannot read a
