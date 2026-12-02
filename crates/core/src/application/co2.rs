@@ -126,6 +126,9 @@ impl<P: Co2Persistence> Co2Service<P> {
 
     pub fn observe(&self, observation: Co2Observation, now: Instant, epoch_s: Option<u64>) {
         let mut state = self.lock();
+        state
+            .settings
+            .reread(now, || load_valid_settings(&self.persistence));
         let previous = state.observation.replace(observation);
         let floor = state.settings.ph_floor;
         let trip = Duration::from_secs(u64::from(state.settings.ph_trip_s));

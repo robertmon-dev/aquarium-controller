@@ -493,3 +493,23 @@ async fn override_changes_wake_the_change_signal() {
         .await
         .expect("clear_override must notify");
 }
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_co2_settings_are_read_back_but_the_lock_stays() {
+    let store = VolatileCo2Store::default();
+    let stored = Co2Settings {
+        open_before_sunrise_min: 30,
+        ..Co2Settings::DEFAULT
+    };
+    store.put_settings(stored);
+    store.fail_reads(true);
+    let service = service_on(&store);
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+    store.fail_reads(false);
+
+    tokio::time::advance(Duration::from_secs(10)).await;
+    service.observe_fresh(HEALTHY, Instant::now(), None);
+
+    assert_eq!(service.settings(), stored);
+    assert!(service.status().manual_lock);
+}

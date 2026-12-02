@@ -254,3 +254,22 @@ fn a_partial_repair_only_trusts_the_written_probe_even_after_reboot() {
     );
     assert!(rebooted.storage_faults().is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_calibration_is_read_back_while_running() {
+    let store = Arc::new(VolatileCalibrationStore::default());
+    let saved = Calibration {
+        tds_factor: 1.35,
+        ..defaults()
+    };
+    store.put(saved);
+    store.fail_reads(true);
+    let service = CalibrationService::new(defaults(), Arc::clone(&store));
+    assert!(!service.calibration().ph_trusted);
+    store.fail_reads(false);
+
+    tokio::time::advance(std::time::Duration::from_secs(10)).await;
+
+    assert_eq!(service.calibration(), ActiveCalibration::trusted(saved));
+    assert!(service.storage_faults().is_empty());
+}

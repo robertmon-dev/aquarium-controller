@@ -177,7 +177,11 @@ impl<P: HeaterPersistence> HeaterControl for HeaterService<P> {
     }
 
     fn settings(&self) -> HeaterSettings {
-        *self.lock().settings
+        let mut state = self.lock();
+        state
+            .settings
+            .reread(Instant::now(), || load_valid(&self.persistence));
+        *state.settings
     }
 
     fn apply_settings(

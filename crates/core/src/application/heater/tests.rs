@@ -1136,3 +1136,19 @@ fn an_invalid_heater_patch_on_an_unreadable_record_is_reported_as_invalid() {
         Err(HeaterSettingsError::Invalid(_))
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_heater_settings_are_read_back_while_running() {
+    let store = Arc::new(VolatileHeaterStore::default());
+    store.put(stored_settings());
+    store.fail_reads(true);
+    let service = service_on(&store);
+    assert_eq!(service.settings(), defaults());
+    store.fail_reads(false);
+    assert_eq!(service.settings(), defaults(), "not read again at once");
+
+    tokio::time::advance(Duration::from_secs(10)).await;
+
+    assert_eq!(service.settings(), stored_settings());
+    assert!(service.storage_faults().is_empty());
+}

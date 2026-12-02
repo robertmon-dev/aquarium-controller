@@ -137,7 +137,11 @@ impl<P: LightingPersistence> LightingControl for LightingService<P> {
     }
 
     fn palette(&self) -> LightingPalette {
-        *self.lock().palette
+        let mut state = self.lock();
+        state
+            .palette
+            .reread(Instant::now(), || load_valid(&self.persistence));
+        *state.palette
     }
 
     fn apply_palette(

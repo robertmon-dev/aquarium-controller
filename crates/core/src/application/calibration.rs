@@ -1,5 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use tokio::time::Instant;
+
 use crate::application::stored_record::StoredRecord;
 use crate::domain::calibration::{ActiveCalibration, Calibration, CalibrationPatch};
 use crate::domain::storage::{RecordFault, StorageFault};
@@ -49,6 +51,12 @@ impl<P: CalibrationPersistence> CalibrationService<P> {
         }]
     }
 
+    fn active(&self) -> ActiveCalibration {
+        let mut state = self.lock();
+        state.reread(Instant::now(), || load_valid(&self.persistence));
+        **state
+    }
+
     fn lock(&self) -> MutexGuard<'_, StoredRecord<ActiveCalibration>> {
         self.state.lock().expect("calibration mutex poisoned")
     }
@@ -72,7 +80,7 @@ impl<P: CalibrationPersistence> StorageFaultSource for CalibrationService<P> {
 
 impl<P: CalibrationPersistence> CalibrationControl for CalibrationService<P> {
     fn current(&self) -> Calibration {
-        self.lock().value
+        self.active().value
     }
 
     fn apply(&self, patch: CalibrationPatch) -> Result<Calibration, CalibrationError> {
@@ -97,7 +105,7 @@ impl<P: CalibrationPersistence> CalibrationControl for CalibrationService<P> {
 
 impl<P: CalibrationPersistence> CalibrationSource for CalibrationService<P> {
     fn calibration(&self) -> ActiveCalibration {
-        **self.lock()
+        self.active()
     }
 }
 

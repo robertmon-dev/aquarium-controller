@@ -4,6 +4,7 @@ use tokio::time::Instant;
 
 use super::service::ReservoirService;
 use super::state::State;
+use super::storage::load_valid_settings;
 use crate::domain::reservoir::{
     admit, DecisionInput, Fill, FillFault, FillInput, FillPhase, FillResult, FillStep, FillTrigger,
     Inlet, ReservoirChannel, ReservoirConditions, SkipReason,
@@ -54,6 +55,9 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         let mut state = self.lock();
         let mut changed = false;
 
+        state
+            .settings
+            .reread(now, || load_valid_settings(&self.store));
         state.conditions = observation.conditions;
         state.leak = observation.leak;
         state.outputs_uncertain = observation.uncertain;
