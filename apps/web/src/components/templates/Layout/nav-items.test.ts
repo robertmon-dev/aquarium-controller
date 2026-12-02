@@ -5,14 +5,14 @@ import { navItems } from "./nav-items";
 const t = ((key: string) => key) as Translate;
 
 describe("navItems", () => {
-  it("links the api docs after the settings", () => {
+  it("puts notifications first and the api docs last", () => {
     const items = navItems(t);
 
     expect(items.map((item) => item.to)).toEqual([
+      "/notifications",
       "/",
       "/lighting",
       "/history",
-      "/notifications",
       "/settings",
       "/docs",
     ]);

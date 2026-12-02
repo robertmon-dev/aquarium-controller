@@ -421,7 +421,8 @@ Iron Vox sends an alert when telemetry stops arriving and another when it
 returns, by email, SMS, phone push and browser push. With `DEVICE_URL` set it
 reads the controller directly, stores telemetry snapshots in PostgreSQL and
 also alerts on leaks, water temperature and the CO2 pH latch. Every alert is kept
-in a history that web and mobile can mark as read. Its settings live
+in a history that web and mobile can mark as read; the web app also shows a toast
+when a new one appears. Its settings live
 in `docker/.env` and are described in [`docker/README.md`](docker/README.md).
 
 The mobile app needs two variables at bundle time:

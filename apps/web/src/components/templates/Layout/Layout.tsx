@@ -9,16 +9,19 @@ import { LanguageSwitcher } from "@/components/molecules/LanguageSwitcher/Langua
 import { Sidebar } from "@/components/organisms/SideBar/SideBar";
 import { useDevice } from "@/providers/AppProviders";
 import { navItems } from "./nav-items";
+import { useNotificationToasts } from "./use-notification-toasts";
 import "./Layout.scss";
 
-const ICONS = [Gauge, Lightbulb, Activity, Bell, Settings, BookOpen];
+const ICONS = [Bell, Gauge, Lightbulb, Activity, Settings, BookOpen];
 
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const { transport } = useDevice();
   const stream = useTelemetryStream(transport);
   const badge = streamBadge(stream.status, t);
-  const unread = useNotificationInbox("").data?.unread ?? 0;
+  const inbox = useNotificationInbox("").data;
+  useNotificationToasts(inbox);
+  const unread = inbox?.unread ?? 0;
 
   return (
     <div className="layout">
