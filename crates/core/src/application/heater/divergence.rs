@@ -4,6 +4,8 @@ use tokio::time::Instant;
 
 use crate::ports::outbound::TemperatureSample;
 
+const LOST_READINGS_TOLERANCE: Duration = Duration::from_secs(30);
+
 #[derive(Clone, Copy, Debug)]
 pub struct Divergence {
     pub celsius: f32,
@@ -14,7 +16,11 @@ pub struct Divergence {
 pub(super) enum DivergenceWatch {
     #[default]
     Clear,
-    Pending(Instant),
+    Pending {
+        due: Instant,
+        seen: Instant,
+        overdue: bool,
+    },
     Tripped,
 }
 
@@ -25,13 +31,17 @@ impl DivergenceWatch {
 
     pub(super) fn deadline(&self) -> Option<Instant> {
         match self {
-            Self::Pending(at) => Some(*at),
+            Self::Pending {
+                due,
+                overdue: false,
+                ..
+            } => Some(*due),
             _ => None,
         }
     }
 
     pub(super) fn interrupt(&mut self) {
-        if matches!(self, Self::Pending(_)) {
+        if matches!(self, Self::Pending { .. }) {
             *self = Self::Clear;
         }
     }
@@ -43,30 +53,54 @@ impl DivergenceWatch {
         return_confirmed: bool,
         now: Instant,
     ) {
-        let readings = sample.and_then(|sample| sample.tank_celsius.zip(sample.sump_celsius));
-        if let Some((tank, sump)) =
-            readings.filter(|(tank, sump)| return_confirmed && tank.is_finite() && sump.is_finite())
-        {
-            let gap = (tank - sump).abs();
-            match *self {
-                Self::Tripped if gap <= config.celsius - 0.5 => {
-                    tracing::info!(tank, sump, "heater probes agree again");
-                    *self = Self::Clear;
-                }
-                Self::Clear if gap > config.celsius => *self = Self::Pending(now + config.duration),
-                Self::Pending(_) if gap <= config.celsius => *self = Self::Clear,
-                Self::Pending(at) if now >= at => {
-                    tracing::warn!(
-                        tank,
-                        sump,
-                        "heater probes disagree with the return pump running"
-                    );
-                    *self = Self::Tripped;
-                }
-                _ => {}
-            }
-        } else {
+        if !return_confirmed {
             self.interrupt();
+            return;
+        }
+        if let Self::Pending { seen, .. } = *self {
+            if now.saturating_duration_since(seen) > LOST_READINGS_TOLERANCE {
+                self.interrupt();
+            }
+        }
+        let readings = sample
+            .and_then(|sample| sample.tank_celsius.zip(sample.sump_celsius))
+            .filter(|(tank, sump)| tank.is_finite() && sump.is_finite());
+        let Some((tank, sump)) = readings else {
+            if let Self::Pending { due, overdue, .. } = self {
+                *overdue = now >= *due;
+            }
+            return;
+        };
+        let gap = (tank - sump).abs();
+        match *self {
+            Self::Tripped if gap <= config.celsius - 0.5 => {
+                tracing::info!(tank, sump, "heater probes agree again");
+                *self = Self::Clear;
+            }
+            Self::Clear if gap > config.celsius => {
+                *self = Self::Pending {
+                    due: now + config.duration,
+                    seen: now,
+                    overdue: false,
+                };
+            }
+            Self::Pending { .. } if gap <= config.celsius => *self = Self::Clear,
+            Self::Pending { due, .. } if now >= due => {
+                tracing::warn!(
+                    tank,
+                    sump,
+                    "heater probes disagree with the return pump running"
+                );
+                *self = Self::Tripped;
+            }
+            Self::Pending { due, .. } => {
+                *self = Self::Pending {
+                    due,
+                    seen: now,
+                    overdue: false,
+                };
+            }
+            _ => {}
         }
     }
 }

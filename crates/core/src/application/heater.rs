@@ -310,7 +310,7 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             let decision = if self.divergence.tripped() {
                 Decision {
                     on: false,
-                    fault: Some(HeaterFault::SensorFault),
+                    fault: Some(HeaterFault::ProbeDivergence),
                 }
             } else {
                 decide(
@@ -503,8 +503,7 @@ pub async fn heater_loop<O, P>(
         };
 
         let now = Instant::now();
-        if stale_at.is_some_and(|at| now >= at) || previous_confirmation.is_some_and(|at| now >= at)
-        {
+        if previous_confirmation.is_some_and(|at| now >= at) {
             controller.divergence.interrupt();
         }
         confirmed_until = confirmed_until.filter(|at| now < *at);

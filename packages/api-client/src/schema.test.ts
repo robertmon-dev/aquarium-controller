@@ -435,3 +435,10 @@ describe("the minimum free stack", () => {
     expect(() => assertTelemetry(health({ min_free_stack_kb: "low" }))).toThrow();
   });
 });
+
+describe("heater faults", () => {
+  it("accept a divergence of the two probes", () => {
+    const heater = { active: false, mode: "auto", fault: "probe_divergence", override_expires_in_s: null, target_celsius: 27 };
+    expect(() => assertTelemetry({ ...valid, heaters: { tank: heater, sump: heater } })).not.toThrow();
+  });
+});
