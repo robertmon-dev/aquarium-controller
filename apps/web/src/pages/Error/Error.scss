@@ -16,9 +16,9 @@
 
     .error-page__glow {
       background: radial-gradient(
-        circle,
-        color.change($accent-color, $alpha: 0.15) 0%,
-        transparent 70%
+        ellipse farthest-side at center,
+        color.change($accent-color, $alpha: 0.12) 0%,
+        transparent 100%
       );
     }
   }
@@ -26,6 +26,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 1;
   min-height: 60vh;
   padding: 2rem;
   position: relative;
@@ -134,14 +135,8 @@
 
   &__glow {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 60vw;
-    height: 60vw;
-    filter: blur(100px);
+    inset: 0;
     pointer-events: none;
     z-index: 1;
-    opacity: 0.5;
   }
 }

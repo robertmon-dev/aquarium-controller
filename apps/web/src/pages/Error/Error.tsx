@@ -25,7 +25,7 @@ export function ErrorPage({
           <div className="error-page__icon-wrapper">
             <Icon size={96} strokeWidth={1.5} />
           </div>
-          <h1 className="error-page__code">{config.badge}</h1>
+          {config.badge ? <h1 className="error-page__code">{config.badge}</h1> : null}
         </div>
 
         <div className="error-page__content">

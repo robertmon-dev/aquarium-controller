@@ -10,7 +10,7 @@ import type { ErrorCode, ErrorConfigValue } from "./types";
 export const ERROR_CONFIG: Record<ErrorCode, ErrorConfigValue> = {
   "not-configured": {
     icon: PlugZap,
-    badge: "—",
+    badge: "",
     titleKey: "errors.notConfigured.title",
     descKey: "errors.notConfigured.description",
   },
