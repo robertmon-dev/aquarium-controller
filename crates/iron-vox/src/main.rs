@@ -20,6 +20,7 @@ use application::SelectedNotifications;
 use bullmq::options::RedisConnectionOptions;
 use sqlx::postgres::PgConnectOptions;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 
 fn required(name: &str) -> Result<String> {
     let value = env::var(name).with_context(|| format!("missing {name}"))?;
@@ -29,6 +30,34 @@ fn required(name: &str) -> Result<String> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
+    let stop = CancellationToken::new();
+    let service = run(stop.clone());
+    tokio::pin!(service);
+    tokio::select! {
+        result = &mut service => return result,
+        signal = shutdown_signal() => signal?,
+    }
+    stop.cancel();
+    tokio::time::timeout(Duration::from_secs(17), service)
+        .await
+        .context("shutdown deadline expired")?
+}
+
+async fn shutdown_signal() -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut term = signal(SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result,
+            _ = term.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await
+}
+
+async fn run(stop: CancellationToken) -> Result<()> {
     let client = Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
@@ -43,7 +72,7 @@ async fn main() -> Result<()> {
                 to: required("MAIL_TO")?,
             };
             let worker = mail_worker::start_worker(redis, mailer).await?;
-            return mail_worker::run_until_shutdown(worker).await;
+            return mail_worker::run_until_shutdown(worker, stop).await;
         }
         Some(other) => anyhow::bail!("unknown role {other}"),
         None => {}
@@ -65,8 +94,10 @@ async fn main() -> Result<()> {
         queue: MailQueue::connect(redis).await?,
     };
     let listener = TcpListener::bind("0.0.0.0:8081").await?;
-    tokio::select! {
-        result = axum::serve(listener, api) => Ok(result?),
-        _ = polling::run(influx, notifications) => Ok(()),
-    }
+    let http = axum::serve(listener, api).with_graceful_shutdown(stop.clone().cancelled_owned());
+    let (result, ()) = tokio::join!(
+        async { http.await },
+        polling::run(influx, notifications, stop)
+    );
+    Ok(result?)
 }

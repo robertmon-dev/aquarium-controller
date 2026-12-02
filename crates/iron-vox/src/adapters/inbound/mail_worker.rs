@@ -34,15 +34,14 @@ pub async fn start_worker(
     .await
 }
 
-pub async fn run_until_shutdown(worker: Worker) -> anyhow::Result<()> {
-    let shutdown = tokio::signal::ctrl_c();
-    tokio::pin!(shutdown);
+pub async fn run_until_shutdown(
+    worker: Worker,
+    stop: tokio_util::sync::CancellationToken,
+) -> anyhow::Result<()> {
     loop {
         tokio::select! {
-            result = &mut shutdown => {
-                result?;
-                break;
-            }
+            biased;
+            _ = stop.cancelled() => break,
             event = worker.next_event() => match event {
                 Some(WorkerEvent::Failed { job_id, error }) => eprintln!("Mail job {job_id}: {error}"),
                 Some(WorkerEvent::Error(error)) => eprintln!("Mail worker: {error}"),

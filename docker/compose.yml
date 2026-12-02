@@ -55,7 +55,6 @@ services:
     build: ../crates/iron-vox
     command: ["mail-worker"]
     restart: unless-stopped
-    stop_signal: SIGINT
     stop_grace_period: 20s
     depends_on:
       redis:
@@ -67,6 +66,7 @@ services:
       MAIL_TO: ${MAIL_TO:-}
 
   iron-vox:
+    stop_grace_period: 20s
     build: ../crates/iron-vox
     restart: unless-stopped
     depends_on:
