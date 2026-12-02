@@ -21,6 +21,7 @@ fn populated() -> TankTelemetryDto {
     dto.system_health.uptime_seconds = 3600;
     dto.system_health.wifi_rssi_dbm = Some(-57);
     dto.system_health.free_heap_kb = 180;
+    dto.system_health.min_free_stack_kb = Some(24);
 
     dto.temperature.tank_celsius = Some(26.5);
     dto.temperature.sump_celsius = Some(26.0);
@@ -115,7 +116,9 @@ fn integers_carry_the_i_suffix() {
     let encoded = encode(&populated()).expect("encodes");
 
     assert!(
-        encoded.contains("aquarium_health uptime_s=3600i,rssi_dbm=-57i,free_heap_kb=180i"),
+        encoded.contains(
+            "aquarium_health uptime_s=3600i,rssi_dbm=-57i,free_heap_kb=180i,min_free_stack_kb=24i"
+        ),
         "got: {encoded}"
     );
 }
@@ -128,7 +131,7 @@ fn an_unreadable_wifi_signal_is_omitted_rather_than_written_as_zero() {
     let encoded = encode(&dto).expect("encodes");
 
     assert!(
-        encoded.contains("aquarium_health uptime_s=3600i,free_heap_kb=180i"),
+        encoded.contains("aquarium_health uptime_s=3600i,free_heap_kb=180i,min_free_stack_kb=24i"),
         "got: {encoded}"
     );
     assert!(!encoded.contains("rssi_dbm"), "got: {encoded}");

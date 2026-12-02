@@ -4,7 +4,7 @@ import {
   type Transport,
 } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
-import { formatDuration, formatHeap, formatRssi } from "@aquarium/view-model";
+import { formatDuration, formatHeap, formatStack, formatRssi } from "@aquarium/view-model";
 import { MetricCard } from "@/components/molecules";
 import type { ReactNode } from "react";
 
@@ -39,6 +39,10 @@ export const DeviceInfo = ({
           {
             label: t("cards.system.freeHeap"),
             value: formatHeap(data.free_heap_kb),
+          },
+          {
+            label: t("cards.system.freeStack"),
+            value: formatStack(data.min_free_stack_kb),
           },
           {
             label: t("cards.system.uptime"),

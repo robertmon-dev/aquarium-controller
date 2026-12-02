@@ -315,6 +315,9 @@ impl SystemHealthProvider for FakeHealth {
     fn free_heap_kb(&self) -> u32 {
         180
     }
+    fn min_free_stack_kb(&self) -> u32 {
+        24
+    }
 }
 
 struct OfflineHealth;
@@ -325,6 +328,9 @@ impl SystemHealthProvider for OfflineHealth {
     }
     fn free_heap_kb(&self) -> u32 {
         180
+    }
+    fn min_free_stack_kb(&self) -> u32 {
+        24
     }
 }
 

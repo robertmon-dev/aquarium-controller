@@ -57,6 +57,7 @@ async fn bus_failure_still_publishes_a_snapshot() {
         s.system_health.free_heap_kb, 180,
         "system health keeps working"
     );
+    assert_eq!(s.system_health.min_free_stack_kb, Some(24));
 }
 
 #[tokio::test]

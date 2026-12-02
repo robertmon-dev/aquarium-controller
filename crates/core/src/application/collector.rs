@@ -185,6 +185,7 @@ where
         dto.system_health.uptime_seconds = self.sources.clock.uptime_seconds();
         dto.system_health.wifi_rssi_dbm = self.sources.health.wifi_rssi_dbm();
         dto.system_health.free_heap_kb = self.sources.health.free_heap_kb();
+        dto.system_health.min_free_stack_kb = Some(self.sources.health.min_free_stack_kb());
         dto.system_health.storage_records = self
             .storage_sources
             .iter()

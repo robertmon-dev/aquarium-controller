@@ -68,6 +68,13 @@ export const CHARTS: ChartSpec[] = [
     kind: "line",
   },
   {
+    id: "stack",
+    measurement: "aquarium_health",
+    fields: ["min_free_stack_kb"],
+    unit: "KiB",
+    kind: "line",
+  },
+  {
     id: "actuators",
     measurement: "aquarium_temperature",
     fields: ["heater_tank", "heater_sump"],

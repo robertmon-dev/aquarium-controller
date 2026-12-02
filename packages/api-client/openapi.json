@@ -515,7 +515,7 @@
           "system"
         ],
         "summary": "Device health",
-        "description": "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap and the current unreadable or damaged NVS records.",
+        "description": "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap, the lowest free stack of the main task since boot and the current unreadable or damaged NVS records.",
         "operationId": "get_health",
         "responses": {
           "200": {
@@ -4781,6 +4781,14 @@
         "properties": {
           "free_heap_kb": {
             "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "min_free_stack_kb": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32",
             "minimum": 0
           },
