@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::domain::{Reading, Vitals};
+use crate::domain::{Fault, Reading, Vitals};
 use crate::ports::{DeviceFeed, SnapshotStore, TelemetrySource};
 
 const PRUNE_EVERY: Duration = Duration::from_secs(3600);
@@ -14,9 +14,11 @@ pub struct Retention {
     pub keep: Duration,
 }
 
+type Flags = (bool, bool, Vec<Fault>);
+
 #[derive(Default)]
 struct Progress {
-    saved: Option<(Instant, (bool, bool))>,
+    saved: Option<(Instant, Flags)>,
     pruned: Option<Instant>,
 }
 
@@ -41,10 +43,10 @@ impl<F: DeviceFeed, S: SnapshotStore> RecordedDevice<F, S> {
         self.progress.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn save(&self, reading: Reading, payload: &str, now: Instant) {
-        let alarms = reading.vitals.map(alarm_flags).unwrap_or_default();
-        let due = self.progress().saved.is_none_or(|(at, flags)| {
-            flags != alarms || now.duration_since(at) >= self.retention.every
+    async fn save(&self, reading: &Reading, payload: &str, now: Instant) {
+        let alarms = reading.vitals.as_ref().map(alarm_flags).unwrap_or_default();
+        let due = self.progress().saved.as_ref().is_none_or(|(at, flags)| {
+            *flags != alarms || now.duration_since(*at) >= self.retention.every
         });
         if !due {
             return;
@@ -70,15 +72,15 @@ impl<F: DeviceFeed, S: SnapshotStore> RecordedDevice<F, S> {
     }
 }
 
-fn alarm_flags(vitals: Vitals) -> (bool, bool) {
-    (vitals.leak, vitals.ph_latched)
+fn alarm_flags(vitals: &Vitals) -> Flags {
+    (vitals.leak, vitals.ph_latched, vitals.faults.clone())
 }
 
 impl<F: DeviceFeed, S: SnapshotStore> TelemetrySource for RecordedDevice<F, S> {
     async fn observe(&self) -> anyhow::Result<Reading> {
         let snapshot = self.feed.fetch().await?;
         let now = Instant::now();
-        self.save(snapshot.reading, &snapshot.payload, now).await;
+        self.save(&snapshot.reading, &snapshot.payload, now).await;
         self.prune(now).await;
         Ok(snapshot.reading)
     }

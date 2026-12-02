@@ -29,6 +29,7 @@ impl TelemetrySource for Wet {
                 tank_c: Some(26.0),
                 sump_c: None,
                 ph_latched: false,
+                faults: Vec::new(),
             }),
         })
     }

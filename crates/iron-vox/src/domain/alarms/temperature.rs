@@ -76,7 +76,7 @@ pub(super) struct Temperature {
 impl Temperature {
     pub(super) fn observe(
         &mut self,
-        vitals: Vitals,
+        vitals: &Vitals,
         now: Instant,
         limits: AlarmLimits,
     ) -> Vec<Alert> {
@@ -106,13 +106,18 @@ impl Temperature {
             } else {
                 offending.reduce(f32::max)
             };
-            alerts.push(Alert { notice, celsius });
+            alerts.push(Alert {
+                notice,
+                celsius,
+                subject: None,
+            });
         }
         let all_normal = self.probes.iter().all(|probe| probe.band == Band::Normal);
         if entered.contains(&Some(Band::Normal)) && all_normal {
             alerts.push(Alert {
                 notice: Notice::TemperatureNormal,
                 celsius: readings.into_iter().flatten().reduce(f32::max),
+                subject: None,
             });
         }
         alerts

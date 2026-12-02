@@ -2,7 +2,7 @@ import { readAllNotifications, readNotificationInbox, setNotificationStatus } fr
 
 afterEach(() => vi.unstubAllGlobals());
 
-const entry = { id: 7, created_at_epoch_s: 1_750_000_000, kind: "temperature_high", celsius: 30.5, status: "unread" } as const;
+const entry = { id: 7, created_at_epoch_s: 1_750_000_000, kind: "temperature_high", celsius: 30.5, subject: null, status: "unread" } as const;
 
 it("reads the history of the given stack", async () => {
   const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ unread: 1, items: [entry] }));
@@ -27,4 +27,11 @@ it("changes statuses with the device token", async () => {
 it("reports a rejected token", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
   await expect(readAllNotifications("", "bad")).rejects.toMatchObject({ status: 401 });
+});
+
+it("reads a device fault with what it is about", async () => {
+  const fault = { ...entry, kind: "storage_fault", celsius: null, subject: "heat_rec" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 1, items: [fault] })));
+  const inbox = await readNotificationInbox("", new AbortController().signal);
+  expect(inbox.items[0]).toMatchObject({ kind: "storage_fault", subject: "heat_rec" });
 });

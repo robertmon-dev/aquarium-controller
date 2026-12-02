@@ -21,6 +21,7 @@ impl DeviceFeed for Feed {
                     tank_c: None,
                     sump_c: None,
                     ph_latched: false,
+                    faults: Vec::new(),
                 }),
             },
             payload: format!("leak={leak}"),

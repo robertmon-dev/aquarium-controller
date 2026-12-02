@@ -22,8 +22,8 @@ it("sends only the fields the stack accepts", async () => {
 
 it("reads the alarm topics", async () => {
   vi.stubGlobal("fetch", vi.fn(async () =>
-    Response.json(["leak", "temperature", "ph_latch"].map((kind) => ({ kind, channel: "sms", enabled: false, available: true }))),
+    Response.json(["leak", "temperature", "ph_latch", "heaters", "water", "automation", "storage"].map((kind) => ({ kind, channel: "sms", enabled: false, available: true }))),
   ));
   const rows = await readNotificationPreferences("", new AbortController().signal);
-  expect(rows.map((row) => row.kind)).toEqual(["leak", "temperature", "ph_latch"]);
+  expect(rows.map((row) => row.kind)).toEqual(["leak", "temperature", "ph_latch", "heaters", "water", "automation", "storage"]);
 });

@@ -13,6 +13,18 @@ const TONES: Record<NotificationEntry["kind"], TypeOptions> = {
   temperature_low: "warning",
   temperature_normal: "success",
   ph_latched: "warning",
+  heater_probe_divergence: "error",
+  heater_sensor_fault: "warning",
+  heater_over_temperature: "error",
+  heater_output_fault: "error",
+  heater_recovered: "success",
+  circulation_starved: "error",
+  return_held: "warning",
+  level_sensors_suspect: "warning",
+  expander_unavailable: "warning",
+  barrel_fault: "warning",
+  co2_valve_fault: "error",
+  storage_fault: "warning",
 };
 
 export function useNotificationToasts(inbox: NotificationInboxDto | undefined) {

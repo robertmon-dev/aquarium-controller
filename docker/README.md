@@ -95,6 +95,13 @@ These need `DEVICE_URL`.
 | leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
 | water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s); no second message while the other probe already reports the same | once no probe is left in alarm, each after `RECOVERY_AFTER_S` at least 0.3 °C inside the range |
 | CO2 pH latch | each time the latch trips | no message |
+| heaters | probe divergence (both heaters), or per heater a lost probe, the cutoff or a failed output, after `ALERT_AFTER_S` | "working again" once that heater has had no fault for `RECOVERY_AFTER_S`; a divergence holds the message back for both |
+| water circulation | a dry return pump or a silent level expander after `ALERT_AFTER_S`; a return pump held after a drain or implausible level sensors at once | no message |
+| automation | a barrel fill fault or a failed CO2 valve output, at once | no message |
+| controller storage | each unreadable or damaged NVS record, at once | no message |
+
+An alarm without a message can be raised again once it has been gone for
+`RECOVERY_AFTER_S`. A disabled heater (`unavailable`) raises nothing.
 
 A probe that disappears while in alarm holds back the all-clear, not new alarms
 from the other probe. Only answers with a new `uptime_s` count, and the
@@ -108,7 +115,7 @@ still active when the observer restarts is sent again.
 
 The controller's answer is stored as received in the PostgreSQL table
 `telemetry_snapshots` (`observed_at`, `payload jsonb`) every `SNAPSHOT_EVERY_S`
-(60 s) and at once when the leak or pH latch state changes. Rows older than
+(60 s) and at once when the leak, the pH latch or the set of faults changes. Rows older than
 `SNAPSHOT_KEEP_DAYS` (30) are removed hourly. Snapshots missed while the stack
 is down are not recovered. For example:
 
@@ -153,8 +160,9 @@ volume. Inspect failures with `docker compose logs worker`.
 
 ## Notification settings
 
-Web Settings controls five topics for each channel: telemetry missing, telemetry
-restored, leak, water temperature and CO2 pH latch. The mobile app controls them
+Web Settings controls nine topics for each channel: telemetry missing, telemetry
+restored, leak, water temperature, CO2 pH latch, heaters, water circulation,
+automation faults and controller storage. The mobile app controls them
 for phone push. Email, phone push and browser push start enabled, SMS starts
 disabled. A channel without a worker is shown greyed out; browser push also
 counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
@@ -200,6 +208,7 @@ the environment. A change looks like:
   migrations.
 - Migration `0005` adds the unsent mark. Alerts already in the history count as
   sent.
+- Migration `0006` adds the four device fault topics, enabled except for SMS.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.

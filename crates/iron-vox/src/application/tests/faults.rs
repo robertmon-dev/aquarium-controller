@@ -19,6 +19,7 @@ impl TelemetrySource for Sample {
                 tank_c: Some(self.tank_c),
                 sump_c: None,
                 ph_latched: false,
+                faults: Vec::new(),
             }),
         })
     }

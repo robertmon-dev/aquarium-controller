@@ -2,7 +2,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{Alert, Notice, Topic};
+use crate::domain::{Alert, Notice, Subject, Topic};
 
 pub mod inbox;
 
@@ -38,6 +38,8 @@ pub struct NotificationDto {
     pub celsius: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raised_at_epoch_s: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<Subject>,
     pub channel: NotificationChannel,
 }
 
@@ -48,6 +50,7 @@ impl NotificationDto {
             kind: alert.notice,
             celsius: alert.celsius,
             raised_at_epoch_s: None,
+            subject: alert.subject,
             channel,
         }
     }
@@ -78,6 +81,7 @@ impl NotificationDto {
         Alert {
             notice: self.kind,
             celsius: self.celsius,
+            subject: self.subject,
         }
     }
 }

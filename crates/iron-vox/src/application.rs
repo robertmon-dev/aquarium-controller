@@ -67,20 +67,18 @@ impl Observer {
     ) -> anyhow::Result<()> {
         let reading = source.observe().await;
         let now = tokio::time::Instant::now().into_std();
-        let current = reading.as_ref().ok().copied();
-        let telemetry = current.map(|reading| reading.telemetry);
+        let telemetry = reading.as_ref().ok().map(|reading| reading.telemetry);
         let (next, notice) = self.monitor.observe(telemetry, now, self.limits);
         self.monitor = next;
         self.unrecorded
             .extend(notice.map(|notice| Raised::from(Alert::from(notice))));
-        if let Some(Reading {
+        if let Ok(Reading {
             telemetry: Telemetry::Fresh { uptime_s },
             vitals: Some(vitals),
-        }) = current
+        }) = &reading
         {
-            let (next, alerts) = self
-                .alarms
-                .observe(uptime_s, vitals, now, self.alarm_limits);
+            let alarms = std::mem::take(&mut self.alarms);
+            let (next, alerts) = alarms.observe(*uptime_s, vitals, now, self.alarm_limits);
             self.alarms = next;
             self.unrecorded.extend(alerts.into_iter().map(Raised::from));
         }

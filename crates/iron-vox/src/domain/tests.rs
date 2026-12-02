@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use super::*;
 
 mod alarms;
+mod faults;
 
 const LIMITS: Thresholds = Thresholds {
     outage_after: Duration::from_secs(300),
