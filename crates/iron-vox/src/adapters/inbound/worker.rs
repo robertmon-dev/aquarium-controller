@@ -4,26 +4,37 @@ use bullmq::options::RedisConnectionOptions;
 use bullmq::worker::WorkerEvent;
 use bullmq::{Job, Worker, WorkerOptions};
 
-use crate::dto::{QueuedNotification, MAIL_JOB, MAIL_QUEUE};
-use crate::ports::Notifications;
+use crate::dto::{QueuedNotification, MAIL_JOB};
+use crate::ports::Delivery;
 
 pub async fn start_worker(
     connection: RedisConnectionOptions,
-    mailer: impl Notifications + Send + Sync + 'static,
+    queue: &'static str,
+    delivery: impl Delivery + Send + Sync + 'static,
 ) -> bullmq::Result<Worker> {
-    let mailer = Arc::new(mailer);
+    let delivery = Arc::new(delivery);
     Worker::with_options(
-        MAIL_QUEUE,
+        queue,
         move |job: Job, _| {
-            let mailer = Arc::clone(&mailer);
+            let delivery = Arc::clone(&delivery);
             async move {
                 if job.name() != MAIL_JOB {
-                    return Err(bullmq::Error::Unrecoverable("unknown mail job".into()));
+                    return Err(bullmq::Error::Unrecoverable(
+                        "unknown notification job".into(),
+                    ));
                 }
                 let payload: QueuedNotification = serde_json::from_value(job.data().clone())
-                    .map_err(|e| bullmq::Error::Unrecoverable(format!("invalid mail job: {e}")))?;
-                mailer
-                    .publish(payload.kind())
+                    .map_err(|e| {
+                        bullmq::Error::Unrecoverable(format!("invalid notification job: {e}"))
+                    })?;
+                let job = payload.into_dto();
+                if job.channel.queue() != queue {
+                    return Err(bullmq::Error::Unrecoverable(
+                        "channel does not match queue".into(),
+                    ));
+                }
+                delivery
+                    .deliver(job)
                     .await
                     .map_err(|e| bullmq::Error::ProcessingError(e.to_string()))?;
                 Ok(serde_json::Value::Null)
@@ -43,8 +54,8 @@ pub async fn run_until_shutdown(
             biased;
             _ = stop.cancelled() => break,
             event = worker.next_event() => match event {
-                Some(WorkerEvent::Failed { job_id, error }) => eprintln!("Mail job {job_id}: {error}"),
-                Some(WorkerEvent::Error(error)) => eprintln!("Mail worker: {error}"),
+                Some(WorkerEvent::Failed { job_id, error }) => eprintln!("Notification job {job_id}: {error}"),
+                Some(WorkerEvent::Error(error)) => eprintln!("Notification worker: {error}"),
                 Some(WorkerEvent::Closed) | None => break,
                 _ => {}
             }

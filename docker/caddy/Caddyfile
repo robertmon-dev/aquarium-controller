@@ -6,7 +6,8 @@
 :8080 {
 	encode gzip
 
-	handle /iron-vox/settings/notifications {
+	@iron_vox path /iron-vox/settings/notifications /iron-vox/push/key /iron-vox/push/subscriptions
+	handle @iron_vox {
 		reverse_proxy iron-vox:8081
 	}
 

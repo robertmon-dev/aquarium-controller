@@ -65,6 +65,43 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_TO: ${MAIL_TO:-}
 
+  sms-worker:
+    profiles: ["sms"]
+    build: ../crates/iron-vox
+    command: ["sms-worker"]
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      SMS_FROM: ${SMS_FROM:-}
+      SMS_TO: ${SMS_TO:-}
+
+  push-worker:
+    profiles: ["push"]
+    build: ../crates/iron-vox
+    command: ["push-worker"]
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+      PGHOST: postgres
+      PGUSER: iron_vox
+      PGDATABASE: iron_vox
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+
   iron-vox:
     stop_grace_period: 20s
     build: ../crates/iron-vox
@@ -82,6 +119,7 @@ services:
       PGDATABASE: iron_vox
       PGPASSWORD: ${POSTGRES_PASSWORD:-}
       API_TOKEN: ${API_TOKEN:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       INFLUX_URL: http://influxdb:8086
       INFLUX_ORG: ${INFLUX_ORG}
       INFLUX_BUCKET: ${INFLUX_BUCKET}

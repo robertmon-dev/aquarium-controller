@@ -8,14 +8,19 @@ use tokio::net::TcpListener;
 use super::*;
 use crate::adapters::outbound::postgres::PostgresPreferences;
 use crate::application::SelectedNotifications;
-use crate::ports::Notifications;
+use crate::domain::Notice;
+use crate::dto::{NotificationChannel, NotificationDto};
+use crate::ports::{JobQueue, Notifications};
 
 #[derive(Default)]
 struct Recorded(Mutex<Vec<Notice>>);
 
-impl Notifications for Recorded {
-    async fn publish(&self, notice: Notice) -> anyhow::Result<()> {
-        self.0.lock().unwrap().push(notice);
+impl JobQueue for Recorded {
+    async fn enqueue(&self, jobs: Vec<NotificationDto>) -> anyhow::Result<()> {
+        self.0
+            .lock()
+            .unwrap()
+            .extend(jobs.into_iter().map(|job| job.kind));
         Ok(())
     }
 }
@@ -25,8 +30,12 @@ impl Notifications for Recorded {
 async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyhow::Result<()> {
     let options: PgConnectOptions = std::env::var("IRON_VOX_TEST_DATABASE_URL")?.parse()?;
     let preferences = PostgresPreferences::connect(options.clone()).await?;
-    preferences.set(Notice::TelemetryMissing, true).await?;
-    preferences.set(Notice::TelemetryRestored, true).await?;
+    preferences
+        .set(Notice::TelemetryMissing, NotificationChannel::Email, true)
+        .await?;
+    preferences
+        .set(Notice::TelemetryRestored, NotificationChannel::Email, true)
+        .await?;
     let api = router(preferences, "settings-test".into());
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!(
@@ -76,8 +85,10 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         .json()
         .await?;
     assert_eq!(
-        listed,
+        &listed.as_array().unwrap()[..2],
         json!([patch, {"kind":"telemetry_restored","channel":"email","enabled":true}])
+            .as_array()
+            .unwrap()
     );
 
     let next_process = SelectedNotifications {

@@ -1,19 +1,17 @@
 use anyhow::Context;
 
 use crate::domain::{Notice, Telemetry};
-use crate::ports::{Notifications, Preferences, TelemetrySource};
+use crate::ports::{Destinations, JobQueue, Notifications, TelemetrySource};
 
 pub struct SelectedNotifications<P, N> {
     pub preferences: P,
     pub queue: N,
 }
 
-impl<P: Preferences + Sync, N: Notifications + Sync> Notifications for SelectedNotifications<P, N> {
+impl<P: Destinations + Sync, N: JobQueue + Sync> Notifications for SelectedNotifications<P, N> {
     async fn publish(&self, notice: Notice) -> anyhow::Result<()> {
-        if self.preferences.load().await?.enabled(notice) {
-            self.queue.publish(notice).await?;
-        }
-        Ok(())
+        let targets = self.preferences.targets(notice).await?;
+        self.queue.enqueue(targets).await
     }
 }
 

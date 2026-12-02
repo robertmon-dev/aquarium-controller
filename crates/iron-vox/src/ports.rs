@@ -1,10 +1,35 @@
 use std::future::Future;
 
-use crate::domain::{Notice, NotificationSettings, Telemetry};
+use crate::domain::{Notice, Telemetry};
+
+use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
 pub trait Preferences {
-    fn load(&self) -> impl Future<Output = anyhow::Result<NotificationSettings>> + Send;
-    fn set(&self, kind: Notice, enabled: bool) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn load(&self) -> impl Future<Output = anyhow::Result<Vec<NotificationPreferenceDto>>> + Send;
+    fn set(
+        &self,
+        kind: Notice,
+        channel: NotificationChannel,
+        enabled: bool,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub trait Destinations {
+    fn targets(
+        &self,
+        kind: Notice,
+    ) -> impl Future<Output = anyhow::Result<Vec<NotificationDto>>> + Send;
+}
+
+pub trait JobQueue {
+    fn enqueue(
+        &self,
+        jobs: Vec<NotificationDto>,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub trait Delivery {
+    fn deliver(&self, job: NotificationDto) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub trait TelemetrySource {

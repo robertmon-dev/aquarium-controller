@@ -5,8 +5,7 @@ use axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use axum::{routing::get, Json, Router};
 use subtle::ConstantTimeEq;
 
-use crate::domain::Notice;
-use crate::dto::{NotificationChannel, NotificationPreferenceDto};
+use crate::dto::NotificationPreferenceDto;
 use crate::ports::Preferences;
 
 struct Api<P> {
@@ -26,17 +25,7 @@ pub fn router<P: Preferences + Send + Sync + 'static>(preferences: P, token: Str
 async fn read<P: Preferences>(
     State(api): State<Arc<Api<P>>>,
 ) -> Result<Json<Vec<NotificationPreferenceDto>>, StatusCode> {
-    let settings = api.preferences.load().await.map_err(storage_error)?;
-    Ok(Json(
-        [Notice::TelemetryMissing, Notice::TelemetryRestored]
-            .into_iter()
-            .map(|kind| NotificationPreferenceDto {
-                kind,
-                channel: NotificationChannel::Email,
-                enabled: settings.enabled(kind),
-            })
-            .collect(),
-    ))
+    Ok(Json(api.preferences.load().await.map_err(storage_error)?))
 }
 
 async fn update<P: Preferences>(
@@ -44,21 +33,26 @@ async fn update<P: Preferences>(
     headers: HeaderMap,
     Json(change): Json<NotificationPreferenceDto>,
 ) -> Result<Json<NotificationPreferenceDto>, StatusCode> {
-    if api.token.is_empty() {
+    authorize(&api.token, &headers)?;
+    api.preferences
+        .set(change.kind, change.channel, change.enabled)
+        .await
+        .map_err(storage_error)?;
+    Ok(Json(change))
+}
+
+pub(super) fn authorize(token: &str, headers: &HeaderMap) -> Result<(), StatusCode> {
+    if token.is_empty() {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     let presented = headers
         .get(AUTHORIZATION)
         .and_then(|v| v.as_bytes().strip_prefix(b"Bearer "))
         .unwrap_or_default();
-    if !bool::from(presented.ct_eq(api.token.as_bytes())) {
+    if !bool::from(presented.ct_eq(token.as_bytes())) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    api.preferences
-        .set(change.kind, change.enabled)
-        .await
-        .map_err(storage_error)?;
-    Ok(Json(change))
+    Ok(())
 }
 
 fn storage_error(error: anyhow::Error) -> StatusCode {
