@@ -81,6 +81,11 @@ fn valid(sub: &PushSubscription) -> bool {
     }
 }
 
+fn storage_error(error: anyhow::Error) -> StatusCode {
+    eprintln!("Iron Vox push subscriptions: {error:#}");
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
 async fn register(
     State(api): State<Arc<Api>>,
     headers: HeaderMap,
@@ -90,10 +95,7 @@ async fn register(
     if !valid(&sub) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    api.db
-        .register(&sub)
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    api.db.register(&sub).await.map_err(storage_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -103,9 +105,9 @@ async fn unregister(
     Json(sub): Json<PushSubscription>,
 ) -> Result<StatusCode, StatusCode> {
     authorize(&api.token, &headers)?;
-    api.db
-        .unregister(&sub)
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    api.db.unregister(&sub).await.map_err(storage_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[cfg(test)]
+mod tests;

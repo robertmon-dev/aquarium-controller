@@ -11,6 +11,8 @@ fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |name| map.get(name).cloned()
 }
 
+const VAPID_KEY: &str = "IQ9Ur0ykXoHS9gzfYX0aBjy9lvdrjx_PFUXmie9YRcY";
+
 const OBSERVER: &[(&str, &str)] = &[
     ("REDIS_URL", "redis://redis:6379"),
     ("INFLUX_URL", "http://influxdb:8086"),
@@ -92,11 +94,42 @@ fn vapid_key_and_subject_come_together() {
     let error = WorkerSettings::from_vars(vars(&[
         ("REDIS_URL", "redis://redis:6379"),
         ("WORKERS", "push"),
-        ("VAPID_PRIVATE_KEY", "private"),
+        ("VAPID_PRIVATE_KEY", VAPID_KEY),
     ]))
     .unwrap_err()
     .to_string();
     assert!(error.contains("VAPID_SUBJECT"));
+}
+
+fn push_with_vapid_key(key: &str) -> Result<WorkerSettings> {
+    WorkerSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("WORKERS", "push"),
+        ("VAPID_PRIVATE_KEY", key),
+        ("VAPID_SUBJECT", "mailto:keeper@example.org"),
+    ]))
+}
+
+#[test]
+fn accepts_a_32_byte_vapid_private_key() {
+    let settings = push_with_vapid_key(VAPID_KEY).unwrap();
+    assert!(settings.push.unwrap().vapid.is_some());
+}
+
+#[test]
+fn rejects_a_65_byte_vapid_private_key_without_printing_it() {
+    let public_key =
+        "BMjQIp55pdbU8pfCBKyXcZjlmER_mXt5LqNrN1hrXbdBS5EnhIbMu3Au-RV53iIpztzNXkGI56BFB1udQ8Bq_H4";
+    let error = push_with_vapid_key(public_key).unwrap_err().to_string();
+    assert!(error.contains("VAPID_PRIVATE_KEY"));
+    assert!(!error.contains(public_key));
+}
+
+#[test]
+fn rejects_a_vapid_private_key_that_is_not_base64() {
+    let error = push_with_vapid_key("not a key!").unwrap_err().to_string();
+    assert!(error.contains("VAPID_PRIVATE_KEY"));
+    assert!(!error.contains("not a key!"));
 }
 
 #[test]

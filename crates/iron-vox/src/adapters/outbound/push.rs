@@ -1,5 +1,5 @@
-use anyhow::{ensure, Context, Result};
-use reqwest::{Client, StatusCode};
+use anyhow::{anyhow, ensure, Result};
+use reqwest::{Client, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
 use web_push::{
     request_builder, ContentEncoding, SubscriptionInfo, VapidSignatureBuilder,
@@ -7,9 +7,10 @@ use web_push::{
 };
 
 use super::postgres::PostgresPreferences;
+use super::rejection::rejected;
 use crate::domain::Notice;
 use crate::dto::{NotificationDto, PushSubscription};
-use crate::ports::Delivery;
+use crate::ports::{Delivery, DeliveryError};
 
 pub struct Push {
     pub client: Client,
@@ -19,38 +20,83 @@ pub struct Push {
     pub vapid_subject: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum Outcome {
     Accepted,
     Expired,
 }
 
+fn expo_request(
+    client: &Client,
+    access_token: Option<&str>,
+    token: &str,
+    notice: Notice,
+) -> RequestBuilder {
+    let request = client
+        .post("https://exp.host/--/api/v2/push/send")
+        .json(&json!({
+            "to": token,
+            "title": "Iron Vox",
+            "body": notice.message(),
+            "sound": "default",
+            "channelId": "aquarium",
+            "data": {"kind": notice},
+        }));
+    match access_token {
+        Some(key) => request.bearer_auth(key),
+        None => request,
+    }
+}
+
+fn web_push_outcome(status: StatusCode) -> Result<Outcome, DeliveryError> {
+    match status {
+        StatusCode::NOT_FOUND | StatusCode::GONE => Ok(Outcome::Expired),
+        status if status.is_success() => Ok(Outcome::Accepted),
+        status => Err(rejected("Web Push", status)),
+    }
+}
+
+fn expo_outcome(reply: &Value) -> Result<Outcome> {
+    let ticket = &reply["data"];
+    if ticket["details"]["error"] == "DeviceNotRegistered" {
+        return Ok(Outcome::Expired);
+    }
+    ensure!(
+        ticket["status"] == "ok" && ticket["id"].is_string(),
+        "Expo did not accept the notification: {}",
+        ticket["details"]["error"]
+    );
+    Ok(Outcome::Accepted)
+}
+
 impl Push {
-    async fn mobile(&self, token: &str, notice: Notice) -> Result<Outcome> {
-        let mut request = self.client.post("https://exp.host/--/api/v2/push/send")
-            .json(&json!({"to":token,"title":"Iron Vox","body":notice.message(),"sound":"default","channelId":"aquarium","data":{"kind":notice}}));
-        if let Some(key) = &self.expo_access_token {
-            request = request.bearer_auth(key);
+    async fn mobile(&self, token: &str, notice: Notice) -> Result<Outcome, DeliveryError> {
+        let response = expo_request(
+            &self.client,
+            self.expo_access_token.as_deref(),
+            token,
+            notice,
+        )
+        .send()
+        .await
+        .map_err(anyhow::Error::from)?;
+        if !response.status().is_success() {
+            return Err(rejected("Expo", response.status()));
         }
-        let response = request.send().await?.error_for_status()?;
-        let reply: Value = response.json().await?;
-        let ticket = &reply["data"];
-        if ticket["details"]["error"] == "DeviceNotRegistered" {
-            return Ok(Outcome::Expired);
-        }
-        ensure!(
-            ticket["status"] == "ok" && ticket["id"].is_string(),
-            "Expo did not accept the notification"
-        );
-        Ok(Outcome::Accepted)
+        let reply: Value = response.json().await.map_err(anyhow::Error::from)?;
+        Ok(expo_outcome(&reply)?)
     }
 
-    async fn browser(&self, sub: SubscriptionInfo, notice: Notice) -> Result<Outcome> {
-        let mut signature = VapidSignatureBuilder::from_base64(&self.vapid_private_key, &sub)?;
-        ensure!(!self.vapid_subject.is_empty(), "VAPID_SUBJECT is missing");
+    fn signed_request(&self, sub: &SubscriptionInfo, notice: Notice) -> Result<RequestBuilder> {
+        ensure!(
+            !self.vapid_private_key.is_empty() && !self.vapid_subject.is_empty(),
+            "VAPID is not configured"
+        );
+        let mut signature = VapidSignatureBuilder::from_base64(&self.vapid_private_key, sub)?;
         signature.add_claim("sub", self.vapid_subject.as_str());
         let payload =
             serde_json::to_vec(&json!({"title":"Iron Vox","body":notice.message(),"kind":notice}))?;
-        let mut message = WebPushMessageBuilder::new(&sub);
+        let mut message = WebPushMessageBuilder::new(sub);
         message.set_ttl(300);
         message.set_payload(ContentEncoding::Aes128Gcm, &payload);
         message.set_vapid_signature(signature.build()?);
@@ -60,24 +106,28 @@ impl Push {
         for (name, value) in &parts.headers {
             request = request.header(name.as_str(), value.as_bytes());
         }
-        let status = request
+        Ok(request)
+    }
+
+    async fn browser(
+        &self,
+        sub: SubscriptionInfo,
+        notice: Notice,
+    ) -> Result<Outcome, DeliveryError> {
+        let response = self
+            .signed_request(&sub, notice)?
             .send()
             .await
-            .map_err(reqwest::Error::without_url)?
-            .status();
-        if matches!(status, StatusCode::NOT_FOUND | StatusCode::GONE) {
-            return Ok(Outcome::Expired);
-        }
-        ensure!(status.is_success(), "Web Push returned HTTP {status}");
-        Ok(Outcome::Accepted)
+            .map_err(|error| anyhow::Error::from(error.without_url()))?;
+        web_push_outcome(response.status())
     }
 }
 
 impl Delivery for Push {
-    async fn deliver(&self, job: NotificationDto) -> Result<()> {
+    async fn deliver(&self, job: NotificationDto) -> Result<(), DeliveryError> {
         let id = job
             .subscription_id
-            .context("missing push subscription id")?;
+            .ok_or_else(|| DeliveryError::Permanent(anyhow!("missing push subscription id")))?;
         let Some(sub) = self.db.subscription(job.channel, id).await? else {
             return Ok(());
         };
@@ -92,9 +142,12 @@ impl Delivery for Push {
                     .await?
             }
         };
-        if matches!(outcome, Outcome::Expired) {
+        if outcome == Outcome::Expired {
             self.db.expire(id).await?;
         }
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

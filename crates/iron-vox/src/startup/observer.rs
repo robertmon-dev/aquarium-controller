@@ -28,7 +28,7 @@ pub async fn run(
     let connected = stop
         .run_until_cancelled(async {
             let preferences = PostgresPreferences::connect(PgConnectOptions::new()).await?;
-            let queue = NotificationQueues::connect(redis).await?;
+            let queue = NotificationQueues::connect(redis, settings.delivery_attempts).await?;
             let listener = TcpListener::bind(settings.api.listen).await?;
             anyhow::Ok((preferences, queue, listener))
         })

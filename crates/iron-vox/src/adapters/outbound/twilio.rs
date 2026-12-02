@@ -1,5 +1,9 @@
-use crate::{dto::NotificationDto, ports::Delivery};
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, RequestBuilder, StatusCode};
+
+use super::rejection::rejected;
+use crate::domain::Notice;
+use crate::dto::NotificationDto;
+use crate::ports::{Delivery, DeliveryError};
 
 pub struct Twilio {
     pub client: Client,
@@ -9,10 +13,9 @@ pub struct Twilio {
     pub to: String,
 }
 
-impl Delivery for Twilio {
-    async fn deliver(&self, job: NotificationDto) -> anyhow::Result<()> {
-        let response = self
-            .client
+impl Twilio {
+    fn request(&self, notice: Notice) -> RequestBuilder {
+        self.client
             .post(format!(
                 "https://api.twilio.com/2010-04-01/Accounts/{}/Messages.json",
                 self.account
@@ -21,15 +24,24 @@ impl Delivery for Twilio {
             .form(&[
                 ("From", self.from.as_str()),
                 ("To", self.to.as_str()),
-                ("Body", job.kind.message()),
+                ("Body", notice.message()),
             ])
-            .send()
-            .await?;
-        anyhow::ensure!(
-            response.status() == StatusCode::CREATED,
-            "Twilio returned HTTP {}",
-            response.status()
-        );
-        Ok(())
     }
 }
+
+impl Delivery for Twilio {
+    async fn deliver(&self, job: NotificationDto) -> Result<(), DeliveryError> {
+        let response = self
+            .request(job.kind)
+            .send()
+            .await
+            .map_err(|error| anyhow::Error::from(error.without_url()))?;
+        match response.status() {
+            StatusCode::CREATED => Ok(()),
+            status => Err(rejected("Twilio", status)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

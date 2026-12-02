@@ -5,6 +5,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::Url;
 
 use crate::domain::Thresholds;
@@ -12,6 +13,7 @@ use crate::dto::Availability;
 use crate::secret::Secret;
 
 const API_LISTEN: &str = "0.0.0.0:8081";
+const VAPID_KEY_BYTES: usize = 32;
 const DEFAULT_CONCURRENCY: usize = 1;
 const DEFAULT_DELIVERY_ATTEMPTS: u32 = 12;
 const DEFAULT_POLL_INTERVAL_S: u64 = 30;
@@ -286,10 +288,18 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
     }
 
     fn vapid(&mut self) -> Option<VapidSettings> {
-        match (
-            self.optional("VAPID_PRIVATE_KEY"),
-            self.optional("VAPID_SUBJECT"),
-        ) {
+        let key = self.optional("VAPID_PRIVATE_KEY");
+        let malformed = key.as_deref().is_some_and(|key| {
+            !URL_SAFE_NO_PAD
+                .decode(key)
+                .is_ok_and(|bytes| bytes.len() == VAPID_KEY_BYTES)
+        });
+        if malformed {
+            self.problems.push(format!(
+                "VAPID_PRIVATE_KEY must be {VAPID_KEY_BYTES} bytes in unpadded base64url"
+            ));
+        }
+        match (key, self.optional("VAPID_SUBJECT")) {
             (Some(key), Some(subject)) => Some(VapidSettings {
                 private_key: Secret::new(key),
                 subject,

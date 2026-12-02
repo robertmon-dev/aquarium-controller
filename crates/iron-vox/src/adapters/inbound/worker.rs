@@ -6,8 +6,9 @@ use bullmq::{Job, Worker, WorkerOptions};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use crate::adapters::backoff;
 use crate::dto::{QueuedNotification, MAIL_JOB};
-use crate::ports::Delivery;
+use crate::ports::{Delivery, DeliveryError};
 
 pub async fn start_worker(
     connection: RedisConnectionOptions,
@@ -36,18 +37,23 @@ pub async fn start_worker(
                         "channel does not match queue".into(),
                     ));
                 }
-                delivery
-                    .deliver(job)
-                    .await
-                    .map_err(|e| bullmq::Error::ProcessingError(e.to_string()))?;
+                delivery.deliver(job).await.map_err(queue_error)?;
                 Ok(serde_json::Value::Null)
             }
         },
         WorkerOptions::new()
             .connection(connection)
-            .concurrency(concurrency),
+            .concurrency(concurrency)
+            .backoff_strategy(backoff::strategy()),
     )
     .await
+}
+
+fn queue_error(error: DeliveryError) -> bullmq::Error {
+    match error {
+        DeliveryError::Permanent(error) => bullmq::Error::Unrecoverable(format!("{error:#}")),
+        DeliveryError::Transient(error) => bullmq::Error::ProcessingError(format!("{error:#}")),
+    }
 }
 
 const CLOSE_TIMEOUT_MS: u64 = 15_000;
@@ -94,3 +100,6 @@ async fn watch(queue: &'static str, worker: Worker, halt: CancellationToken) -> 
     anyhow::ensure!(!unexpected, "worker {queue} stopped unexpectedly");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

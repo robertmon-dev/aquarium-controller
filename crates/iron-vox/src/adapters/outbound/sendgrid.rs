@@ -1,9 +1,10 @@
 use reqwest::{Client, StatusCode};
 use serde_json::json;
 
+use super::rejection::rejected;
 use crate::domain::Notice;
 use crate::dto::NotificationDto;
-use crate::ports::Delivery;
+use crate::ports::{Delivery, DeliveryError};
 
 pub struct SendGrid {
     pub client: Client,
@@ -13,14 +14,16 @@ pub struct SendGrid {
 }
 
 impl Delivery for SendGrid {
-    async fn deliver(&self, job: NotificationDto) -> anyhow::Result<()> {
-        let response = self.request(job.kind).send().await?;
-        anyhow::ensure!(
-            response.status() == StatusCode::ACCEPTED,
-            "SendGrid returned HTTP {}",
-            response.status()
-        );
-        Ok(())
+    async fn deliver(&self, job: NotificationDto) -> Result<(), DeliveryError> {
+        let response = self
+            .request(job.kind)
+            .send()
+            .await
+            .map_err(anyhow::Error::from)?;
+        match response.status() {
+            StatusCode::ACCEPTED => Ok(()),
+            status => Err(rejected("SendGrid", status)),
+        }
     }
 }
 
