@@ -1,4 +1,18 @@
 export const en = {
+  notifications: {
+    title: "Email notifications",
+    telemetry_missing: "No telemetry for 5 minutes",
+    telemetry_restored: "Telemetry restored",
+    loading: "Loading notification settings…",
+    retry: "Retry",
+    loadFailed: "Could not load notification settings.",
+    needToken: "Connect a device above to edit notification settings.",
+    saving: "Saving…",
+    saved: "Notification settings saved.",
+    tokenRejected: "The stack rejected the device token.",
+    saveFailed: "Could not save notification settings.",
+  },
+
   tabs: {
     telemetry: "Telemetry",
     lighting: "Lighting",

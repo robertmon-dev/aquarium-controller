@@ -1,0 +1,9 @@
+.notification-settings {
+  display: grid;
+  gap: 0.75rem;
+
+  h3, p { margin: 0; }
+  h3 { font-size: 0.95rem; }
+  label { display: flex; align-items: baseline; gap: 0.6rem; }
+  input { accent-color: $primary; }
+}

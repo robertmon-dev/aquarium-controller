@@ -2,6 +2,20 @@ import type { DeepString } from "../types";
 import type { en } from "./en";
 
 export const pl: DeepString<typeof en> = {
+  notifications: {
+    title: "Powiadomienia e-mail",
+    telemetry_missing: "Brak telemetrii przez 5 minut",
+    telemetry_restored: "Powrót telemetrii",
+    loading: "Wczytywanie ustawień powiadomień…",
+    retry: "Spróbuj ponownie",
+    loadFailed: "Nie udało się wczytać ustawień powiadomień.",
+    needToken: "Połącz urządzenie powyżej, aby zmienić ustawienia powiadomień.",
+    saving: "Zapisywanie…",
+    saved: "Zapisano ustawienia powiadomień.",
+    tokenRejected: "Stack odrzucił token urządzenia.",
+    saveFailed: "Nie udało się zapisać ustawień powiadomień.",
+  },
+
   tabs: {
     telemetry: "Telemetria",
     lighting: "Oświetlenie",

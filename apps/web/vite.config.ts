@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
 
     server: {
       proxy: {
+        "/iron-vox": { target: env.STACK_URL ?? "http://localhost:8080" },
         "/influx": {
           target: env.INFLUX_URL ?? "http://localhost:8086",
           changeOrigin: true,
