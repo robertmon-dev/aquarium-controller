@@ -1,8 +1,9 @@
+use std::time::SystemTime;
+
 use reqwest::{Client, StatusCode};
 use serde_json::json;
 
 use super::rejection::rejected;
-use crate::domain::Notice;
 use crate::dto::NotificationDto;
 use crate::ports::{Delivery, DeliveryError};
 
@@ -16,7 +17,7 @@ pub struct SendGrid {
 impl Delivery for SendGrid {
     async fn deliver(&self, job: NotificationDto) -> Result<(), DeliveryError> {
         let response = self
-            .request(job.kind)
+            .request(job)
             .send()
             .await
             .map_err(anyhow::Error::from)?;
@@ -28,11 +29,8 @@ impl Delivery for SendGrid {
 }
 
 impl SendGrid {
-    fn request(&self, notice: Notice) -> reqwest::RequestBuilder {
-        let subject = match notice {
-            Notice::TelemetryMissing => "Iron Vox: telemetry missing",
-            Notice::TelemetryRestored => "Iron Vox: telemetry restored",
-        };
+    fn request(&self, job: NotificationDto) -> reqwest::RequestBuilder {
+        let subject = format!("Iron Vox: {}", job.kind.title());
         self.client
             .post("https://api.sendgrid.com/v3/mail/send")
             .bearer_auth(&self.api_key)
@@ -40,7 +38,7 @@ impl SendGrid {
                 "personalizations": [{"to": [{"email": self.to}]}],
                 "from": {"email": self.from},
                 "subject": subject,
-                "content": [{"type": "text/plain", "value": notice.message()}]
+                "content": [{"type": "text/plain", "value": job.message(SystemTime::now())}]
             }))
     }
 }

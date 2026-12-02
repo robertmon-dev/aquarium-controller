@@ -41,13 +41,15 @@ async fn completed(worker: &Worker) -> anyhow::Result<String> {
 #[ignore = "requires a dedicated empty Redis instance at IRON_VOX_TEST_REDIS_URL"]
 async fn each_channel_retries_its_queued_job_and_stops_on_request() -> anyhow::Result<()> {
     let redis = RedisConnectionOptions::new().url(std::env::var("IRON_VOX_TEST_REDIS_URL")?);
-    let producer = NotificationQueues::connect(redis.clone(), 5).await?;
+    let producer = NotificationQueues::new(redis.clone(), 5);
     let channels = [NotificationChannel::Email, NotificationChannel::Sms];
     producer
         .enqueue(
             channels
                 .map(|channel| NotificationDto {
                     subscription_id: None,
+                    celsius: None,
+                    raised_at_epoch_s: None,
                     kind: Notice::TelemetryMissing,
                     channel,
                 })
@@ -75,4 +77,12 @@ async fn each_channel_retries_its_queued_job_and_stops_on_request() -> anyhow::R
     let stop = CancellationToken::new();
     stop.cancel();
     run_until_shutdown(running, stop).await
+}
+
+#[tokio::test]
+async fn nothing_to_send_needs_no_redis() -> anyhow::Result<()> {
+    let unreachable = RedisConnectionOptions::new().url("redis://127.0.0.1:1".to_owned());
+    NotificationQueues::new(unreachable, 5)
+        .enqueue(Vec::new())
+        .await
 }

@@ -7,6 +7,7 @@ export interface NavItem {
 
 export function navItems(t: Translate): NavItem[] {
   return [
+    { to: "/notifications", label: t("nav.notifications") },
     { to: "/", label: t("nav.dashboard") },
     { to: "/lighting", label: t("nav.lighting") },
     { to: "/history", label: t("nav.history") },

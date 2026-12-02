@@ -147,3 +147,4 @@ export type {
 } from "./co2-settings-form";
 export { useCo2Control } from "./use-co2-control";
 export type { Co2Control } from "./use-co2-control";
+export { notificationTime, notificationTitle } from "./notification-inbox";

@@ -7,7 +7,9 @@ import {
   DeviceForm,
   DeviceInfo,
   MobilePush,
+  NotificationInbox,
 } from "@/components/organisms";
+import { stack } from "@/components/organisms/MobilePush/registration";
 import { screenStyles, spacing } from "@aquarium/theme";
 import { useDevice } from "@/components/utility/app-providers";
 import type { ReactNode } from "react";
@@ -31,6 +33,7 @@ export const DeviceSettingsPage = (): ReactNode => {
       {device && transport ? (
         <>
           <MobilePush bearer={device.token} />
+          {stack ? <NotificationInbox base={stack} bearer={device.token} /> : null}
           <DeviceInfo device={device} transport={transport} />
           <CalibrationPanel transport={transport} />
           <Co2SettingsPanel transport={transport} />

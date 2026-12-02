@@ -1,0 +1,30 @@
+import { readAllNotifications, readNotificationInbox, setNotificationStatus } from "./notification-inbox";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const entry = { id: 7, created_at_epoch_s: 1_750_000_000, kind: "temperature_high", celsius: 30.5, status: "unread" } as const;
+
+it("reads the history of the given stack", async () => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ unread: 1, items: [entry] }));
+  vi.stubGlobal("fetch", fetchImpl);
+  const inbox = await readNotificationInbox("http://stack:8080", new AbortController().signal);
+  expect(inbox.items[0]?.kind).toBe("temperature_high");
+  expect(fetchImpl.mock.calls[0]?.[0]).toBe("http://stack:8080/iron-vox/notifications");
+});
+
+it("changes statuses with the device token", async () => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ...entry, status: "read" }));
+  vi.stubGlobal("fetch", fetchImpl);
+  await setNotificationStatus("", 7, "read", "token");
+  await readAllNotifications("", "token");
+  expect(fetchImpl.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+    ["/iron-vox/notifications/7", "PATCH", '{"status":"read"}'],
+    ["/iron-vox/notifications/read-all", "POST", undefined],
+  ]);
+  expect(fetchImpl.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: "Bearer token" });
+});
+
+it("reports a rejected token", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  await expect(readAllNotifications("", "bad")).rejects.toMatchObject({ status: 401 });
+});

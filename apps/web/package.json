@@ -23,6 +23,7 @@
     "react-dom": "19.3.0",
     "react-hook-form": "7.91.0",
     "react-router-dom": "^7.18.5",
+    "react-toastify": "^10.0.6",
     "swagger-ui-react": "5.35.0",
     "uplot": "1.6.32",
     "zod": "4.6.7"

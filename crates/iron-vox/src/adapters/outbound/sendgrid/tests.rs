@@ -1,7 +1,8 @@
 use super::*;
+use crate::domain::Notice;
 
 #[test]
-fn sends_both_notice_types_to_the_configured_recipient() {
+fn sends_each_notice_to_the_configured_recipient() {
     let mailer = SendGrid {
         client: Client::new(),
         api_key: "test-key".into(),
@@ -11,8 +12,13 @@ fn sends_both_notice_types_to_the_configured_recipient() {
     for (notice, subject) in [
         (Notice::TelemetryMissing, "Iron Vox: telemetry missing"),
         (Notice::TelemetryRestored, "Iron Vox: telemetry restored"),
+        (Notice::LeakDetected, "Iron Vox: leak detected"),
+        (Notice::PhLatched, "Iron Vox: pH latch tripped"),
     ] {
-        let request = mailer.request(notice).build().unwrap();
+        let request = mailer
+            .request(NotificationDto::email(notice))
+            .build()
+            .unwrap();
         assert_eq!(request.method(), reqwest::Method::POST);
         assert_eq!(
             request.url().as_str(),

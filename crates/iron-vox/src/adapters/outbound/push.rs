@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use anyhow::{anyhow, ensure, Result};
 use reqwest::{Client, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
@@ -8,7 +10,6 @@ use web_push::{
 
 use super::postgres::PostgresPreferences;
 use super::rejection::rejected;
-use crate::domain::Notice;
 use crate::dto::{NotificationDto, PushSubscription};
 use crate::ports::{Delivery, DeliveryError};
 
@@ -30,17 +31,17 @@ fn expo_request(
     client: &Client,
     access_token: Option<&str>,
     token: &str,
-    notice: Notice,
+    job: NotificationDto,
 ) -> RequestBuilder {
     let request = client
         .post("https://exp.host/--/api/v2/push/send")
         .json(&json!({
             "to": token,
             "title": "Iron Vox",
-            "body": notice.message(),
+            "body": job.message(SystemTime::now()),
             "sound": "default",
             "channelId": "aquarium",
-            "data": {"kind": notice},
+            "data": {"kind": job.kind},
         }));
     match access_token {
         Some(key) => request.bearer_auth(key),
@@ -70,16 +71,11 @@ fn expo_outcome(reply: &Value) -> Result<Outcome> {
 }
 
 impl Push {
-    async fn mobile(&self, token: &str, notice: Notice) -> Result<Outcome, DeliveryError> {
-        let response = expo_request(
-            &self.client,
-            self.expo_access_token.as_deref(),
-            token,
-            notice,
-        )
-        .send()
-        .await
-        .map_err(anyhow::Error::from)?;
+    async fn mobile(&self, token: &str, job: NotificationDto) -> Result<Outcome, DeliveryError> {
+        let response = expo_request(&self.client, self.expo_access_token.as_deref(), token, job)
+            .send()
+            .await
+            .map_err(anyhow::Error::from)?;
         if !response.status().is_success() {
             return Err(rejected("Expo", response.status()));
         }
@@ -87,15 +83,20 @@ impl Push {
         Ok(expo_outcome(&reply)?)
     }
 
-    fn signed_request(&self, sub: &SubscriptionInfo, notice: Notice) -> Result<RequestBuilder> {
+    fn signed_request(
+        &self,
+        sub: &SubscriptionInfo,
+        job: NotificationDto,
+    ) -> Result<RequestBuilder> {
         ensure!(
             !self.vapid_private_key.is_empty() && !self.vapid_subject.is_empty(),
             "VAPID is not configured"
         );
         let mut signature = VapidSignatureBuilder::from_base64(&self.vapid_private_key, sub)?;
         signature.add_claim("sub", self.vapid_subject.as_str());
-        let payload =
-            serde_json::to_vec(&json!({"title":"Iron Vox","body":notice.message(),"kind":notice}))?;
+        let payload = serde_json::to_vec(
+            &json!({"title":"Iron Vox","body":job.message(SystemTime::now()),"kind":job.kind}),
+        )?;
         let mut message = WebPushMessageBuilder::new(sub);
         message.set_ttl(300);
         message.set_payload(ContentEncoding::Aes128Gcm, &payload);
@@ -112,10 +113,10 @@ impl Push {
     async fn browser(
         &self,
         sub: SubscriptionInfo,
-        notice: Notice,
+        job: NotificationDto,
     ) -> Result<Outcome, DeliveryError> {
         let response = self
-            .signed_request(&sub, notice)?
+            .signed_request(&sub, job)?
             .send()
             .await
             .map_err(|error| anyhow::Error::from(error.without_url()))?;
@@ -132,13 +133,13 @@ impl Delivery for Push {
             return Ok(());
         };
         let outcome = match sub {
-            PushSubscription::MobilePush { token } => self.mobile(&token, job.kind).await?,
+            PushSubscription::MobilePush { token } => self.mobile(&token, job).await?,
             PushSubscription::WebPush {
                 endpoint,
                 p256dh,
                 auth,
             } => {
-                self.browser(SubscriptionInfo::new(endpoint, p256dh, auth), job.kind)
+                self.browser(SubscriptionInfo::new(endpoint, p256dh, auth), job)
                     .await?
             }
         };

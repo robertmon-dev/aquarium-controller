@@ -56,9 +56,19 @@ bucket id, which only exists after the first start.
 
 ## Iron Vox
 
-Iron Vox reads `aquarium_health.uptime_s` every `POLL_INTERVAL_S` (30 s). It
-raises "telemetry missing" when the last `OUTAGE_AFTER_S` (300 s) hold no
-sample, or when InfluxDB queries have failed for that long.
+Iron Vox watches one of two sources:
+
+- With `DEVICE_URL` empty it reads `aquarium_health.uptime_s` from InfluxDB
+  every `POLL_INTERVAL_S` (30 s) and reports only missing and restored
+  telemetry.
+- With `DEVICE_URL=http://<controller>` it calls `GET /api/telemetry` every
+  `POLL_INTERVAL_S` (10 s) with `API_TOKEN`, stores snapshots and also raises
+  the alarms below. Give the controller a fixed address, for example with a DHCP
+  reservation. InfluxDB history is unaffected.
+
+It raises "telemetry missing" when, for `OUTAGE_AFTER_S` (300 s), the source has
+failed, InfluxDB has held no sample, or every answer has carried the same
+`uptime_s`, as when the controller still serves HTTP but stopped sampling.
 
 It raises "telemetry restored" once new samples, each with a changed
 `uptime_s`, have kept arriving for `RECOVERY_AFTER_S` (120 s). A gap between
@@ -66,10 +76,46 @@ new samples longer than 60 s or two poll intervals, whichever is greater,
 restarts the count, and so does an empty or failed query. `0` reports recovery
 at the first sample.
 
-An alert that cannot be queued waits in memory and is retried in order at the
-following polls. Restarting the observer loses waiting alerts, and a restart
-during an outage can queue another "telemetry missing". Errors appear in
+Queueing runs apart from polling, so an unreachable Redis does not slow the
+polls down, and the observer starts without it. Every alert is first written to
+PostgreSQL and stays there as unsent until the queue accepts it, so it survives
+a Redis outage and a restart of the observer. Unsent alerts are sent in order,
+with one attempt per poll interval after a failure. An interruption right after
+queueing may send an alert twice. Only alerts not yet written, while PostgreSQL
+is down, wait in memory and are lost on restart. A restart during an outage can
+queue another "telemetry missing". Errors appear in
 `docker compose logs iron-vox`.
+
+## Alarms and snapshots
+
+These need `DEVICE_URL`.
+
+| alarm | raised | cleared |
+| --- | --- | --- |
+| leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
+| water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s); no second message while the other probe already reports the same | once no probe is left in alarm, each after `RECOVERY_AFTER_S` at least 0.3 °C inside the range |
+| CO2 pH latch | each time the latch trips | no message |
+
+A probe that disappears while in alarm holds back the all-clear, not new alarms
+from the other probe. Only answers with a new `uptime_s` count, and the
+placeholder with `uptime_s` 0 that a booting controller serves is ignored. A
+single failed poll does not restart the waits above; a gap between new samples
+longer than 60 s or two poll intervals, whichever is greater, does.
+
+Alarms are a notification layer: the controller's own interlocks act without
+the stack, and nothing is sent while the stack or the network is down. An alarm
+still active when the observer restarts is sent again.
+
+The controller's answer is stored as received in the PostgreSQL table
+`telemetry_snapshots` (`observed_at`, `payload jsonb`) every `SNAPSHOT_EVERY_S`
+(60 s) and at once when the leak or pH latch state changes. Rows older than
+`SNAPSHOT_KEEP_DAYS` (30) are removed hourly. Snapshots missed while the stack
+is down are not recovered. For example:
+
+```bash
+docker compose exec postgres psql -U iron_vox -c \
+  "select observed_at, payload->'temperature' from telemetry_snapshots order by observed_at desc limit 5"
+```
 
 ## Delivery
 
@@ -83,7 +129,7 @@ comma-separated list:
 | `push` | nothing for phones (`EXPO_ACCESS_TOKEN` if the Expo project requires it); browsers also need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) |
 
 Generate the VAPID keys once with `npx web-push generate-vapid-keys`. Replacing
-them means pressing "Enable on this browser" again in every browser. Set all
+them means pressing "Enable" under "This browser" again in every browser. Set all
 three variables or none. `VAPID_PRIVATE_KEY` must be 32 bytes in unpadded
 base64url.
 
@@ -101,13 +147,15 @@ The delay doubles from 5 s, with random jitter over its upper half, which
 spreads 12 attempts over roughly 1.4 to 2.8 hours. HTTP 4xx answers other than
 408 and 429 are not retried. A completed job means the provider accepted the
 message, or that the push subscription no longer exists. An interrupted attempt
-may deliver twice. Redis keeps the queues on the `mail-redis` volume. Inspect
-failures with `docker compose logs worker`.
+may deliver twice. A message sent 2 minutes or more after its alert says how
+long ago the alert was raised. Redis keeps the queues on the `mail-redis`
+volume. Inspect failures with `docker compose logs worker`.
 
 ## Notification settings
 
-Web Settings controls both events for each channel; the mobile app controls
-phone push. Email, phone push and browser push start enabled, SMS starts
+Web Settings controls five topics for each channel: telemetry missing, telemetry
+restored, leak, water temperature and CO2 pH latch. The mobile app controls them
+for phone push. Email, phone push and browser push start enabled, SMS starts
 disabled. A channel without a worker is shown greyed out; browser push also
 counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
 HTTPS or `localhost`.
@@ -117,7 +165,18 @@ already queued are not affected by a later change. The preferences and push
 subscriptions live on the `notification-settings` volume, and SQL migrations
 are applied on startup.
 
-Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications`,
+Every alert is also written to the `notifications` table, whether or not a
+channel delivers it. Each row has a `status` of the PostgreSQL enum
+`notification_status`: `unread`, `read` or `archived`. `created_at` is when the
+alert was raised. The web page
+Notifications and the mobile device screen list them and mark them as read;
+archived rows are hidden but kept.
+
+`GET /iron-vox/notifications?limit=50` returns `unread` and `items`.
+`PATCH /iron-vox/notifications/<id>` with `{"status":"read"}` and
+`POST /iron-vox/notifications/read-all` require the device bearer token.
+
+Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
 `GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
 Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
 the repo-root `.env`, and when starting Compose directly, pass the same token in
@@ -135,6 +194,12 @@ the environment. A change looks like:
   example `WORKERS=mail`.
 - Run `make stack-up`, which removes the old worker containers. When starting
   Compose directly, add `--remove-orphans`.
+- Migration `0003` converts existing preferences to one row per channel and
+  topic. Rebuild the observer and the worker together: an older worker rejects
+  the new alert kinds and fields, and refuses to start on a database with newer
+  migrations.
+- Migration `0005` adds the unsent mark. Alerts already in the history count as
+  sent.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.

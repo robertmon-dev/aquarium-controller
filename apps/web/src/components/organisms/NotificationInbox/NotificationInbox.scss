@@ -1,0 +1,45 @@
+.inbox {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 44rem;
+
+  h3, p { margin: 0; }
+  h3 { font-size: 0.95rem; }
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid $border-color;
+    border-radius: $radius-md;
+    color: $text-muted;
+
+    &--unread {
+      border-color: $primary;
+      color: $text-main;
+    }
+  }
+
+  &__title { font-size: 0.9rem; }
+  &__time { font-size: 0.75rem; color: $text-muted; }
+  &__actions { display: flex; gap: 0.5rem; }
+}

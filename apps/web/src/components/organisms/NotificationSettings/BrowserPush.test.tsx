@@ -1,6 +1,7 @@
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ToastContainer } from "react-toastify";
 import { afterEach, expect, it, vi } from "vitest";
 import { BrowserPush } from "./BrowserPush";
 
@@ -42,6 +43,7 @@ function browser(existing: ReturnType<typeof subscription> | null, serverKey: st
   render(
     <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
       <BrowserPush token="token" available />
+      <ToastContainer />
     </LocaleProvider>,
   );
   const writes = () =>
@@ -51,27 +53,46 @@ function browser(existing: ReturnType<typeof subscription> | null, serverKey: st
   return { pushManager, writes };
 }
 
-it("says when this browser already has a subscription", async () => {
+const checked = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked");
+const selection = () => [checked("Enable"), checked("Disable")];
+
+it("selects enable when this browser already has a subscription", async () => {
   browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID");
-  await screen.findByText("This browser already has a push subscription.");
+  await waitFor(() => expect(selection()).toEqual(["true", "false"]));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("keeps a subscription made with the current server key", async () => {
   const { pushManager, writes } = browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID");
-  fireEvent.click(screen.getByText("Enable on this browser"));
-  await screen.findByText("This device is registered.");
+  fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
+  await waitFor(() => expect(writes()).toEqual([["PUT", "https://fcm.googleapis.com/old"]]));
   expect(pushManager.subscribe).not.toHaveBeenCalled();
-  expect(writes()).toEqual([["PUT", "https://fcm.googleapis.com/old"]]);
+  await screen.findByText("This device is registered.");
 });
 
 it("replaces a subscription made with another server key", async () => {
   const old = subscription("https://fcm.googleapis.com/old", [9, 9, 9]);
   const { writes } = browser(old, "AQID");
-  fireEvent.click(screen.getByText("Enable on this browser"));
-  await screen.findByText("This device is registered.");
+  fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
+  await waitFor(() =>
+    expect(writes()).toEqual([
+      ["DELETE", "https://fcm.googleapis.com/old"],
+      ["PUT", "https://fcm.googleapis.com/new"],
+    ]),
+  );
   expect(old.unsubscribe).toHaveBeenCalled();
-  expect(writes()).toEqual([
-    ["DELETE", "https://fcm.googleapis.com/old"],
-    ["PUT", "https://fcm.googleapis.com/new"],
-  ]);
+});
+
+it("moves the selection and toasts once this browser is unregistered", async () => {
+  browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID");
+  await waitFor(() => expect(selection()).toEqual(["true", "false"]));
+  fireEvent.click(screen.getByRole("radio", { name: "Disable" }));
+  await waitFor(() => expect(selection()).toEqual(["false", "true"]));
+  await screen.findByText("This device is unregistered.");
+});
+
+it("colours enable green and disable red", () => {
+  browser(null, "AQID");
+  expect(screen.getByRole("radio", { name: "Enable" }).className).toContain("segmented__item--success");
+  expect(screen.getByRole("radio", { name: "Disable" }).className).toContain("segmented__item--danger");
 });

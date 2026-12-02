@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::Url;
 
-use crate::domain::Thresholds;
+use crate::domain::{AlarmLimits, Thresholds};
 use crate::dto::Availability;
 use crate::secret::Secret;
 
@@ -16,7 +16,15 @@ const API_LISTEN: &str = "0.0.0.0:8081";
 const VAPID_KEY_BYTES: usize = 32;
 const DEFAULT_CONCURRENCY: usize = 1;
 const DEFAULT_DELIVERY_ATTEMPTS: u32 = 12;
-const DEFAULT_POLL_INTERVAL_S: u64 = 30;
+const DEFAULT_INFLUX_POLL_S: u64 = 30;
+const DEFAULT_DEVICE_POLL_S: u64 = 10;
+const DEFAULT_SNAPSHOT_EVERY_S: u64 = 60;
+const DEFAULT_SNAPSHOT_KEEP_DAYS: u32 = 30;
+const DEFAULT_TEMP_MIN_C: f32 = 24.0;
+const DEFAULT_TEMP_MAX_C: f32 = 29.0;
+const MIN_TEMP_SPAN_C: f32 = 1.0;
+const DEFAULT_ALERT_AFTER_S: u64 = 60;
+const SECONDS_PER_DAY: u64 = 86_400;
 const DEFAULT_OUTAGE_AFTER_S: u64 = 300;
 const DEFAULT_RECOVERY_AFTER_S: u64 = 120;
 const MIN_STALL_AFTER: Duration = Duration::from_secs(60);
@@ -32,11 +40,25 @@ pub enum WorkerKind {
 #[derive(Debug)]
 pub struct ObserverSettings {
     pub redis_url: Secret,
-    pub influx: InfluxSettings,
+    pub source: SourceSettings,
     pub api: ApiSettings,
     pub monitor: MonitorSettings,
     pub delivery_attempts: u32,
     pub available: Availability,
+}
+
+#[derive(Debug)]
+pub enum SourceSettings {
+    Influx(InfluxSettings),
+    Device(DeviceSettings),
+}
+
+#[derive(Debug)]
+pub struct DeviceSettings {
+    pub endpoint: Url,
+    pub token: Secret,
+    pub snapshot_every: Duration,
+    pub snapshot_keep: Duration,
 }
 
 #[derive(Debug)]
@@ -58,6 +80,7 @@ pub struct ApiSettings {
 pub struct MonitorSettings {
     pub poll_interval: Duration,
     pub thresholds: Thresholds,
+    pub alarms: AlarmLimits,
 }
 
 #[derive(Debug)]
@@ -109,32 +132,36 @@ impl ObserverSettings {
         let vapid_public_key = vars.optional("VAPID_PUBLIC_KEY").unwrap_or_default();
         let available = availability(&workers, !vapid_public_key.is_empty());
         let redis_url = Secret::new(vars.required("REDIS_URL"));
-        let endpoint = vars.query_endpoint("INFLUX_URL");
-        let org = vars.required("INFLUX_ORG");
-        let bucket = vars.required("INFLUX_BUCKET");
-        let influx_token = Secret::new(vars.optional("INFLUX_READ_TOKEN").unwrap_or_default());
         let api_token = Secret::new(vars.optional("API_TOKEN").unwrap_or_default());
-        let poll_interval = vars.seconds("POLL_INTERVAL_S", DEFAULT_POLL_INTERVAL_S, 1);
+        let device = vars.optional("DEVICE_URL").is_some();
+        let source = if device {
+            vars.device_source()
+        } else {
+            vars.influx_source()
+        };
+        let default_poll = if device {
+            DEFAULT_DEVICE_POLL_S
+        } else {
+            DEFAULT_INFLUX_POLL_S
+        };
+        let poll_interval = vars.seconds("POLL_INTERVAL_S", default_poll, 1);
+        let thresholds = Thresholds {
+            outage_after: vars.seconds("OUTAGE_AFTER_S", DEFAULT_OUTAGE_AFTER_S, 1),
+            recovery_after: vars.seconds("RECOVERY_AFTER_S", DEFAULT_RECOVERY_AFTER_S, 0),
+            stall_after: poll_interval
+                .saturating_mul(STALL_POLLS)
+                .max(MIN_STALL_AFTER),
+        };
         let monitor = MonitorSettings {
             poll_interval,
-            thresholds: Thresholds {
-                outage_after: vars.seconds("OUTAGE_AFTER_S", DEFAULT_OUTAGE_AFTER_S, 1),
-                recovery_after: vars.seconds("RECOVERY_AFTER_S", DEFAULT_RECOVERY_AFTER_S, 0),
-                stall_after: poll_interval
-                    .saturating_mul(STALL_POLLS)
-                    .max(MIN_STALL_AFTER),
-            },
+            thresholds,
+            alarms: vars.alarm_limits(thresholds),
         };
         let delivery_attempts = vars.number("DELIVERY_ATTEMPTS", DEFAULT_DELIVERY_ATTEMPTS, 1);
         vars.finish()?;
         Ok(Self {
             redis_url,
-            influx: InfluxSettings {
-                endpoint: endpoint.context("INFLUX_URL")?,
-                org,
-                bucket,
-                token: influx_token,
-            },
+            source: source.context("telemetry source")?,
             api: ApiSettings {
                 listen: API_LISTEN,
                 token: api_token,
@@ -243,7 +270,7 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
             Ok(value) if value >= min => value,
             _ => {
                 self.problems
-                    .push(format!("{name} must be a whole number of at least {min}"));
+                    .push(format!("{name} must be a number of at least {min}"));
                 default
             }
         }
@@ -279,12 +306,55 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
         workers
     }
 
-    fn query_endpoint(&mut self, name: &str) -> Option<Url> {
+    fn influx_source(&mut self) -> Option<SourceSettings> {
+        let endpoint = self.endpoint("INFLUX_URL", "/api/v2/query");
+        let org = self.required("INFLUX_ORG");
+        let bucket = self.required("INFLUX_BUCKET");
+        let token = Secret::new(self.optional("INFLUX_READ_TOKEN").unwrap_or_default());
+        Some(SourceSettings::Influx(InfluxSettings {
+            endpoint: endpoint?,
+            org,
+            bucket,
+            token,
+        }))
+    }
+
+    fn device_source(&mut self) -> Option<SourceSettings> {
+        let endpoint = self.endpoint("DEVICE_URL", "/api/telemetry");
+        let token = Secret::new(self.required("API_TOKEN"));
+        let snapshot_every = self.seconds("SNAPSHOT_EVERY_S", DEFAULT_SNAPSHOT_EVERY_S, 1);
+        let keep_days = self.number("SNAPSHOT_KEEP_DAYS", DEFAULT_SNAPSHOT_KEEP_DAYS, 1);
+        Some(SourceSettings::Device(DeviceSettings {
+            endpoint: endpoint?,
+            token,
+            snapshot_every,
+            snapshot_keep: Duration::from_secs(u64::from(keep_days) * SECONDS_PER_DAY),
+        }))
+    }
+
+    fn alarm_limits(&mut self, thresholds: Thresholds) -> AlarmLimits {
+        let min_c = self.number("TEMP_MIN_C", DEFAULT_TEMP_MIN_C, 0.0);
+        let max_c = self.number("TEMP_MAX_C", DEFAULT_TEMP_MAX_C, 0.0);
+        if max_c - min_c < MIN_TEMP_SPAN_C {
+            self.problems.push(format!(
+                "TEMP_MAX_C must be at least {MIN_TEMP_SPAN_C} above TEMP_MIN_C"
+            ));
+        }
+        AlarmLimits {
+            min_c,
+            max_c,
+            alert_after: self.seconds("ALERT_AFTER_S", DEFAULT_ALERT_AFTER_S, 0),
+            recovery_after: thresholds.recovery_after,
+            stall_after: thresholds.stall_after,
+        }
+    }
+
+    fn endpoint(&mut self, name: &str, path: &str) -> Option<Url> {
         let value = self.required(name);
         if value.is_empty() {
             return None;
         }
-        match Url::parse(&value).and_then(|url| url.join("/api/v2/query")) {
+        match Url::parse(&value).and_then(|url| url.join(path)) {
             Ok(url) => Some(url),
             Err(error) => {
                 self.problems.push(format!("invalid {name}: {error}"));

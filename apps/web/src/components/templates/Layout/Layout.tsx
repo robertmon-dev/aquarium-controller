@@ -1,6 +1,7 @@
 import { useT } from "@aquarium/i18n/use-locale";
+import { useNotificationInbox } from "@aquarium/api-client";
 import { streamBadge, useTelemetryStream } from "@aquarium/view-model";
-import { Activity, BookOpen, Gauge, Lightbulb, Settings } from "lucide-react";
+import { Activity, Bell, BookOpen, Gauge, Lightbulb, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { Badge } from "@/components/atoms";
@@ -8,15 +9,19 @@ import { LanguageSwitcher } from "@/components/molecules/LanguageSwitcher/Langua
 import { Sidebar } from "@/components/organisms/SideBar/SideBar";
 import { useDevice } from "@/providers/AppProviders";
 import { navItems } from "./nav-items";
+import { useNotificationToasts } from "./use-notification-toasts";
 import "./Layout.scss";
 
-const ICONS = [Gauge, Lightbulb, Activity, Settings, BookOpen];
+const ICONS = [Bell, Gauge, Lightbulb, Activity, Settings, BookOpen];
 
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const { transport } = useDevice();
   const stream = useTelemetryStream(transport);
   const badge = streamBadge(stream.status, t);
+  const inbox = useNotificationInbox("").data;
+  useNotificationToasts(inbox);
+  const unread = inbox?.unread ?? 0;
 
   return (
     <div className="layout">
@@ -43,6 +48,9 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <Icon size={16} />
                 <span>{item.label}</span>
+                {item.to === "/notifications" && unread > 0 ? (
+                  <Badge variant="warning">{unread}</Badge>
+                ) : null}
               </NavLink>
             );
           })}

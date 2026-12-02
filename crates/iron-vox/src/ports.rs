@@ -1,14 +1,16 @@
 use std::future::Future;
+use std::time::{Duration, SystemTime};
 
-use crate::domain::{Notice, Telemetry};
+use crate::domain::{Alert, Reading, Topic};
 
+use crate::dto::inbox::{InboxDto, InboxEntryDto, NotificationStatus};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
 pub trait Preferences {
     fn load(&self) -> impl Future<Output = anyhow::Result<Vec<NotificationPreferenceDto>>> + Send;
     fn set(
         &self,
-        kind: Notice,
+        kind: Topic,
         channel: NotificationChannel,
         enabled: bool,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
@@ -17,7 +19,7 @@ pub trait Preferences {
 pub trait Destinations {
     fn targets(
         &self,
-        kind: Notice,
+        alert: Alert,
     ) -> impl Future<Output = anyhow::Result<Vec<NotificationDto>>> + Send;
 }
 
@@ -48,12 +50,56 @@ pub trait Delivery {
 }
 
 pub trait TelemetrySource {
-    async fn observe(&self) -> anyhow::Result<Telemetry>;
+    async fn observe(&self) -> anyhow::Result<Reading>;
+}
+
+#[derive(Clone, Copy)]
+pub struct Waiting {
+    pub id: i64,
+    pub alert: Alert,
+    pub raised: SystemTime,
+}
+
+pub trait History {
+    fn record(
+        &self,
+        alert: Alert,
+        raised: SystemTime,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
+    fn queued(&self, id: i64) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub trait Inbox {
+    fn list(&self, limit: i64) -> impl Future<Output = anyhow::Result<InboxDto>> + Send;
+    fn mark(
+        &self,
+        id: i64,
+        status: NotificationStatus,
+    ) -> impl Future<Output = anyhow::Result<Option<InboxEntryDto>>> + Send;
+    fn read_all(&self) -> impl Future<Output = anyhow::Result<u64>> + Send;
 }
 
 pub trait Notifications {
-    fn publish(
+    fn record(
         &self,
-        notice: Notice,
-    ) -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
+        alert: Alert,
+        raised: SystemTime,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
+    fn publish(&self, next: Waiting) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub struct Snapshot {
+    pub reading: Reading,
+    pub payload: String,
+}
+
+pub trait DeviceFeed {
+    async fn fetch(&self) -> anyhow::Result<Snapshot>;
+}
+
+pub trait SnapshotStore {
+    async fn save(&self, payload: &str) -> anyhow::Result<()>;
+    async fn prune(&self, older_than: Duration) -> anyhow::Result<()>;
 }
