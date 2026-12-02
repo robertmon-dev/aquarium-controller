@@ -2,6 +2,35 @@ import type { DeepString } from "../types";
 import type { en } from "./en";
 
 export const pl: DeepString<typeof en> = {
+  notifications: {
+    title: "Powiadomienia",
+    email: "E-mail",
+    sms: "SMS",
+    mobile_push: "Push na telefon",
+    web_push: "Push w przeglądarce",
+    enableBrowser: "Włącz w tej przeglądarce",
+    disableBrowser: "Wyłącz w tej przeglądarce",
+    browserUnavailable: "Push wymaga HTTPS lub localhost i przeglądarki obsługującej powiadomienia.",
+    subscribed: "Ta przeglądarka ma już subskrypcję push.",
+    enabled: "Zarejestrowano urządzenie.",
+    disabled: "Wyrejestrowano urządzenie.",
+    subscriptionFailed: "Nie udało się zmienić subskrypcji. Sprawdź zgodę na powiadomienia i konfigurację stosu.",
+    enableMobile: "Zarejestruj ten telefon",
+    disableMobile: "Wyrejestruj ten telefon",
+    mobileUnavailable: "Ustaw adres stosu Iron Vox, aby zarejestrować ten telefon.",
+    noWorker: "Dla tego kanału nie działa żaden worker.",
+    telemetry_missing: "Brak telemetrii",
+    telemetry_restored: "Powrót telemetrii",
+    loading: "Wczytywanie ustawień powiadomień…",
+    retry: "Spróbuj ponownie",
+    loadFailed: "Nie udało się wczytać ustawień powiadomień.",
+    needToken: "Połącz urządzenie powyżej, aby zmienić ustawienia powiadomień.",
+    saving: "Zapisywanie…",
+    saved: "Zapisano ustawienia powiadomień.",
+    tokenRejected: "Stack odrzucił token urządzenia.",
+    saveFailed: "Nie udało się zapisać ustawień powiadomień.",
+  },
+
   tabs: {
     telemetry: "Telemetria",
     lighting: "Oświetlenie",

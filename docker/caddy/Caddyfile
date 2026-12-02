@@ -6,6 +6,11 @@
 :8080 {
 	encode gzip
 
+	@iron_vox path /iron-vox/settings/notifications /iron-vox/push/key /iron-vox/push/subscriptions
+	handle @iron_vox {
+		reverse_proxy iron-vox:8081
+	}
+
 	@influx_query {
 		path /influx/api/v2/query
 		method POST

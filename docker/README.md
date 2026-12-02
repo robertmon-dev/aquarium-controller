@@ -1,7 +1,8 @@
 # docker
 
-InfluxDB for telemetry history, and Caddy serving the web app while proxying
-read-only queries to Influx.
+InfluxDB stores telemetry history. Caddy serves the web app and proxies its
+read-only queries. Iron Vox observes telemetry and queues alerts in Redis with
+BullMQ. One worker process delivers them by email, SMS and push.
 
 ## Make targets
 
@@ -10,8 +11,8 @@ From the repo root, these wrap everything below:
 | target | what |
 | --- | --- |
 | `make stack-env` | write `docker/.env` from the example, with generated password and admin token |
-| `make stack-up` | build the web client, then start both services and wait for healthy |
-| `make stack-down` | stop both services, keeping the data volumes |
+| `make stack-up` | build the web client and Iron Vox, then start the stack |
+| `make stack-down` | stop the stack, keeping the data volumes |
 | `make stack-ps` | what the stack is doing |
 | `make stack-logs` | follow the logs |
 | `make stack-tokens` | list the tokens and their permissions, values masked |
@@ -26,7 +27,7 @@ bucket id, which only exists after the first start.
 ## First run
 
 1. `make stack-env` (or `cp .env.example .env` and fill it in by hand)
-2. If you filled it by hand, set `INFLUX_PASSWORD` and `INFLUX_ADMIN_TOKEN` to
+2. If you filled it by hand, set `POSTGRES_PASSWORD`, `INFLUX_PASSWORD` and `INFLUX_ADMIN_TOKEN` to
    fresh secrets: `openssl rand -hex 32`
 3. `make stack-up` — the empty data volume triggers Influx's setup mode,
    which consumes every `DOCKER_INFLUXDB_INIT_*` variable **once**. Changing them
@@ -38,7 +39,7 @@ bucket id, which only exists after the first start.
 
    Add `--json` to either if you want to script the token out of the output.
 6. Put them in `.env` as `INFLUX_WRITE_TOKEN` and `INFLUX_READ_TOKEN`.
-7. `docker compose up -d --force-recreate caddy` — Caddy reads the token at
+7. `docker compose up -d --force-recreate caddy iron-vox` — Caddy reads the token at
    config-parse time, so it must be recreated, not reloaded. (`make stack-down`
    followed by `make stack-up` does the same thing.)
 8. Put the firmware's values in the **repo-root** `.env`:
@@ -51,9 +52,94 @@ bucket id, which only exists after the first start.
 | port | what |
 | --- | --- |
 | 8086 | Influx, published on the LAN because the ESP32 writes to it |
-| 8080 | Caddy: the web app, plus `/influx/*` |
+| 8080 | Caddy: the web app, `/influx/*` and the Iron Vox routes listed below |
 
-## What the proxy allows
+## Iron Vox
+
+Iron Vox reads `aquarium_health.uptime_s` every `POLL_INTERVAL_S` (30 s). It
+raises "telemetry missing" when the last `OUTAGE_AFTER_S` (300 s) hold no
+sample, or when InfluxDB queries have failed for that long.
+
+It raises "telemetry restored" once new samples, each with a changed
+`uptime_s`, have kept arriving for `RECOVERY_AFTER_S` (120 s). A gap between
+new samples longer than 60 s or two poll intervals, whichever is greater,
+restarts the count, and so does an empty or failed query. `0` reports recovery
+at the first sample.
+
+An alert that cannot be queued waits in memory and is retried in order at the
+following polls. Restarting the observer loses waiting alerts, and a restart
+during an outage can queue another "telemetry missing". Errors appear in
+`docker compose logs iron-vox`.
+
+## Delivery
+
+One `worker` service delivers every channel listed in `WORKERS`, a
+comma-separated list:
+
+| channel | needs |
+| --- | --- |
+| `mail` | `SENDGRID_API_KEY` (Mail Send permission), `MAIL_FROM` (a verified sender), `MAIL_TO` (one recipient) |
+| `sms` | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM`, `SMS_TO` |
+| `push` | nothing for phones (`EXPO_ACCESS_TOKEN` if the Expo project requires it); browsers also need `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) |
+
+Generate the VAPID keys once with `npx web-push generate-vapid-keys`. Replacing
+them means pressing "Enable on this browser" again in every browser. Set all
+three variables or none. `VAPID_PRIVATE_KEY` must be 32 bytes in unpadded
+base64url.
+
+`MAIL_CONCURRENCY`, `SMS_CONCURRENCY` and `PUSH_CONCURRENCY` set how many jobs
+of a channel run at once (default 1).
+
+Only channels with a worker are queued: with `WORKERS` empty, an alert is not
+stored for later. An unknown name in `WORKERS` or an invalid number stops the
+service that reads it at start. The worker also refuses to start when a listed
+channel lacks a credential or the VAPID settings are invalid; one message names
+every problem. A panic exits the process with code 101 and Compose restarts it.
+
+A failed delivery is attempted up to `DELIVERY_ATTEMPTS` (12) times in total.
+The delay doubles from 5 s, with random jitter over its upper half, which
+spreads 12 attempts over roughly 1.4 to 2.8 hours. HTTP 4xx answers other than
+408 and 429 are not retried. A completed job means the provider accepted the
+message, or that the push subscription no longer exists. An interrupted attempt
+may deliver twice. Redis keeps the queues on the `mail-redis` volume. Inspect
+failures with `docker compose logs worker`.
+
+## Notification settings
+
+Web Settings controls both events for each channel; the mobile app controls
+phone push. Email, phone push and browser push start enabled, SMS starts
+disabled. A channel without a worker is shown greyed out; browser push also
+counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
+HTTPS or `localhost`.
+
+Iron Vox reads the preferences from PostgreSQL before queueing an alert. Jobs
+already queued are not affected by a later change. The preferences and push
+subscriptions live on the `notification-settings` volume, and SQL migrations
+are applied on startup.
+
+Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications`,
+`GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
+Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
+the repo-root `.env`, and when starting Compose directly, pass the same token in
+the environment. A change looks like:
+
+```json
+{"kind":"telemetry_missing","channel":"email","enabled":false}
+```
+
+## Upgrading
+
+- Add a `POSTGRES_PASSWORD` to `docker/.env` if it has none
+  (`openssl rand -hex 32`).
+- Replace `COMPOSE_PROFILES` with `WORKERS`, listing the same channels, for
+  example `WORKERS=mail`.
+- Run `make stack-up`, which removes the old worker containers. When starting
+  Compose directly, add `--remove-orphans`.
+- A database that already applied an earlier draft of migration `0002` must be
+  dropped: remove the `notification-settings` volume. This also discards the
+  preferences and push subscriptions.
+
+## What the Influx proxy allows
 
 Only `POST /influx/api/v2/query` and `GET /influx/ping`. Everything else under
 `/influx/*` is 404. The injected token is read-only on one bucket, so the proxy
@@ -68,7 +154,7 @@ authentication, by design, for a home network.
 | --- | --- | --- |
 | admin | local CLI only | everything |
 | write | firmware, via repo-root `.env` | write to the bucket |
-| read | Caddy, via `docker/.env` | read the bucket |
+| read | Caddy and Iron Vox, via `docker/.env` | read the bucket |
 
 Verify the scoping with `docker compose exec influxdb influx auth list`: each
 scoped token must show exactly **one** permission. A token that cannot read a
@@ -76,6 +162,11 @@ bucket gets `404 could not find bucket`, not `401` — Influx does not reveal th
 existence of buckets you may not read.
 
 ## Querying
+
+The web app takes the org and bucket of its history queries from `INFLUX_ORG`
+and `INFLUX_BUCKET` in `docker/.env` when it is built (`make web-build`, which
+`make stack-up` runs), falling back to `home` and `aquarium`. Rebuild after
+changing them.
 
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than
@@ -92,6 +183,7 @@ Responses are CRLF-terminated.
 
 ## Resetting
 
-`make stack-reset CONFIRM=yes` (or `docker compose down -v`) destroys the data
-**and** the Influx setup, so the next start re-bootstraps and every token has to
-be recreated. To keep the data, use `make stack-down`.
+`make stack-reset CONFIRM=yes` (or `docker compose down -v`) removes queued
+notifications, notification preferences, push subscriptions, telemetry history
+and the Influx setup, so the next start re-bootstraps and every Influx token has
+to be recreated. To keep the data, use `make stack-down`.

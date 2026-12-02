@@ -6,6 +6,7 @@ import {
   Co2SettingsPanel,
   DeviceForm,
   DeviceInfo,
+  MobilePush,
 } from "@/components/organisms";
 import { screenStyles, spacing } from "@aquarium/theme";
 import { useDevice } from "@/components/utility/app-providers";
@@ -29,6 +30,7 @@ export const DeviceSettingsPage = (): ReactNode => {
 
       {device && transport ? (
         <>
+          <MobilePush bearer={device.token} />
           <DeviceInfo device={device} transport={transport} />
           <CalibrationPanel transport={transport} />
           <Co2SettingsPanel transport={transport} />

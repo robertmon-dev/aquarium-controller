@@ -30,6 +30,19 @@ jobs:
   rust-checks:
     name: Rust Checks
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: settings-test
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,11 +61,22 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check --color always
 
-      - name: Clippy (core, host)
-        run: cargo clippy -p aquarium-core --all-targets -- -D warnings
+      - name: Clippy (host)
+        run: cargo clippy -p aquarium-core -p iron-vox --all-targets -- -D warnings
 
       - name: Host tests
-        run: cargo test -p aquarium-core
+        run: make test
+
+      - name: Iron Vox integration
+        env:
+          IRON_VOX_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
+          IRON_VOX_TEST_DATABASE_URL: postgres://postgres:settings-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: cargo test -p iron-vox -- --ignored
+
+      - name: Iron Vox image
+        run: |
+          docker build -t iron-vox:ci crates/iron-vox
+          docker run --rm iron-vox:ci --version
 
       - name: E2E (simulated aquarium)
         run: make test-e2e

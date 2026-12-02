@@ -1,3 +1,4 @@
+import { NotificationSettings } from "@/components/organisms/NotificationSettings/NotificationSettings";
 import { useNavigate } from "react-router-dom";
 import { ScreenMessage } from "@/components/molecules";
 import { DeviceForm } from "@/components/organisms/DeviceForm/DeviceForm";
@@ -24,6 +25,8 @@ export function Settings() {
           void navigate("/");
         }}
       />
+
+      <NotificationSettings token={device?.token ?? ""} />
 
       {device && transport ? (
         <>

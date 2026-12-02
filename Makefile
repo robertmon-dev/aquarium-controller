@@ -169,9 +169,9 @@ erase-nvs: check-port ## Erase only the NVS partition (settings, calibration, pu
 # ==============================================================================
 
 .PHONY: test
-test: ## Run host tests for aquarium-core
-	@$(MSG) "Host tests ($(CORE_CRATE))"
-	@cargo test -p $(CORE_CRATE)
+test: ## Run host tests for aquarium-core and Iron Vox
+	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox)"
+	@cargo test -p $(CORE_CRATE) -p iron-vox
 
 .PHONY: test-e2e
 test-e2e: ## Run the simulated-aquarium end-to-end pump tests
@@ -333,7 +333,11 @@ js-test: ## Run JavaScript unit tests
 .PHONY: web-build
 web-build: types ## Build the browser app into apps/web/dist (what Caddy serves)
 	@$(MSG) "Building the web client"
-	@yarn workspace web run build
+	@for name in INFLUX_ORG INFLUX_BUCKET; do \
+		value=$$(sed -n "s/^$$name=//p" $(DOCKER_ENV) 2>/dev/null \
+			| sed -E "s/^\"([^\"]*)\".*/\1/;t;s/^'([^']*)'.*/\1/;t;s/[[:space:]]+#.*//;s/[[:space:]]+$$//"); \
+		if [ -n "$$value" ]; then export "$$name=$$value"; fi; \
+	done; yarn workspace web run build
 	@$(OK) "Built apps/web/dist"
 
 .PHONY: web-start
@@ -344,7 +348,7 @@ web-start: types ## Start the Vite dev server
 .PHONY: check-stack-env
 check-stack-env: ## Verify docker/.env carries the Influx settings
 	@test -f $(DOCKER_ENV) || { $(ERR) "$(DOCKER_ENV) is missing - see make stack-env"; exit 1; }
-	@for name in INFLUX_USERNAME INFLUX_PASSWORD INFLUX_ORG INFLUX_BUCKET INFLUX_ADMIN_TOKEN; do \
+	@for name in INFLUX_USERNAME INFLUX_PASSWORD INFLUX_ORG INFLUX_BUCKET INFLUX_ADMIN_TOKEN POSTGRES_PASSWORD; do \
 		grep -qE "^$$name=.+" $(DOCKER_ENV) || { $(ERR) "$$name is empty in $(DOCKER_ENV)"; exit 1; }; \
 	done
 	@grep -qE '^INFLUX_READ_TOKEN=.+' $(DOCKER_ENV) \
@@ -353,9 +357,9 @@ check-stack-env: ## Verify docker/.env carries the Influx settings
 	@$(SUB) "stack env ok"
 
 .PHONY: stack-up
-stack-up: check-stack-env web-build ## Start InfluxDB and Caddy, serving a fresh web build
+stack-up: check-stack-env web-build ## Build and start the web, telemetry and notification services
 	@$(MSG) "Starting the stack"
-	@$(COMPOSE) up -d --wait
+	@$(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV) up -d --build --wait --remove-orphans
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"
@@ -379,6 +383,7 @@ stack-env: ## Write docker/.env from the example, with fresh secrets
 	@test ! -f $(DOCKER_ENV) || { $(ERR) "$(DOCKER_ENV) already exists - refusing to overwrite"; exit 1; }
 	@$(MSG) "Creating $(DOCKER_ENV)"
 	@cp $(DOCKER_DIR)/.env.example $(DOCKER_ENV)
+	@sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$$(openssl rand -hex 32)|" $(DOCKER_ENV)
 	@sed -i "s|^INFLUX_PASSWORD=.*|INFLUX_PASSWORD=$$(head -c 18 /dev/urandom | base64 | tr -d '/+=')|" $(DOCKER_ENV)
 	@sed -i "s|^INFLUX_ADMIN_TOKEN=.*|INFLUX_ADMIN_TOKEN=$$(head -c 32 /dev/urandom | base64 | tr -d '/+=')|" $(DOCKER_ENV)
 	@$(SUB) "password and admin token generated"

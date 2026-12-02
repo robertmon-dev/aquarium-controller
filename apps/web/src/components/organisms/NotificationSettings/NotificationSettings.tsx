@@ -1,0 +1,76 @@
+import {
+  NotificationSaveError,
+  readNotificationPreferences,
+  setNotificationPreference,
+  type NotificationPreferenceDto,
+  type NotificationPreferenceRow,
+} from "@aquarium/api-client";
+import { useT } from "@aquarium/i18n/use-locale";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, Card } from "@/components/atoms";
+import { BrowserPush } from "./BrowserPush";
+import "./NotificationSettings.scss";
+
+const queryKey = ["iron-vox", "notification-preferences"] as const;
+
+export function NotificationSettings({ token }: { token: string }) {
+  const t = useT();
+  const client = useQueryClient();
+  const settings = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => readNotificationPreferences("", signal),
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (change: NotificationPreferenceDto) => setNotificationPreference("", change, token),
+    onMutate: () => client.cancelQueries({ queryKey }),
+    onSuccess: (saved) => {
+      client.setQueryData<NotificationPreferenceRow[]>(queryKey, (previous) =>
+        previous?.map((row) =>
+          row.kind === saved.kind && row.channel === saved.channel ? { ...row, ...saved } : row,
+        ),
+      );
+    },
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+
+  return (
+    <Card variant="outlined" padding="md" width="full" className="notification-settings">
+      <h3>{t("notifications.title")}</h3>
+      {settings.isPending && <p role="status">{t("notifications.loading")}</p>}
+      {settings.isError && (
+        <Alert variant="warning" action={
+          <Button type="button" onClick={() => void settings.refetch()}>{t("notifications.retry")}</Button>
+        }>{t("notifications.loadFailed")}</Alert>
+      )}
+      {(["email", "sms", "mobile_push", "web_push"] as const).map((channel) => {
+        const rows = settings.data?.filter((row) => row.channel === channel);
+        if (!rows?.length) return null;
+        const available = rows.some((row) => row.available);
+        return (
+          <fieldset key={channel}>
+            <legend>{t(`notifications.${channel}`)}</legend>
+            {!available && <p>{t("notifications.noWorker")}</p>}
+            {rows.map((row) => (
+              <label key={row.kind}>
+                <input type="checkbox" checked={row.enabled}
+                  disabled={!row.available || !token || save.isPending || settings.isError}
+                  onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
+                />
+                {t(`notifications.${row.kind}`)}
+              </label>
+            ))}
+            {channel === "web_push" && <BrowserPush token={token} available={available} />}
+          </fieldset>
+        );
+      })}
+      {!token && <p>{t("notifications.needToken")}</p>}
+      {save.isPending && <p role="status">{t("notifications.saving")}</p>}
+      {save.isSuccess && <p role="status">{t("notifications.saved")}</p>}
+      {save.isError && (
+        <Alert variant="danger">{t(save.error instanceof NotificationSaveError && save.error.status === 401
+          ? "notifications.tokenRejected" : "notifications.saveFailed")}</Alert>
+      )}
+    </Card>
+  );
+}

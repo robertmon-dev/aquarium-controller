@@ -2,10 +2,10 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { parseAnnotatedCsv, type HistorySeries } from "./csv";
 import { chartFluxRequest, fluxQuery, type HistoryWindow } from "./flux";
 import type { ChartSpec } from "./series";
+import { ORG } from "./target";
 
 export type { HistoryWindow } from "./flux";
 
-const ORG = "home";
 const PROXY = "/influx/api/v2/query";
 
 async function fetchSeries(
