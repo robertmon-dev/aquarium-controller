@@ -43,27 +43,29 @@ export function NotificationSettings({ token }: { token: string }) {
           <Button type="button" onClick={() => void settings.refetch()}>{t("notifications.retry")}</Button>
         }>{t("notifications.loadFailed")}</Alert>
       )}
-      {(["email", "sms", "mobile_push", "web_push"] as const).map((channel) => {
-        const rows = settings.data?.filter((row) => row.channel === channel);
-        if (!rows?.length) return null;
-        const available = rows.some((row) => row.available);
-        return (
-          <fieldset key={channel}>
-            <legend>{t(`notifications.${channel}`)}</legend>
-            {!available && <p>{t("notifications.noWorker")}</p>}
-            {rows.map((row) => (
-              <label key={row.kind}>
-                <input type="checkbox" checked={row.enabled}
-                  disabled={!row.available || !token || save.isPending || settings.isError}
-                  onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
-                />
-                {t(`notifications.${row.kind}`)}
-              </label>
-            ))}
-            {channel === "web_push" && <BrowserPush token={token} available={available} />}
-          </fieldset>
-        );
-      })}
+      <div className="notification-settings__channels">
+        {(["email", "sms", "mobile_push", "web_push"] as const).map((channel) => {
+          const rows = settings.data?.filter((row) => row.channel === channel);
+          if (!rows?.length) return null;
+          const available = rows.some((row) => row.available);
+          return (
+            <fieldset key={channel}>
+              <legend>{t(`notifications.${channel}`)}</legend>
+              {rows.map((row) => (
+                <label key={row.kind}>
+                  <input type="checkbox" checked={row.enabled}
+                    disabled={!row.available || !token || save.isPending || settings.isError}
+                    onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
+                  />
+                  {t(`notifications.${row.kind}`)}
+                </label>
+              ))}
+              {!available && <p className="notification-settings__note">{t("notifications.noWorker")}</p>}
+              {channel === "web_push" && <BrowserPush token={token} available={available} />}
+            </fieldset>
+          );
+        })}
+      </div>
       {!token && <p>{t("notifications.needToken")}</p>}
       {save.isPending && <p role="status">{t("notifications.saving")}</p>}
       {save.isSuccess && <p role="status">{t("notifications.saved")}</p>}

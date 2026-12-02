@@ -5,8 +5,16 @@
   h3, p { margin: 0; }
   h3 { font-size: 0.95rem; }
   label { display: flex; align-items: baseline; gap: 0.6rem; }
-  fieldset { display: grid; gap: 0.6rem; border: 0; padding: 0; margin: 0; }
+  fieldset { display: grid; align-content: start; gap: 0.6rem; min-width: 0; border: 0; padding: 0; margin: 0; }
   legend { padding: 0 0 0.35rem; font-weight: 600; }
+  &__channels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 1.25rem;
+  }
+
+  &__note { font-size: 0.75rem; color: $text-muted; }
+
   &__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   input { accent-color: $primary; }
 }
