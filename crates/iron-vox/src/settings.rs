@@ -13,6 +13,7 @@ use crate::dto::Availability;
 use crate::secret::Secret;
 
 const API_LISTEN: &str = "0.0.0.0:8081";
+const WORKER_HEALTH_LISTEN: &str = "0.0.0.0:8083";
 const VAPID_KEY_BYTES: usize = 32;
 const DEFAULT_CONCURRENCY: usize = 1;
 const DEFAULT_DELIVERY_ATTEMPTS: u32 = 12;
@@ -85,6 +86,7 @@ pub struct MonitorSettings {
 
 #[derive(Debug)]
 pub struct WorkerSettings {
+    pub health_listen: &'static str,
     pub redis_url: Secret,
     pub mail: Option<MailSettings>,
     pub sms: Option<SmsSettings>,
@@ -215,6 +217,7 @@ impl WorkerSettings {
         };
         vars.finish()?;
         Ok(Self {
+            health_listen: WORKER_HEALTH_LISTEN,
             redis_url,
             mail,
             sms,

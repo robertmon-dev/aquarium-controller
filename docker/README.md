@@ -262,6 +262,22 @@ notifications, notification preferences, push subscriptions, telemetry history
 and the Influx setup, so the next start re-bootstraps and every Influx token has
 to be recreated. To keep the data, use `make stack-down`.
 
+## Health checks
+
+Both services answer two probes, for Kubernetes or anything else that watches
+them. Caddy does not forward them.
+
+| service | port | `/readyz` is 200 when |
+| --- | --- | --- |
+| `iron-vox` | 8081 | PostgreSQL answers within 2 s |
+| `worker` | 8083 | every worker listed in `WORKERS` has started |
+| `iron-guard` | 8082 | the process serves; a failing backup does not change it |
+
+`/healthz` is 200 whenever the process serves, whatever its dependencies do, so
+a database outage never causes restarts. `iron-vox` listens only once it has
+reached PostgreSQL, so give it a startup probe. A `worker` that loses Redis
+after starting stays ready.
+
 ## Backups
 
 `iron-guard` copies PostgreSQL (`pg_dump`) and InfluxDB (`influx backup`) into a

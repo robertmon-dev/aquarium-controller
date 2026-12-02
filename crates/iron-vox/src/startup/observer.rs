@@ -7,7 +7,7 @@ use sqlx::postgres::PgConnectOptions;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::adapters::inbound::{inbox_http, polling, push_http, settings_http};
+use crate::adapters::inbound::{health_http, inbox_http, polling, push_http, settings_http};
 use crate::adapters::outbound::{
     device::Device, influx::Influx, job_queue::NotificationQueues, postgres::PostgresPreferences,
 };
@@ -39,6 +39,7 @@ pub async fn run(
     let (preferences, listener) = connected?;
     let token = settings.api.token.expose().to_owned();
     let api = settings_http::router(preferences.clone(), token.clone(), settings.available)
+        .merge(health_http::router(preferences.clone()))
         .merge(inbox_http::router(preferences.clone(), token.clone()))
         .merge(push_http::router(
             preferences.clone(),

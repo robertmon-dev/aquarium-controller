@@ -1,3 +1,4 @@
+pub mod health_http;
 pub mod inbox_http;
 pub mod polling;
 pub mod push_http;
