@@ -55,12 +55,6 @@ export const LightingControl = ({
         </Alert>
       ) : null}
 
-      {control.failure ? (
-        <Alert variant="danger" title={t("lighting.refused")}>
-          {control.failure.message}
-        </Alert>
-      ) : null}
-
       <div className="lighting__panels">
         <LightingStatus
           lighting={lighting}
@@ -71,6 +65,7 @@ export const LightingControl = ({
 
         <OverrideControls
           busy={control.busy}
+          failure={control.failure}
           duration={control.state.duration}
           levels={control.state.levels}
           selectedProfile={control.selectedProfile}

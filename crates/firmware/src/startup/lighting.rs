@@ -29,7 +29,10 @@ impl Lighting {
             .context("Failed to open the lighting namespace in NVS")?;
 
         Ok(Self {
-            service: Arc::new(LightingService::new(LightingPalette::DEFAULT, persistence)),
+            service: Arc::new(
+                LightingService::new(LightingPalette::DEFAULT, persistence)
+                    .with_control_running(SETTINGS.components.lighting.is_running()),
+            ),
             republish: Arc::new(Notify::new()),
         })
     }

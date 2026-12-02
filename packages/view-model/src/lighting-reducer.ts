@@ -1,4 +1,4 @@
-import type { ChannelLevels, LightingProfile } from "@aquarium/api-client";
+import type { ChannelLevels, LightingOverride, LightingProfile } from "@aquarium/api-client";
 
 export type LightingMode = "schedule" | "profile" | "channels";
 
@@ -8,6 +8,7 @@ export interface LightingState {
   levels: ChannelLevels;
   editedChannels?: (keyof ChannelLevels)[];
   duration: number | null;
+  durationChosen?: boolean;
   dirty: boolean;
   confirming: boolean;
 }
@@ -22,6 +23,7 @@ export type LightingAction =
   | { type: "cancelRestore" };
 
 const DEFAULT_DURATION_S = 900;
+const TIMED_DURATIONS_S = [300, 900, 3600];
 
 export function initialLightingState(levels: ChannelLevels): LightingState {
   return {
@@ -31,6 +33,16 @@ export function initialLightingState(levels: ChannelLevels): LightingState {
     dirty: false,
     confirming: false,
   };
+}
+
+export function shownDuration(
+  state: LightingState,
+  running: LightingOverride | null,
+): number | null {
+  if (state.durationChosen || !running) return state.duration;
+  const left = running.expires_in_s;
+  if (left === null) return null;
+  return TIMED_DURATIONS_S.find((choice) => choice >= left) ?? 3600;
 }
 
 function clampPct(value: number): number {
@@ -76,7 +88,7 @@ export function lightingReducer(
     }
 
     case "setDuration":
-      return { ...state, duration: action.seconds };
+      return { ...state, duration: action.seconds, durationChosen: true };
 
     case "restore":
       return {

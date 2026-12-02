@@ -20,6 +20,8 @@ export {
   formatPh,
   formatPpm,
   formatRssi,
+  wifiBadge,
+  wifiMetric,
 } from "./format";
 
 export {
@@ -43,6 +45,7 @@ export {
   channelRequest,
   durationChoices,
   LIGHTING_PROFILES,
+  lightingRefusal,
   profileRequest,
   sumpLightDurations,
   tickCountdown,

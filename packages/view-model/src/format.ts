@@ -1,3 +1,4 @@
+import type { BadgeVariant, Metric } from "./semantics";
 import type { ChannelLevels } from "@aquarium/api-client";
 
 export const EM_DASH = "—";
@@ -62,6 +63,18 @@ export function formatHeap(kibibytes: number): string {
   return kibibytes < 1024
     ? `${kibibytes} KiB`
     : `${(kibibytes / 1024).toFixed(1)} MiB`;
+}
+
+export function wifiBadge(dbm: number): BadgeVariant {
+  if (dbm >= -50) return "success";
+  if (dbm >= -60) return "primary";
+  if (dbm >= -70) return "warning";
+  return "danger";
+}
+
+export function wifiMetric(label: string, dbm: number | null): Metric {
+  const metric = { label, value: formatRssi(dbm) };
+  return dbm === null ? metric : { ...metric, badge: wifiBadge(dbm) };
 }
 
 export function formatRssi(dbm: number | null): string {

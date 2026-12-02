@@ -841,6 +841,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Lighting control is not running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },

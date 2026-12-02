@@ -11,7 +11,7 @@ import {
   formatMicrosiemens,
   formatChannelLevels,
   formatPpm,
-  formatRssi,
+  wifiMetric,
 } from "./format";
 
 export interface CardData {
@@ -233,7 +233,7 @@ export function systemCard(s: TankTelemetryDto, t: Translate): CardData {
     statusLabel:
       s.system_mode === "normal" ? t("systemModes.normal") : s.system_mode,
     metrics: [
-      { label: t("cards.system.wifi"), value: formatRssi(wifi_rssi_dbm) },
+      wifiMetric(t("cards.system.wifi"), wifi_rssi_dbm),
       { label: t("cards.system.freeHeap"), value: formatHeap(free_heap_kb) },
       { label: t("cards.system.freeStack"), value: formatStack(min_free_stack_kb) },
       {

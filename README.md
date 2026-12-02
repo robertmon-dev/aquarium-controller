@@ -226,7 +226,7 @@ Notes:
 * In `RunMode::Normal`, `GPIO15` and `GPIO21` are driven low as the very first startup step, before any component is initialised, and held there; the lid fans stay off until fan control exists. The diagnostic run modes leave them floating, which the optocoupler keeps harmless.
 * With `components.lighting` set to `Running`, the lighting loop resolves the schedule, the active override and the stored palette every 30 s (`lighting.update_interval`), immediately after an override or the palette changes, and right after a timed override expires. It writes the outputs only when the levels change; a refused write is logged and retried on the next pass. Without a synchronised clock the schedule resolves to `off`.
 * With `components.sump_light` set to `Running`, the sump light loop drives the output a moment after each API request, switches it off when a timed request expires, and retries a refused output write every 5 s. Until the loop has published, `available` is false.
-* The supplied profile leaves `components.lighting` and `components.sump_light` `Off`. While the lighting loop is not running, telemetry reports `lighting.available: false` and the apps show lighting as unavailable instead of zero channel levels.
+* The supplied profile leaves `components.lighting` and `components.sump_light` `Off`. While the lighting loop is not running, telemetry reports `lighting.available: false` and the apps show lighting as unavailable instead of zero channel levels. `PUT /api/lighting/override` then answers `503` (`lighting control is not running`), which the apps show inside the override card.
 
 ### Floor flood probes
 
@@ -484,7 +484,7 @@ All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`.
 
 The reference for every route, body, status code and refusal is the OpenAPI 3.1 document [`packages/api-client/openapi.json`](packages/api-client/openapi.json), generated from the Rust routes and types. The web app renders it at `/docs` with Swagger UI; with a device configured in Settings, every operation there runs against the controller with its token. After changing a route or a DTO, run `make openapi` and commit the file; `make openapi-check`, part of `make ci`, fails while it is stale.
 
-* **system** — `/api/health`: uptime, WiFi RSSI, free heap and the lowest free stack of the main task since boot.
+* **system** — `/api/health`: uptime, WiFi RSSI, free heap and the lowest free stack of the main task since boot. Web and mobile show the signal in a badge: green from -50 dBm, blue to -60, orange to -70, red below.
 * **telemetry** — `/api/telemetry` and the `/api/events` SSE stream: the snapshot described below.
 * **calibration** — `/api/calibration` and `/api/probe`: pH and TDS calibration stored in NVS, and the raw probe voltages it is based on.
 * **lighting** — `/api/lighting/*` and `/api/sump-light`: overrides, the palette, the monthly schedule preview and the sump light.
