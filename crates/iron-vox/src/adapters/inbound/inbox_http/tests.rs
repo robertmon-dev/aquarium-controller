@@ -1,5 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use anyhow::Context;
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 use sqlx::postgres::PgConnectOptions;
@@ -26,6 +27,14 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
             SystemTime::now(),
         )
         .await?;
+    let first = history.waiting().await?.context("nothing waiting")?;
+    assert_eq!(first.alert.notice, Notice::LeakDetected);
+    assert_eq!(first.raised, raised);
+    history.queued(first.id).await?;
+    let second = history.waiting().await?.context("nothing waiting")?;
+    assert_eq!(second.alert.celsius, Some(30.5));
+    history.queued(second.id).await?;
+    assert!(history.waiting().await?.is_none());
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/iron-vox/notifications", listener.local_addr()?);
     let api = router(history, "inbox-test".into());

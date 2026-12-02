@@ -1,57 +1,31 @@
-use std::collections::VecDeque;
-use std::time::SystemTime;
-
 use anyhow::Context;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
 
-use crate::domain::Alert;
 use crate::ports::Notifications;
 
-#[derive(Clone, Copy)]
-pub(super) struct Raised {
-    pub(super) alert: Alert,
-    pub(super) at: SystemTime,
-}
-
-impl From<Alert> for Raised {
-    fn from(alert: Alert) -> Self {
-        Self {
-            alert,
-            at: SystemTime::now(),
-        }
-    }
-}
-
 pub struct Courier {
-    inbox: UnboundedReceiver<Raised>,
-    waiting: VecDeque<Raised>,
+    news: watch::Receiver<()>,
 }
 
 impl Courier {
-    pub(super) fn new(inbox: UnboundedReceiver<Raised>) -> Self {
-        Self {
-            inbox,
-            waiting: VecDeque::new(),
-        }
+    pub(super) fn new(news: watch::Receiver<()>) -> Self {
+        Self { news }
     }
 
     pub async fn arrival(&mut self) -> bool {
-        if self.waiting.is_empty() {
-            self.waiting.extend(self.inbox.recv().await);
-        }
-        !self.waiting.is_empty()
+        self.news.changed().await.is_ok()
     }
 
     pub async fn flush(&mut self, notifications: &impl Notifications) -> anyhow::Result<()> {
-        while let Ok(next) = self.inbox.try_recv() {
-            self.waiting.push_back(next);
-        }
-        while let Some(&next) = self.waiting.front() {
+        while let Some(next) = notifications
+            .waiting()
+            .await
+            .context("reading unsent notifications")?
+        {
             notifications
-                .publish(next.alert, next.at)
+                .publish(next)
                 .await
                 .context("publishing notification")?;
-            self.waiting.pop_front();
         }
         Ok(())
     }

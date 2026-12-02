@@ -9,9 +9,10 @@ use tokio::net::TcpListener;
 use super::*;
 use crate::adapters::outbound::postgres::PostgresPreferences;
 use crate::application::SelectedNotifications;
-use crate::domain::{Alert, Notice, Topic};
+use crate::domain::{Notice, Topic};
 use crate::dto::{NotificationChannel, NotificationDto};
 use crate::ports::SnapshotStore;
+use crate::ports::Waiting;
 use crate::ports::{JobQueue, Notifications};
 
 #[derive(Default)]
@@ -24,6 +25,14 @@ impl JobQueue for Recorded {
             .unwrap()
             .extend(jobs.into_iter().map(|job| job.kind));
         Ok(())
+    }
+}
+
+fn waiting(notice: Notice) -> Waiting {
+    Waiting {
+        id: 0,
+        alert: notice.into(),
+        raised: SystemTime::now(),
     }
 }
 
@@ -119,14 +128,12 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         queue: Recorded::default(),
     };
     next_process
-        .publish(Notice::TelemetryMissing.into(), SystemTime::now())
+        .publish(waiting(Notice::TelemetryMissing))
         .await?;
     next_process
-        .publish(Notice::TelemetryRestored.into(), SystemTime::now())
+        .publish(waiting(Notice::TelemetryRestored))
         .await?;
-    next_process
-        .publish(Alert::from(Notice::LeakDetected), SystemTime::now())
-        .await?;
+    next_process.publish(waiting(Notice::LeakDetected)).await?;
     assert_eq!(
         *next_process.queue.0.lock().unwrap(),
         [Notice::TelemetryRestored, Notice::LeakDetected]

@@ -1,29 +1,42 @@
 use bullmq::options::RedisConnectionOptions;
 use bullmq::types::{BackoffStrategy, RemoveOnFinish};
 use bullmq::{FlowJob, FlowProducer, FlowProducerOptions, JobOptions};
+use tokio::sync::OnceCell;
 
 use crate::adapters::backoff;
 use crate::dto::{NotificationDto, MAIL_JOB};
 use crate::ports::JobQueue;
 
 pub struct NotificationQueues {
-    producer: FlowProducer,
+    connection: RedisConnectionOptions,
+    producer: OnceCell<FlowProducer>,
     attempts: u32,
 }
 
 impl NotificationQueues {
-    pub async fn connect(
-        connection: RedisConnectionOptions,
-        attempts: u32,
-    ) -> bullmq::Result<Self> {
-        let producer =
-            FlowProducer::with_options(FlowProducerOptions::new().connection(connection)).await?;
-        Ok(Self { producer, attempts })
+    pub fn new(connection: RedisConnectionOptions, attempts: u32) -> Self {
+        Self {
+            connection,
+            producer: OnceCell::new(),
+            attempts,
+        }
+    }
+
+    async fn producer(&self) -> bullmq::Result<&FlowProducer> {
+        self.producer
+            .get_or_try_init(|| {
+                let options = FlowProducerOptions::new().connection(self.connection.clone());
+                FlowProducer::with_options(options)
+            })
+            .await
     }
 }
 
 impl JobQueue for NotificationQueues {
     async fn enqueue(&self, jobs: Vec<NotificationDto>) -> anyhow::Result<()> {
+        if jobs.is_empty() {
+            return Ok(());
+        }
         let options = JobOptions::default()
             .attempts(self.attempts)
             .backoff(BackoffStrategy::Custom(backoff::NAME.into()))
@@ -35,7 +48,7 @@ impl JobQueue for NotificationQueues {
                 Ok(FlowJob::new(MAIL_JOB, job.channel.queue(), job)?.options(options.clone()))
             })
             .collect::<bullmq::Result<Vec<_>>>()?;
-        self.producer.add_bulk(flows).await?;
+        self.producer().await?.add_bulk(flows).await?;
         Ok(())
     }
 }

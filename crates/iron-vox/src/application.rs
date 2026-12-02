@@ -2,11 +2,11 @@ use std::collections::VecDeque;
 use std::time::SystemTime;
 
 use anyhow::Context;
-use tokio::sync::mpsc::{self, UnboundedSender};
+use tokio::sync::watch;
 
 use crate::domain::{AlarmLimits, Alarms, Alert, Monitor, Reading, Telemetry, Thresholds};
 use crate::dto::Availability;
-use crate::ports::{Destinations, History, JobQueue, Notifications, TelemetrySource};
+use crate::ports::{Destinations, History, JobQueue, Notifications, TelemetrySource, Waiting};
 
 pub struct SelectedNotifications<P, N> {
     pub preferences: P,
@@ -21,11 +21,19 @@ impl<P: Destinations + History + Sync, N: JobQueue + Sync> Notifications
         self.preferences.record(alert, raised).await
     }
 
-    async fn publish(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
-        let mut targets = self.preferences.targets(alert).await?;
+    async fn waiting(&self) -> anyhow::Result<Option<Waiting>> {
+        self.preferences.waiting().await
+    }
+
+    async fn publish(&self, next: Waiting) -> anyhow::Result<()> {
+        let mut targets = self.preferences.targets(next.alert).await?;
         targets.retain(|job| self.available.has(job.channel));
-        let targets = targets.into_iter().map(|job| job.raised(raised)).collect();
-        self.queue.enqueue(targets).await
+        let targets = targets
+            .into_iter()
+            .map(|job| job.raised(next.raised))
+            .collect();
+        self.queue.enqueue(targets).await?;
+        self.preferences.queued(next.id).await
     }
 }
 
@@ -35,12 +43,12 @@ pub struct Observer {
     alarms: Alarms,
     alarm_limits: AlarmLimits,
     unrecorded: VecDeque<Raised>,
-    recorded: UnboundedSender<Raised>,
+    recorded: watch::Sender<()>,
 }
 
 impl Observer {
     pub fn new(limits: Thresholds, alarm_limits: AlarmLimits) -> (Self, Courier) {
-        let (recorded, inbox) = mpsc::unbounded_channel();
+        let (recorded, news) = watch::channel(());
         let observer = Self {
             monitor: Monitor::default(),
             limits,
@@ -49,7 +57,7 @@ impl Observer {
             unrecorded: VecDeque::new(),
             recorded,
         };
-        (observer, Courier::new(inbox))
+        (observer, Courier::new(news))
     }
 
     pub async fn poll(
@@ -91,16 +99,30 @@ impl Observer {
                 .record(next.alert, next.at)
                 .await
                 .context("recording notification")?;
-            let _ = self.recorded.send(next);
+            self.recorded.send_replace(());
             self.unrecorded.pop_front();
         }
         Ok(())
     }
 }
 
+#[derive(Clone, Copy)]
+struct Raised {
+    alert: Alert,
+    at: SystemTime,
+}
+
+impl From<Alert> for Raised {
+    fn from(alert: Alert) -> Self {
+        Self {
+            alert,
+            at: SystemTime::now(),
+        }
+    }
+}
+
 mod courier;
 pub use courier::Courier;
-use courier::Raised;
 
 pub mod recording;
 

@@ -29,15 +29,14 @@ pub async fn run(
     let connected = stop
         .run_until_cancelled(async {
             let preferences = PostgresPreferences::connect(PgConnectOptions::new()).await?;
-            let queue = NotificationQueues::connect(redis, settings.delivery_attempts).await?;
             let listener = TcpListener::bind(settings.api.listen).await?;
-            anyhow::Ok((preferences, queue, listener))
+            anyhow::Ok((preferences, listener))
         })
         .await;
     let Some(connected) = connected else {
         return Ok(());
     };
-    let (preferences, queue, listener) = connected?;
+    let (preferences, listener) = connected?;
     let token = settings.api.token.expose().to_owned();
     let api = settings_http::router(preferences.clone(), token.clone(), settings.available)
         .merge(inbox_http::router(preferences.clone(), token.clone()))
@@ -49,7 +48,7 @@ pub async fn run(
     let notifications = SelectedNotifications {
         preferences: preferences.clone(),
         available: settings.available,
-        queue,
+        queue: NotificationQueues::new(redis, settings.delivery_attempts),
     };
     let http = axum::serve(listener, api).with_graceful_shutdown(stop.clone().cancelled_owned());
     let monitor = settings.monitor;

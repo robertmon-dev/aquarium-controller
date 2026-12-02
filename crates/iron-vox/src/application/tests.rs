@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -7,6 +8,7 @@ use anyhow::{ensure, Result};
 use super::*;
 use crate::domain::{AlarmLimits, Alert, Notice, Reading, Telemetry, Thresholds, Vitals};
 use crate::dto::{Availability, NotificationChannel, NotificationDto};
+use crate::ports::Waiting;
 
 struct Source(Option<Telemetry>);
 
@@ -38,6 +40,7 @@ struct Sink {
     fail_next_record: AtomicBool,
     recorded: Mutex<Vec<Notice>>,
     raised: Mutex<Vec<SystemTime>>,
+    unsent: Mutex<VecDeque<Waiting>>,
     delivered: Mutex<Vec<Notice>>,
 }
 
@@ -49,15 +52,28 @@ impl Notifications for Sink {
         );
         self.recorded.lock().unwrap().push(alert.notice);
         self.raised.lock().unwrap().push(raised);
+        let id = self.recorded.lock().unwrap().len() as i64;
+        self.unsent
+            .lock()
+            .unwrap()
+            .push_back(Waiting { id, alert, raised });
         Ok(())
     }
 
-    async fn publish(&self, alert: Alert, _raised: SystemTime) -> Result<()> {
+    async fn waiting(&self) -> Result<Option<Waiting>> {
+        Ok(self.unsent.lock().unwrap().front().copied())
+    }
+
+    async fn publish(&self, next: Waiting) -> Result<()> {
         ensure!(
             !self.fail_next.swap(false, Ordering::Relaxed),
             "delivery failed"
         );
-        self.delivered.lock().unwrap().push(alert.notice);
+        self.delivered.lock().unwrap().push(next.alert.notice);
+        self.unsent
+            .lock()
+            .unwrap()
+            .retain(|kept| kept.id != next.id);
         Ok(())
     }
 }
@@ -234,10 +250,22 @@ async fn records_an_alert_once_however_often_publishing_is_retried() {
     assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TelemetryMissing]);
 }
 
-struct Everyone;
+#[derive(Default)]
+struct Everyone {
+    queued: Mutex<Vec<i64>>,
+}
 
 impl History for Everyone {
     async fn record(&self, _alert: Alert, _raised: SystemTime) -> Result<()> {
+        Ok(())
+    }
+
+    async fn waiting(&self) -> Result<Option<Waiting>> {
+        Ok(None)
+    }
+
+    async fn queued(&self, id: i64) -> Result<()> {
+        self.queued.lock().unwrap().push(id);
         Ok(())
     }
 }
@@ -256,11 +284,15 @@ impl Destinations for Everyone {
 }
 
 #[derive(Default)]
-struct Queued(Mutex<Vec<NotificationChannel>>);
+struct Queued {
+    broken: AtomicBool,
+    channels: Mutex<Vec<NotificationChannel>>,
+}
 
 impl JobQueue for Queued {
     async fn enqueue(&self, jobs: Vec<NotificationDto>) -> Result<()> {
-        self.0
+        ensure!(!self.broken.load(Ordering::Relaxed), "queue down");
+        self.channels
             .lock()
             .unwrap()
             .extend(jobs.into_iter().map(|job| job.channel));
@@ -268,24 +300,55 @@ impl JobQueue for Queued {
     }
 }
 
-#[tokio::test]
-async fn queues_only_channels_that_have_a_worker() {
-    let notifications = SelectedNotifications {
-        preferences: Everyone,
+fn only_sms() -> SelectedNotifications<Everyone, Queued> {
+    SelectedNotifications {
+        preferences: Everyone::default(),
         available: Availability {
             sms: true,
             ..Availability::default()
         },
         queue: Queued::default(),
-    };
-    notifications
-        .publish(Notice::TelemetryMissing.into(), SystemTime::now())
-        .await
-        .unwrap();
+    }
+}
+
+fn missing(id: i64) -> Waiting {
+    Waiting {
+        id,
+        alert: Notice::TelemetryMissing.into(),
+        raised: SystemTime::now(),
+    }
+}
+
+#[tokio::test]
+async fn queues_only_channels_that_have_a_worker() {
+    let notifications = only_sms();
+    notifications.publish(missing(1)).await.unwrap();
     assert_eq!(
-        *notifications.queue.0.lock().unwrap(),
+        *notifications.queue.channels.lock().unwrap(),
         [NotificationChannel::Sms]
     );
+}
+
+#[tokio::test]
+async fn an_alert_stays_unsent_until_the_queue_accepts_it() {
+    let notifications = only_sms();
+    notifications.queue.broken.store(true, Ordering::Relaxed);
+    assert!(notifications.publish(missing(7)).await.is_err());
+    assert!(notifications.preferences.queued.lock().unwrap().is_empty());
+    notifications.queue.broken.store(false, Ordering::Relaxed);
+    notifications.publish(missing(7)).await.unwrap();
+    assert_eq!(*notifications.preferences.queued.lock().unwrap(), [7]);
+}
+
+#[tokio::test]
+async fn alerts_left_by_a_previous_observer_are_published() {
+    let sink = Sink::default();
+    let mut before_restart = observer();
+    sink.fail_next.store(true, Ordering::Relaxed);
+    assert!(before_restart.poll(&Wet, &sink).await.is_err());
+    drop(before_restart);
+    observer().courier.flush(&sink).await.unwrap();
+    assert_eq!(*sink.delivered.lock().unwrap(), [Notice::LeakDetected]);
 }
 
 mod faults;

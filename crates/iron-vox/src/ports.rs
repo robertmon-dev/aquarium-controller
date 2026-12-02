@@ -53,12 +53,21 @@ pub trait TelemetrySource {
     async fn observe(&self) -> anyhow::Result<Reading>;
 }
 
+#[derive(Clone, Copy)]
+pub struct Waiting {
+    pub id: i64,
+    pub alert: Alert,
+    pub raised: SystemTime,
+}
+
 pub trait History {
     fn record(
         &self,
         alert: Alert,
         raised: SystemTime,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
+    fn queued(&self, id: i64) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub trait Inbox {
@@ -77,11 +86,8 @@ pub trait Notifications {
         alert: Alert,
         raised: SystemTime,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
-    fn publish(
-        &self,
-        alert: Alert,
-        raised: SystemTime,
-    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
+    fn publish(&self, next: Waiting) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub struct Snapshot {

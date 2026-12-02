@@ -77,11 +77,14 @@ restarts the count, and so does an empty or failed query. `0` reports recovery
 at the first sample.
 
 Queueing runs apart from polling, so an unreachable Redis does not slow the
-polls down. An alert that cannot be queued waits in memory and is retried in
-order, one attempt per poll interval. Alerts raised meanwhile still reach the
-history while PostgreSQL works. Restarting the observer loses waiting alerts,
-and a restart during an outage can queue another "telemetry missing". Errors
-appear in `docker compose logs iron-vox`.
+polls down, and the observer starts without it. Every alert is first written to
+PostgreSQL and stays there as unsent until the queue accepts it, so it survives
+a Redis outage and a restart of the observer. Unsent alerts are sent in order,
+with one attempt per poll interval after a failure. An interruption right after
+queueing may send an alert twice. Only alerts not yet written, while PostgreSQL
+is down, wait in memory and are lost on restart. A restart during an outage can
+queue another "telemetry missing". Errors appear in
+`docker compose logs iron-vox`.
 
 ## Alarms and snapshots
 
@@ -193,7 +196,10 @@ the environment. A change looks like:
   Compose directly, add `--remove-orphans`.
 - Migration `0003` converts existing preferences to one row per channel and
   topic. Rebuild the observer and the worker together: an older worker rejects
-  the new alert kinds and fields.
+  the new alert kinds and fields, and refuses to start on a database with newer
+  migrations.
+- Migration `0005` adds the unsent mark. Alerts already in the history count as
+  sent.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.

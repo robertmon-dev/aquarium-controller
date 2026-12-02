@@ -5,6 +5,8 @@ use tokio_util::sync::CancellationToken;
 use crate::application::{Courier, Observer};
 use crate::ports::{Notifications, TelemetrySource};
 
+const DRAIN_AFTER_STOP: Duration = Duration::from_secs(5);
+
 pub async fn run(
     source: impl TelemetrySource,
     notifications: impl Notifications + Sync,
@@ -12,10 +14,19 @@ pub async fn run(
     every: Duration,
     stop: CancellationToken,
 ) {
-    tokio::join!(
-        observe(source, &notifications, observer, every, stop.clone()),
-        deliver(&notifications, courier, every, stop),
-    );
+    let observing = observe(source, &notifications, observer, every, stop.clone());
+    let delivering = async {
+        tokio::select! {
+            _ = deliver(&notifications, courier, every, stop.clone()) => {}
+            _ = drain_expired(&stop) => {}
+        }
+    };
+    tokio::join!(observing, delivering);
+}
+
+async fn drain_expired(stop: &CancellationToken) {
+    stop.cancelled().await;
+    sleep(DRAIN_AFTER_STOP).await;
 }
 
 async fn observe(
@@ -45,9 +56,12 @@ async fn deliver(
     retry_after: Duration,
     stop: CancellationToken,
 ) {
-    while courier.arrival().await {
+    loop {
         let Err(error) = courier.flush(notifications).await else {
-            continue;
+            if courier.arrival().await {
+                continue;
+            }
+            return;
         };
         eprintln!("Iron Vox: {error:#}");
         tokio::select! {
