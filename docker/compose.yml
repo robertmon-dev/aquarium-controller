@@ -23,6 +23,21 @@ services:
       timeout: 5s
       retries: 5
 
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: iron_vox
+      POSTGRES_USER: iron_vox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - notification-settings:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "iron_vox", "-d", "iron_vox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -55,11 +70,18 @@ services:
     build: ../crates/iron-vox
     restart: unless-stopped
     depends_on:
+      postgres:
+        condition: service_healthy
       influxdb:
         condition: service_healthy
       redis:
         condition: service_healthy
     environment:
+      PGHOST: postgres
+      PGUSER: iron_vox
+      PGDATABASE: iron_vox
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      API_TOKEN: ${API_TOKEN:-}
       INFLUX_URL: http://influxdb:8086
       INFLUX_ORG: ${INFLUX_ORG}
       INFLUX_BUCKET: ${INFLUX_BUCKET}
@@ -83,6 +105,7 @@ services:
       - caddy-config:/config
 
 volumes:
+  notification-settings:
   mail-redis:
   influx-data:
   influx-config:

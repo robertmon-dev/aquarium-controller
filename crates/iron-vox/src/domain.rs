@@ -11,6 +11,21 @@ pub enum Notice {
     TelemetryRestored,
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct NotificationSettings {
+    pub telemetry_missing: bool,
+    pub telemetry_restored: bool,
+}
+
+impl NotificationSettings {
+    pub fn enabled(self, notice: Notice) -> bool {
+        match notice {
+            Notice::TelemetryMissing => self.telemetry_missing,
+            Notice::TelemetryRestored => self.telemetry_restored,
+        }
+    }
+}
+
 impl Telemetry {
     pub fn notice(self, previous: Option<Self>) -> Option<Notice> {
         match (previous, self) {

@@ -344,7 +344,7 @@ web-start: types ## Start the Vite dev server
 .PHONY: check-stack-env
 check-stack-env: ## Verify docker/.env carries the Influx settings
 	@test -f $(DOCKER_ENV) || { $(ERR) "$(DOCKER_ENV) is missing - see make stack-env"; exit 1; }
-	@for name in INFLUX_USERNAME INFLUX_PASSWORD INFLUX_ORG INFLUX_BUCKET INFLUX_ADMIN_TOKEN; do \
+	@for name in INFLUX_USERNAME INFLUX_PASSWORD INFLUX_ORG INFLUX_BUCKET INFLUX_ADMIN_TOKEN POSTGRES_PASSWORD; do \
 		grep -qE "^$$name=.+" $(DOCKER_ENV) || { $(ERR) "$$name is empty in $(DOCKER_ENV)"; exit 1; }; \
 	done
 	@grep -qE '^INFLUX_READ_TOKEN=.+' $(DOCKER_ENV) \
@@ -355,7 +355,7 @@ check-stack-env: ## Verify docker/.env carries the Influx settings
 .PHONY: stack-up
 stack-up: check-stack-env web-build ## Build and start the web, telemetry and notification services
 	@$(MSG) "Starting the stack"
-	@$(COMPOSE) up -d --build --wait
+	@$(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV) up -d --build --wait
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"
@@ -379,6 +379,7 @@ stack-env: ## Write docker/.env from the example, with fresh secrets
 	@test ! -f $(DOCKER_ENV) || { $(ERR) "$(DOCKER_ENV) already exists - refusing to overwrite"; exit 1; }
 	@$(MSG) "Creating $(DOCKER_ENV)"
 	@cp $(DOCKER_DIR)/.env.example $(DOCKER_ENV)
+	@sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$$(openssl rand -hex 32)|" $(DOCKER_ENV)
 	@sed -i "s|^INFLUX_PASSWORD=.*|INFLUX_PASSWORD=$$(head -c 18 /dev/urandom | base64 | tr -d '/+=')|" $(DOCKER_ENV)
 	@sed -i "s|^INFLUX_ADMIN_TOKEN=.*|INFLUX_ADMIN_TOKEN=$$(head -c 32 /dev/urandom | base64 | tr -d '/+=')|" $(DOCKER_ENV)
 	@$(SUB) "password and admin token generated"

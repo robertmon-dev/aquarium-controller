@@ -1,6 +1,7 @@
 FROM rust:bookworm AS build
 WORKDIR /src
 COPY Cargo.toml .
+COPY migrations migrations
 COPY src src
 RUN cargo build --release
 

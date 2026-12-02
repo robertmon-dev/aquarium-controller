@@ -11,10 +11,15 @@ use anyhow::{Context, Result};
 use reqwest::{Client, Url};
 
 use adapters::{
-    inbound::{mail_worker, polling},
-    outbound::{influx::Influx, mail_queue::MailQueue, sendgrid::SendGrid},
+    inbound::{mail_worker, polling, settings_http},
+    outbound::{
+        influx::Influx, mail_queue::MailQueue, postgres::PostgresPreferences, sendgrid::SendGrid,
+    },
 };
+use application::SelectedNotifications;
 use bullmq::options::RedisConnectionOptions;
+use sqlx::postgres::PgConnectOptions;
+use tokio::net::TcpListener;
 
 fn required(name: &str) -> Result<String> {
     let value = env::var(name).with_context(|| format!("missing {name}"))?;
@@ -50,6 +55,18 @@ async fn main() -> Result<()> {
         bucket: required("INFLUX_BUCKET")?,
         token: env::var("INFLUX_READ_TOKEN").context("missing INFLUX_READ_TOKEN")?,
     };
-    let notifications = MailQueue::connect(redis).await?;
-    polling::run(influx, notifications).await
+    let preferences = PostgresPreferences::connect(PgConnectOptions::new()).await?;
+    let api = settings_http::router(
+        preferences.clone(),
+        env::var("API_TOKEN").unwrap_or_default(),
+    );
+    let notifications = SelectedNotifications {
+        preferences,
+        queue: MailQueue::connect(redis).await?,
+    };
+    let listener = TcpListener::bind("0.0.0.0:8081").await?;
+    tokio::select! {
+        result = axum::serve(listener, api) => Ok(result?),
+        _ = polling::run(influx, notifications) => Ok(()),
+    }
 }

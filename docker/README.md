@@ -27,7 +27,7 @@ bucket id, which only exists after the first start.
 ## First run
 
 1. `make stack-env` (or `cp .env.example .env` and fill it in by hand)
-2. If you filled it by hand, set `INFLUX_PASSWORD` and `INFLUX_ADMIN_TOKEN` to
+2. If you filled it by hand, set `POSTGRES_PASSWORD`, `INFLUX_PASSWORD` and `INFLUX_ADMIN_TOKEN` to
    fresh secrets: `openssl rand -hex 32`
 3. `make stack-up` — the empty data volume triggers Influx's setup mode,
    which consumes every `DOCKER_INFLUXDB_INIT_*` variable **once**. Changing them
@@ -59,7 +59,7 @@ bucket id, which only exists after the first start.
 Iron Vox checks `aquarium_health.uptime_s` every 30 seconds. An empty
 five-minute window triggers one alert. The next fresh sample triggers a
 recovery message. Query failures appear in `docker compose logs iron-vox`.
-The observer remembers the last queued state in memory, so a restart during
+The observer remembers the last observed state in memory, so a restart during
 an outage can queue another alert.
 
 The default stack collects jobs in the `iron-vox-mail` queue. To enable
@@ -73,7 +73,28 @@ at five seconds. A completed job means SendGrid accepted the message.
 An interrupted attempt may result in duplicate mail. Inspect failures with
 `docker compose --profile mail logs mail-worker` from the `docker` directory.
 
-## What the proxy allows
+## Notification settings
+
+Web Settings controls the two email events for the aquarium. Both start enabled.
+Iron Vox reads preferences from PostgreSQL before adding each job. Changing a
+preference applies to future events. Jobs already accepted by BullMQ keep their
+payload. The observer applies SQL migrations on startup.
+
+For an existing installation, add a fresh `POSTGRES_PASSWORD` to `docker/.env`
+before the first upgrade (generate one with `openssl rand -hex 32`). A fresh
+`make stack-env` generates it. The database uses the `notification-settings`
+volume. `make stack-up` also reads the device's `API_TOKEN` from the root
+`.env`. When starting Compose directly, pass the same token in the environment.
+
+Caddy forwards `GET` and `PATCH /iron-vox/settings/notifications` to Iron Vox.
+GET returns the current preferences. PATCH requires the device bearer token
+and changes one event for one channel. For example:
+
+```json
+{"kind":"telemetry_missing","channel":"email","enabled":false}
+```
+
+## What the Influx proxy allows
 
 Only `POST /influx/api/v2/query` and `GET /influx/ping`. Everything else under
 `/influx/*` is 404. The injected token is read-only on one bucket, so the proxy
@@ -112,6 +133,6 @@ Responses are CRLF-terminated.
 
 ## Resetting
 
-`make stack-reset CONFIRM=yes` (or `docker compose down -v`) destroys the data
-**and** the Influx setup, so the next start re-bootstraps and every token has to
+`make stack-reset CONFIRM=yes` (or `docker compose down -v`) removes queued emails, notification preferences, telemetry history
+and the Influx setup, so the next start re-bootstraps and every token has to
 be recreated. To keep the data, use `make stack-down`.

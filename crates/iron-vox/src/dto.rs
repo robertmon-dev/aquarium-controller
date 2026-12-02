@@ -27,6 +27,14 @@ impl NotificationDto {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationPreferenceDto {
+    pub kind: Notice,
+    pub channel: NotificationChannel,
+    pub enabled: bool,
+}
+
 // Older jobs may already be waiting in Redis when the observer is upgraded.
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -43,3 +51,6 @@ impl QueuedNotification {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

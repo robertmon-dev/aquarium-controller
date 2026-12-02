@@ -31,6 +31,13 @@ jobs:
     name: Rust Checks
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: settings-test
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
         image: redis:7-alpine
         ports:
@@ -60,10 +67,11 @@ jobs:
       - name: Host tests
         run: make test
 
-      - name: Mail queue integration
+      - name: Iron Vox integration
         env:
           IRON_VOX_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
-        run: cargo test -p iron-vox worker_retries_a_job_queued_before_it_started -- --ignored
+          IRON_VOX_TEST_DATABASE_URL: postgres://postgres:settings-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: cargo test -p iron-vox -- --ignored
 
       - name: E2E (simulated aquarium)
         run: make test-e2e
