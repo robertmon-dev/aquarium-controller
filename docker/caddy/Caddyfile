@@ -11,6 +11,10 @@
 		reverse_proxy iron-vox:8081
 	}
 
+	handle /iron-guard/status {
+		reverse_proxy iron-guard:8082
+	}
+
 	@influx_query {
 		path /influx/api/v2/query
 		method POST

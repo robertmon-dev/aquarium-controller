@@ -415,6 +415,11 @@ INFLUX_BUCKET="<bucket>"
 INFLUX_TOKEN="<influx api token>"
 ```
 
+#### Backups
+
+`iron-guard` keeps encrypted restic backups of PostgreSQL and InfluxDB once
+`RESTIC_PASSWORD` is set; see [`docker/README.md`](docker/README.md#backups).
+
 #### Notifications
 
 Iron Vox sends an alert when telemetry stops arriving and another when it
