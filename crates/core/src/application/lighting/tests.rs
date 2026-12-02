@@ -13,7 +13,7 @@ use crate::domain::lighting::{
 };
 use crate::domain::metrics::LightingProfile;
 use crate::domain::storage::{RecordFault, StorageFault};
-use crate::ports::inbound::{LightingControl, LightingPaletteError};
+use crate::ports::inbound::{LightingControl, LightingOverrideError, LightingPaletteError};
 use crate::ports::outbound::{
     Clock, LightingOutputs, LightingPersistence, LightingStatusSource, RecordError,
 };
@@ -169,7 +169,9 @@ fn status_is_unavailable_until_something_is_published() {
 #[tokio::test(start_paused = true)]
 async fn a_timed_override_expires() {
     let service = service();
-    service.set_override(LightingTarget::Profile(LightingProfile::Off), Some(10));
+    service
+        .set_override(LightingTarget::Profile(LightingProfile::Off), Some(10))
+        .unwrap();
     assert!(service.current_override().is_some());
 
     tokio::time::sleep(Duration::from_secs(11)).await;
@@ -179,7 +181,9 @@ async fn a_timed_override_expires() {
 #[tokio::test(start_paused = true)]
 async fn the_remaining_override_time_rounds_up() {
     let service = service();
-    service.set_override(LightingTarget::Profile(LightingProfile::Off), Some(10));
+    service
+        .set_override(LightingTarget::Profile(LightingProfile::Off), Some(10))
+        .unwrap();
 
     tokio::time::sleep(Duration::from_millis(500)).await;
 
@@ -197,7 +201,9 @@ async fn the_override_expiry_is_the_stored_deadline() {
     assert_eq!(service.override_expiry(), None);
 
     let set_at = tokio::time::Instant::now();
-    service.set_override(LightingTarget::Profile(LightingProfile::Off), Some(10));
+    service
+        .set_override(LightingTarget::Profile(LightingProfile::Off), Some(10))
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(
         service.override_expiry(),
@@ -211,7 +217,9 @@ async fn the_override_expiry_is_the_stored_deadline() {
 #[tokio::test(start_paused = true)]
 async fn an_override_without_a_duration_has_no_expiry() {
     let service = service();
-    service.set_override(LightingTarget::Profile(LightingProfile::Off), None);
+    service
+        .set_override(LightingTarget::Profile(LightingProfile::Off), None)
+        .unwrap();
 
     assert_eq!(service.override_expiry(), None);
 }
@@ -281,7 +289,9 @@ async fn an_override_is_applied_without_waiting_for_the_tick() {
             spawn(&service, &outputs, &Arc::new(Notify::new()));
             settle().await;
 
-            service.set_override(LightingTarget::Channels(MOON), None);
+            service
+                .set_override(LightingTarget::Channels(MOON), None)
+                .unwrap();
             settle().await;
 
             assert_eq!(outputs.written().last(), Some(&MOON));
@@ -321,7 +331,9 @@ async fn a_timed_override_ends_on_time() {
             spawn(&service, &outputs, &Arc::new(Notify::new()));
             settle().await;
 
-            service.set_override(LightingTarget::Channels(MOON), Some(5));
+            service
+                .set_override(LightingTarget::Channels(MOON), Some(5))
+                .unwrap();
             settle().await;
             tokio::time::sleep(Duration::from_secs(5)).await;
             settle().await;
@@ -344,7 +356,9 @@ async fn a_timed_override_ends_on_time_after_a_mid_second_wake() {
             spawn(&service, &outputs, &Arc::new(Notify::new()));
             settle().await;
 
-            service.set_override(LightingTarget::Channels(MOON), Some(5));
+            service
+                .set_override(LightingTarget::Channels(MOON), Some(5))
+                .unwrap();
             settle().await;
             tokio::time::sleep(Duration::from_millis(500)).await;
             service
@@ -436,7 +450,9 @@ async fn clearing_an_override_restores_the_schedule_without_waiting_for_the_tick
             let outputs = RecordingOutputs::default();
             spawn(&service, &outputs, &Arc::new(Notify::new()));
             settle().await;
-            service.set_override(LightingTarget::Channels(MOON), None);
+            service
+                .set_override(LightingTarget::Channels(MOON), None)
+                .unwrap();
             settle().await;
             assert_eq!(outputs.written().last(), Some(&MOON));
 
@@ -465,7 +481,9 @@ async fn clearing_an_override_after_a_partial_write_restores_all_channels() {
             let published = service.lighting_status();
 
             outputs.fail(true);
-            service.set_override(LightingTarget::Channels(MOON), None);
+            service
+                .set_override(LightingTarget::Channels(MOON), None)
+                .unwrap();
             settle().await;
 
             assert_eq!(service.lighting_status(), published);
@@ -593,4 +611,15 @@ async fn an_unreadable_palette_is_read_back_while_running() {
 
     assert_eq!(service.palette(), stored_palette());
     assert!(service.storage_faults().is_empty());
+}
+
+#[test]
+fn an_override_is_refused_while_lighting_control_is_not_running() {
+    let store = Arc::new(VolatileLightingStore::default());
+    let service = service_on(&store).with_control_running(false);
+
+    let refused = service.set_override(LightingTarget::Profile(LightingProfile::Daylight), None);
+
+    assert_eq!(refused, Err(LightingOverrideError::ControlStopped));
+    assert_eq!(service.current_override(), None);
 }

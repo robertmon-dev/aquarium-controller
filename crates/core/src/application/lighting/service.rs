@@ -10,7 +10,7 @@ use crate::domain::lighting::{
 };
 use crate::domain::metrics::LightingMetricsDto;
 use crate::domain::storage::StorageFault;
-use crate::ports::inbound::{LightingControl, LightingPaletteError};
+use crate::ports::inbound::{LightingControl, LightingOverrideError, LightingPaletteError};
 use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{LightingPersistence, LightingStatusSource, RecordError};
 use crate::protocol::settings_record::LIGHTING_RECORD_KEY;
@@ -31,6 +31,7 @@ pub struct LightingService<P> {
     state: Mutex<State>,
     persistence: P,
     notify: Arc<Notify>,
+    control_running: bool,
 }
 
 impl<P: LightingPersistence> LightingService<P> {
@@ -48,7 +49,13 @@ impl<P: LightingPersistence> LightingService<P> {
             }),
             persistence,
             notify: Arc::new(Notify::new()),
+            control_running: true,
         }
+    }
+
+    pub fn with_control_running(mut self, running: bool) -> Self {
+        self.control_running = running;
+        self
     }
 
     pub fn change_signal(&self) -> Arc<Notify> {
@@ -121,10 +128,18 @@ impl<P: LightingPersistence> StorageFaultSource for LightingService<P> {
 }
 
 impl<P: LightingPersistence> LightingControl for LightingService<P> {
-    fn set_override(&self, target: LightingTarget, duration_s: Option<u32>) {
+    fn set_override(
+        &self,
+        target: LightingTarget,
+        duration_s: Option<u32>,
+    ) -> Result<(), LightingOverrideError> {
+        if !self.control_running {
+            return Err(LightingOverrideError::ControlStopped);
+        }
         let expires_at = duration_s.map(|s| Instant::now() + Duration::from_secs(u64::from(s)));
         self.lock().over = Some(StoredOverride { target, expires_at });
         self.notify.notify_one();
+        Ok(())
     }
 
     fn clear_override(&self) {

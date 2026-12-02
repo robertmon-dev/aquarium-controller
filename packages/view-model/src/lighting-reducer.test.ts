@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialLightingState,
   lightingReducer,
+  shownDuration,
   sliderLevels,
   type LightingAction,
 } from "./lighting-reducer";
@@ -153,5 +154,20 @@ describe("lightingReducer", () => {
     );
 
     expect(state.confirming).toBe(true);
+  });
+});
+
+describe("shownDuration", () => {
+  const running = (expires_in_s: number | null) => ({ target: { profile: "daylight" as const }, expires_in_s });
+
+  it("follows the override already running until a duration is picked", () => {
+    expect(shownDuration(start, running(null))).toBeNull();
+    expect(shownDuration(start, running(3000))).toBe(3600);
+    expect(shownDuration(start, running(800))).toBe(900);
+    expect(shownDuration(start, null)).toBe(900);
+  });
+
+  it("keeps the picked duration", () => {
+    expect(shownDuration(run({ type: "setDuration", seconds: 300 }), running(null))).toBe(300);
   });
 });

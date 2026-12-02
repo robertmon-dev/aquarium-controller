@@ -29,4 +29,5 @@ export type Metric = {
   label: string;
   value: string;
   state?: TextDisplayState;
+  badge?: BadgeVariant;
 };

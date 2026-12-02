@@ -3,7 +3,7 @@ import {
   type DeviceConfig,
   type Transport,
 } from "@aquarium/api-client";
-import { formatDuration, formatHeap, formatStack, formatRssi } from "@aquarium/view-model";
+import { formatDuration, formatHeap, formatStack, wifiMetric } from "@aquarium/view-model";
 import { MetricCard } from "@/components/molecules";
 import { useT } from "@/i18n/use-locale";
 import type { ReactNode } from "react";
@@ -36,10 +36,7 @@ export const DeviceInfo = ({
         },
         ...(data
           ? [
-              {
-                label: t("cards.system.wifi"),
-                value: formatRssi(data.wifi_rssi_dbm),
-              },
+              wifiMetric(t("cards.system.wifi"), data.wifi_rssi_dbm),
               {
                 label: t("cards.system.freeHeap"),
                 value: formatHeap(data.free_heap_kb),

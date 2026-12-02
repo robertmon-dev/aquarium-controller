@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use tokio::task::LocalSet;
 
-use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
+use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, VolatileLightingStore};
+use aquarium_core::application::LightingService;
+use aquarium_core::domain::lighting::LightingPalette;
 
 use common::{body, get, raw, start, start_with_lighting, OVERRIDE_PATH, TOKEN};
 
@@ -237,6 +239,36 @@ async fn the_schedule_needs_a_token_like_every_other_route() {
             let response = raw(addr, &get(SCHEDULE_PATH, None)).await;
 
             assert!(response.starts_with("HTTP/1.1 401"), "got: {response}");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn an_override_is_refused_while_lighting_control_is_not_running() {
+    LocalSet::new()
+        .run_until(async {
+            let stopped = Arc::new(
+                LightingService::new(LightingPalette::DEFAULT, VolatileLightingStore::default())
+                    .with_control_running(false),
+            );
+            let addr = start_with_lighting(Arc::new(InMemoryTelemetryStore::new()), stopped).await;
+
+            let set = raw(
+                addr,
+                &body(
+                    "PUT",
+                    OVERRIDE_PATH,
+                    Some(TOKEN),
+                    r#"{"target":{"profile":"moonlight"}}"#,
+                ),
+            )
+            .await;
+
+            assert!(set.starts_with("HTTP/1.1 503"), "got: {set}");
+            assert!(
+                set.contains("lighting control is not running"),
+                "got: {set}"
+            );
         })
         .await;
 }

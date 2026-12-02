@@ -7,6 +7,7 @@ import { spacing } from "@aquarium/theme";
 import {
   formatChannelLevels,
   formatDuration,
+  lightingRefusal,
   useOverrideControl,
 } from "@aquarium/view-model";
 import { useEffect, useRef } from "react";
@@ -81,7 +82,7 @@ export const LightingControl = ({
 
       {control.failure ? (
         <Alert variant="danger" title={t("lighting.refused")}>
-          {control.failure.message}
+          {lightingRefusal(control.failure, t)}
         </Alert>
       ) : null}
 

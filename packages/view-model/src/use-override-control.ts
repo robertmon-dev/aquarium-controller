@@ -17,6 +17,7 @@ import { useEffect, useReducer, useState } from "react";
 import {
   initialLightingState,
   lightingReducer,
+  shownDuration,
   sliderLevels,
   type LightingState,
 } from "./lighting-reducer";
@@ -79,6 +80,8 @@ export function useOverrideControl(
 
   const deviceLevels: ChannelLevels = lighting.channels;
   const levels = sliderLevels(state, deviceLevels);
+  const running = lighting.override_active ? (override.data ?? null) : null;
+  const duration = shownDuration(state, running);
 
   const committed = { onSuccess: () => dispatch({ type: "committed" }) };
 
@@ -95,7 +98,7 @@ export function useOverrideControl(
         : null;
 
   return {
-    state: { ...state, levels },
+    state: { ...state, levels, duration },
     remaining,
     total,
     busy: setOverride.isPending || clearOverride.isPending,
@@ -104,11 +107,14 @@ export function useOverrideControl(
     manualChannels,
     selectedProfile,
 
-    setDuration: (seconds) => dispatch({ type: "setDuration", seconds }),
+    setDuration: (seconds) => {
+      dispatch({ type: "setDuration", seconds });
+      if (running) setOverride.mutate({ target: running.target, duration_s: seconds });
+    },
 
     pickProfile: (profile) => {
       dispatch({ type: "pickProfile", profile });
-      setOverride.mutate(profileRequest(profile, state.duration), committed);
+      setOverride.mutate(profileRequest(profile, duration), committed);
     },
 
     setChannel: (channel, value) =>
@@ -117,7 +123,7 @@ export function useOverrideControl(
     commitChannels: () => {
       if (!state.dirty) return;
       setOverride.mutate(
-        channelRequest(levels, state.duration),
+        channelRequest(levels, duration),
         committed,
       );
     },
@@ -128,7 +134,7 @@ export function useOverrideControl(
           dispatch({ type: "setChannel", channel, value: next[channel] });
         }
       }
-      setOverride.mutate(channelRequest(next, state.duration), committed);
+      setOverride.mutate(channelRequest(next, duration), committed);
     },
 
     confirmRestore: () => dispatch({ type: "confirmRestore" }),

@@ -503,3 +503,21 @@ describe("pumpsCard", () => {
     expect(card.statusLabel).toBe("suspended");
   });
 });
+
+describe("wifi signal badge", () => {
+  const badge = (wifi_rssi_dbm: number | null) =>
+    systemCard({ ...snapshot, system_health: { ...snapshot.system_health, wifi_rssi_dbm } }, t).metrics.find(
+      (m) => m.label === "wifi",
+    )?.badge;
+
+  it("is coloured by how well the signal carries a session", () => {
+    expect([-22, -50].map(badge)).toEqual(["success", "success"]);
+    expect([-51, -60].map(badge)).toEqual(["primary", "primary"]);
+    expect([-61, -70].map(badge)).toEqual(["warning", "warning"]);
+    expect([-71, -80, -95].map(badge)).toEqual(["danger", "danger", "danger"]);
+  });
+
+  it("is absent when the controller reports no signal", () => {
+    expect(badge(null)).toBeUndefined();
+  });
+});

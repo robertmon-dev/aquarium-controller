@@ -25,7 +25,8 @@ pub(super) fn get_lighting_override() {}
     request_body = SetOverrideRequest,
     responses(
         (status = 200, description = "The override now active", body = LightingOverride),
-        (status = 400, description = "An invalid target or a zero duration", content_type = "text/plain", body = String)
+        (status = 400, description = "An invalid target or a zero duration", content_type = "text/plain", body = String),
+        (status = 503, description = "Lighting control is not running", content_type = "text/plain", body = String)
     )
 )]
 pub(super) fn set_lighting_override() {}

@@ -11,7 +11,7 @@ pub mod telemetry;
 pub use calibration::{CalibrationControl, CalibrationError};
 pub use co2::{Co2Control, Co2LatchError, Co2OverrideError, Co2SettingsError};
 pub use heater::{HeaterControl, HeaterSettingsError};
-pub use lighting::{LightingControl, LightingPaletteError};
+pub use lighting::{LightingControl, LightingOverrideError, LightingPaletteError};
 pub use probe::ProbeVoltageQuery;
 pub use pump::{
     CancelError, FloodResetError, OverrideError, PumpControl, PumpSettingsError, StartError,

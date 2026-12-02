@@ -4,6 +4,7 @@ import type {
   SetOverrideRequest,
 } from "@aquarium/api-client";
 import type { Translate } from "@aquarium/i18n";
+import { ApiError } from "@aquarium/api-client";
 
 export const LIGHTING_PROFILES: LightingProfile[] = [
   "off",
@@ -51,6 +52,12 @@ export function sumpLightDurations(t: Translate): DurationChoice[] {
     { label: t("durations.h1"), seconds: 3600 },
     { label: t("durations.none"), seconds: null },
   ];
+}
+
+export function lightingRefusal(failure: Error, t: Translate): string {
+  if (!(failure instanceof ApiError) || failure.kind !== "status") return failure.message;
+  if (failure.status === 503) return t("lighting.unavailable");
+  return failure.detail || failure.message;
 }
 
 export function profileRequest(

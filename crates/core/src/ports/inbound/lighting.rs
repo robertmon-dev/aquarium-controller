@@ -14,8 +14,17 @@ impl From<&'static str> for LightingPaletteError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LightingOverrideError {
+    ControlStopped,
+}
+
 pub trait LightingControl {
-    fn set_override(&self, target: LightingTarget, duration_s: Option<u32>);
+    fn set_override(
+        &self,
+        target: LightingTarget,
+        duration_s: Option<u32>,
+    ) -> Result<(), LightingOverrideError>;
     fn clear_override(&self);
     fn current_override(&self) -> Option<LightingOverride>;
     fn palette(&self) -> LightingPalette;

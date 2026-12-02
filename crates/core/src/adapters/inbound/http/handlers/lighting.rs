@@ -53,7 +53,16 @@ pub async fn set<L: LightingControl>(
         return Err((StatusCode::BAD_REQUEST, reason));
     }
 
-    lighting.set_override(request.target, request.duration_s);
+    if lighting
+        .set_override(request.target, request.duration_s)
+        .is_err()
+    {
+        tracing::warn!("PUT /api/lighting/override refused, lighting control is not running");
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "lighting control is not running",
+        ));
+    }
     tracing::info!(?request.target, "PUT /api/lighting/override");
 
     Ok(Json(lighting.current_override().expect(
