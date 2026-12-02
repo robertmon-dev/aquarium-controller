@@ -103,7 +103,20 @@ fn reads_only_the_secrets_of_enabled_channels() {
 }
 
 #[test]
-fn vapid_key_and_subject_come_together() {
+fn a_lone_public_key_stops_the_worker_before_browsers_subscribe_in_vain() {
+    let error = WorkerSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("WORKERS", "push"),
+        ("VAPID_PUBLIC_KEY", "public"),
+    ]))
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("VAPID_PRIVATE_KEY"));
+    assert!(error.contains("VAPID_SUBJECT"));
+}
+
+#[test]
+fn vapid_variables_come_together() {
     let error = WorkerSettings::from_vars(vars(&[
         ("REDIS_URL", "redis://redis:6379"),
         ("WORKERS", "push"),
@@ -111,6 +124,7 @@ fn vapid_key_and_subject_come_together() {
     ]))
     .unwrap_err()
     .to_string();
+    assert!(error.contains("VAPID_PUBLIC_KEY"));
     assert!(error.contains("VAPID_SUBJECT"));
 }
 
@@ -118,6 +132,7 @@ fn push_with_vapid_key(key: &str) -> Result<WorkerSettings> {
     WorkerSettings::from_vars(vars(&[
         ("REDIS_URL", "redis://redis:6379"),
         ("WORKERS", "push"),
+        ("VAPID_PUBLIC_KEY", "public"),
         ("VAPID_PRIVATE_KEY", key),
         ("VAPID_SUBJECT", "mailto:keeper@example.org"),
     ]))

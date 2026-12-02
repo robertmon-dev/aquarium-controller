@@ -294,6 +294,7 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
     }
 
     fn vapid(&mut self) -> Option<VapidSettings> {
+        let public = self.optional("VAPID_PUBLIC_KEY");
         let key = self.optional("VAPID_PRIVATE_KEY");
         let malformed = key.as_deref().is_some_and(|key| {
             !URL_SAFE_NO_PAD
@@ -305,15 +306,17 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
                 "VAPID_PRIVATE_KEY must be {VAPID_KEY_BYTES} bytes in unpadded base64url"
             ));
         }
-        match (key, self.optional("VAPID_SUBJECT")) {
-            (Some(key), Some(subject)) => Some(VapidSettings {
+        match (public, key, self.optional("VAPID_SUBJECT")) {
+            (Some(_), Some(key), Some(subject)) => Some(VapidSettings {
                 private_key: Secret::new(key),
                 subject,
             }),
-            (None, None) => None,
+            (None, None, None) => None,
             _ => {
-                self.problems
-                    .push("VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together".into());
+                self.problems.push(
+                    "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together"
+                        .into(),
+                );
                 None
             }
         }
