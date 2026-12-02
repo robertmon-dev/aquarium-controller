@@ -12,6 +12,7 @@ export {
   formatCelsius,
   formatDuration,
   formatHeap,
+  formatStack,
   formatLitresPerHour,
   formatPercent,
   formatChannelLevels,

@@ -21,6 +21,7 @@ const snapshot: TankTelemetryDto = {
     uptime_seconds: 3700,
     wifi_rssi_dbm: -54,
     free_heap_kb: 8302,
+    min_free_stack_kb: 24,
   },
   temperature: {
     tank_celsius: 25.5,
@@ -303,6 +304,16 @@ describe("systemCard", () => {
     )?.value;
 
     expect(value).toBe("8.1 MiB");
+  });
+
+  it("shows the lowest free stack, or a dash for firmware that does not report it", () => {
+    const stack = (data: TankTelemetryDto) =>
+      systemCard(data, t).metrics.find((m) => m.label === "min free stack")?.value;
+    const older = { ...snapshot.system_health };
+    delete older.min_free_stack_kb;
+
+    expect(stack(snapshot)).toBe("24 KiB");
+    expect(stack({ ...snapshot, system_health: older })).toBe("—");
   });
 
   it("is degraded outside normal mode", () => {

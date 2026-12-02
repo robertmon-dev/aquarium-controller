@@ -57,6 +57,7 @@ async fn health_with_a_valid_token_returns_system_health() {
 
             assert!(response.starts_with("HTTP/1.1 200"), "got: {response}");
             assert!(response.contains("free_heap_kb"), "got: {response}");
+            assert!(response.contains("min_free_stack_kb"), "got: {response}");
             let (_, body) = response.split_once("\r\n\r\n").unwrap();
             let health: serde_json::Value = serde_json::from_str(body).unwrap();
             assert_eq!(

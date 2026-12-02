@@ -6,6 +6,7 @@ import {
   formatCelsius,
   formatDuration,
   formatHeap,
+  formatStack,
   formatLitresPerHour,
   formatMicrosiemens,
   formatChannelLevels,
@@ -224,7 +225,7 @@ export function lightingCard(s: TankTelemetryDto, t: Translate): CardData {
 }
 
 export function systemCard(s: TankTelemetryDto, t: Translate): CardData {
-  const { uptime_seconds, wifi_rssi_dbm, free_heap_kb } = s.system_health;
+  const { uptime_seconds, wifi_rssi_dbm, free_heap_kb, min_free_stack_kb } = s.system_health;
 
   return {
     title: t("cards.system.title"),
@@ -234,6 +235,7 @@ export function systemCard(s: TankTelemetryDto, t: Translate): CardData {
     metrics: [
       { label: t("cards.system.wifi"), value: formatRssi(wifi_rssi_dbm) },
       { label: t("cards.system.freeHeap"), value: formatHeap(free_heap_kb) },
+      { label: t("cards.system.freeStack"), value: formatStack(min_free_stack_kb) },
       {
         label: t("cards.system.uptime"),
         value: formatDuration(uptime_seconds),

@@ -54,6 +54,10 @@ export function formatDuration(totalSeconds: number): string {
   return `${hours}h ${String(minutes).padStart(2, "0")}m`;
 }
 
+export function formatStack(kibibytes: number | null | undefined): string {
+  return kibibytes === null || kibibytes === undefined ? EM_DASH : formatHeap(kibibytes);
+}
+
 export function formatHeap(kibibytes: number): string {
   return kibibytes < 1024
     ? `${kibibytes} KiB`

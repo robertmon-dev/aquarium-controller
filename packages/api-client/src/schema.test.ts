@@ -425,3 +425,13 @@ describe("assertTelemetry", () => {
     ).toThrow(/co2\.mode/);
   });
 });
+
+describe("the minimum free stack", () => {
+  const health = (extra: object) => ({ ...valid, system_health: { ...valid.system_health, ...extra } });
+
+  it("is kept when the controller reports it", () => {
+    expect(assertTelemetry(health({ min_free_stack_kb: 24 })).system_health.min_free_stack_kb).toBe(24);
+    expect(assertTelemetry(health({ min_free_stack_kb: null })).system_health.min_free_stack_kb).toBeNull();
+    expect(() => assertTelemetry(health({ min_free_stack_kb: "low" }))).toThrow();
+  });
+});

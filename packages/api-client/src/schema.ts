@@ -144,6 +144,7 @@ const telemetryGuard = z.object({
     uptime_seconds: z.number(),
     wifi_rssi_dbm: z.number().nullable(),
     free_heap_kb: z.number(),
+    min_free_stack_kb: z.number().nullish(),
     storage_records: z
       .array(
         z.object({

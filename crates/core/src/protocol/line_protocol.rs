@@ -133,6 +133,10 @@ fn health(snapshot: &TankTelemetryDto) -> Fields {
     fields.integer("uptime_s", snapshot.system_health.uptime_seconds);
     fields.optional_integer("rssi_dbm", snapshot.system_health.wifi_rssi_dbm);
     fields.integer("free_heap_kb", snapshot.system_health.free_heap_kb);
+    fields.optional_integer(
+        "min_free_stack_kb",
+        snapshot.system_health.min_free_stack_kb,
+    );
     fields.integer(
         "storage_faults",
         snapshot.system_health.storage_records.len(),

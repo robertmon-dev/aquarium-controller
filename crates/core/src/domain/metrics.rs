@@ -192,6 +192,7 @@ impl TankTelemetryDto {
                 uptime_seconds: 0,
                 wifi_rssi_dbm: None,
                 free_heap_kb: 0,
+                min_free_stack_kb: None,
                 storage_records: Vec::new(),
             },
             temperature: TemperatureMetricsDto {
@@ -360,6 +361,9 @@ pub struct SystemHealthDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub wifi_rssi_dbm: Option<i8>,
     pub free_heap_kb: u32,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
+    pub min_free_stack_kb: Option<u32>,
     #[serde(default)]
     #[cfg_attr(
         feature = "ts-export",
