@@ -3,6 +3,7 @@ import {
   readNotificationPreferences,
   setNotificationPreference,
   type NotificationPreferenceDto,
+  type NotificationPreferenceRow,
 } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,15 +18,17 @@ export function NotificationSettings({ token }: { token: string }) {
   const client = useQueryClient();
   const settings = useQuery({
     queryKey,
-    queryFn: ({ signal }) => readNotificationPreferences(signal),
+    queryFn: ({ signal }) => readNotificationPreferences("", signal),
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (change: NotificationPreferenceDto) => setNotificationPreference(change, token),
+    mutationFn: (change: NotificationPreferenceDto) => setNotificationPreference("", change, token),
     onMutate: () => client.cancelQueries({ queryKey }),
     onSuccess: (saved) => {
-      client.setQueryData<NotificationPreferenceDto[]>(queryKey, (previous) =>
-        previous?.map((row) => row.kind === saved.kind && row.channel === saved.channel ? saved : row),
+      client.setQueryData<NotificationPreferenceRow[]>(queryKey, (previous) =>
+        previous?.map((row) =>
+          row.kind === saved.kind && row.channel === saved.channel ? { ...row, ...saved } : row,
+        ),
       );
     },
     onSettled: () => client.invalidateQueries({ queryKey }),
@@ -43,19 +46,21 @@ export function NotificationSettings({ token }: { token: string }) {
       {(["email", "sms", "mobile_push", "web_push"] as const).map((channel) => {
         const rows = settings.data?.filter((row) => row.channel === channel);
         if (!rows?.length) return null;
+        const available = rows.some((row) => row.available);
         return (
           <fieldset key={channel}>
             <legend>{t(`notifications.${channel}`)}</legend>
+            {!available && <p>{t("notifications.noWorker")}</p>}
             {rows.map((row) => (
               <label key={row.kind}>
                 <input type="checkbox" checked={row.enabled}
-                  disabled={!token || save.isPending || settings.isError}
+                  disabled={!row.available || !token || save.isPending || settings.isError}
                   onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
                 />
                 {t(`notifications.${row.kind}`)}
               </label>
             ))}
-            {channel === "web_push" && <BrowserPush token={token} />}
+            {channel === "web_push" && <BrowserPush token={token} available={available} />}
           </fieldset>
         );
       })}

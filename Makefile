@@ -333,7 +333,11 @@ js-test: ## Run JavaScript unit tests
 .PHONY: web-build
 web-build: types ## Build the browser app into apps/web/dist (what Caddy serves)
 	@$(MSG) "Building the web client"
-	@yarn workspace web run build
+	@for name in INFLUX_ORG INFLUX_BUCKET; do \
+		value=$$(sed -n "s/^$$name=//p" $(DOCKER_ENV) 2>/dev/null \
+			| sed -E "s/^\"([^\"]*)\".*/\1/;t;s/^'([^']*)'.*/\1/;t;s/[[:space:]]+#.*//;s/[[:space:]]+$$//"); \
+		if [ -n "$$value" ]; then export "$$name=$$value"; fi; \
+	done; yarn workspace web run build
 	@$(OK) "Built apps/web/dist"
 
 .PHONY: web-start
@@ -355,7 +359,7 @@ check-stack-env: ## Verify docker/.env carries the Influx settings
 .PHONY: stack-up
 stack-up: check-stack-env web-build ## Build and start the web, telemetry and notification services
 	@$(MSG) "Starting the stack"
-	@$(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV) up -d --build --wait
+	@$(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV) up -d --build --wait --remove-orphans
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"

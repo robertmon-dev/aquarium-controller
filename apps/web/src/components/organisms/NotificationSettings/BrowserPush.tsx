@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { updatePushSubscription, type PushRegistration } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { Alert, Button } from "@/components/atoms";
@@ -9,12 +9,40 @@ function serialize(sub: PushSubscription): PushRegistration {
   return { channel: "web_push", endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth };
 }
 
-export function BrowserPush({ token }: { token: string }) {
+async function serverKey() {
+  const key = await fetch("/iron-vox/push/key");
+  if (!key.ok) throw new Error("Missing public key");
+  const encoded: string = await key.json();
+  return Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+}
+
+function madeWith(sub: PushSubscription, key: Uint8Array) {
+  const used = sub.options.applicationServerKey;
+  if (!used) return true;
+  const bytes = new Uint8Array(used);
+  return bytes.length === key.length && bytes.every((byte, index) => byte === key[index]);
+}
+
+function supportsPush() {
+  return window.isSecureContext && "PushManager" in window && "serviceWorker" in navigator && "Notification" in window;
+}
+
+export function BrowserPush({ token, available }: { token: string; available: boolean }) {
   const t = useT();
-  const [state, setState] = useState<"idle" | "pending" | "enabled" | "disabled" | "failed">("idle");
-  if (!window.isSecureContext || !("PushManager" in window) || !("serviceWorker" in navigator) || !("Notification" in window)) {
-    return <p>{t("notifications.browserUnavailable")}</p>;
-  }
+  const [state, setState] = useState<"idle" | "subscribed" | "pending" | "enabled" | "disabled" | "failed">("idle");
+  const supported = supportsPush();
+
+  useEffect(() => {
+    if (!supported) return;
+    navigator.serviceWorker.getRegistration()
+      .then((registration) => registration?.pushManager.getSubscription())
+      .then((sub) => {
+        if (sub) setState((current) => (current === "idle" ? "subscribed" : current));
+      })
+      .catch(() => setState("failed"));
+  }, [supported]);
+
+  if (!supported) return <p>{t("notifications.browserUnavailable")}</p>;
 
   async function change(enable: boolean) {
     setState("pending");
@@ -24,14 +52,14 @@ export function BrowserPush({ token }: { token: string }) {
       const registration = enable ? await navigator.serviceWorker.ready : await navigator.serviceWorker.getRegistration();
       const existing = await registration?.pushManager.getSubscription();
       if (enable && registration) {
+        const key = await serverKey();
         let sub = existing;
-        if (!sub) {
-          const key = await fetch("/iron-vox/push/key");
-          if (!key.ok) throw new Error("Missing public key");
-          const encoded: string = await key.json();
-          const bytes = Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-          sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+        if (sub && !madeWith(sub, key)) {
+          await updatePushSubscription("", token, serialize(sub), "DELETE");
+          await sub.unsubscribe();
+          sub = null;
         }
+        sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
         await updatePushSubscription("", token, serialize(sub), "PUT");
       } else if (existing) {
         await updatePushSubscription("", token, serialize(existing), "DELETE");
@@ -46,10 +74,10 @@ export function BrowserPush({ token }: { token: string }) {
   return (
     <>
       <div className="notification-settings__actions">
-        <Button type="button" disabled={!token || state === "pending"} onClick={() => void change(true)}>{t("notifications.enableBrowser")}</Button>
-        <Button type="button" variant="outline" disabled={!token || state === "pending"} onClick={() => void change(false)}>{t("notifications.disableBrowser")}</Button>
+        <Button type="button" disabled={!available || !token || state === "pending"} onClick={() => void change(true)}>{t("notifications.enableBrowser")}</Button>
+        <Button type="button" variant="outline" disabled={!available || !token || state === "pending"} onClick={() => void change(false)}>{t("notifications.disableBrowser")}</Button>
       </div>
-      {(state === "enabled" || state === "disabled") && <p role="status">{t(`notifications.${state}`)}</p>}
+      {(state === "subscribed" || state === "enabled" || state === "disabled") && <p role="status">{t(`notifications.${state}`)}</p>}
       {state === "failed" && <Alert variant="danger">{t("notifications.subscriptionFailed")}</Alert>}
     </>
   );

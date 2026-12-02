@@ -6,24 +6,30 @@ const preference = z.object({
   channel: z.enum(["email", "sms", "mobile_push", "web_push"]),
   enabled: z.boolean(),
 });
+const row = preference.extend({ available: z.boolean() });
 
 export type NotificationPreferenceDto = z.infer<typeof preference>;
+export type NotificationPreferenceRow = z.infer<typeof row>;
 
-export async function readNotificationPreferences(signal: AbortSignal) {
-  const response = await fetch(path, { signal, cache: "no-store" });
+export async function readNotificationPreferences(base: string, signal: AbortSignal) {
+  const response = await fetch(`${base}${path}`, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Could not read notification preferences");
-  return preference.array().parse(await response.json());
+  return row.array().parse(await response.json());
 }
 
-export async function setNotificationPreference(change: NotificationPreferenceDto, token: string) {
-  const response = await fetch(path, {
+export async function setNotificationPreference(
+  base: string,
+  { kind, channel, enabled }: NotificationPreferenceDto,
+  token: string,
+) {
+  const response = await fetch(`${base}${path}`, {
     method: "PATCH",
     redirect: "error",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(change),
+    body: JSON.stringify({ kind, channel, enabled }),
   });
   if (!response.ok) throw new NotificationSaveError(response.status);
   return preference.parse(await response.json());

@@ -1,7 +1,8 @@
 import { resolutionFor, type Resolution } from "./resolution";
 import { aggregateOf, type Aggregate, type ChartSpec } from "./series";
+import { BUCKET } from "./target";
 
-export const BUCKET = "aquarium";
+export { BUCKET };
 
 export interface HistoryWindow {
   start: string;

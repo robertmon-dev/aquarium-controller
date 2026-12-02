@@ -9,6 +9,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
 
+    define: {
+      __INFLUX_ORG__: JSON.stringify(env.INFLUX_ORG || "home"),
+      __INFLUX_BUCKET__: JSON.stringify(env.INFLUX_BUCKET || "aquarium"),
+    },
+
     resolve: {
       alias: { "@": path.resolve(import.meta.dirname, "./src") },
     },
