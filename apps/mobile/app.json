@@ -33,6 +33,7 @@
           "imageWidth": 76
         }
       ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-localization"
     ],

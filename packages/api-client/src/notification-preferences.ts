@@ -3,7 +3,7 @@ import { z } from "zod";
 const path = "/iron-vox/settings/notifications";
 const preference = z.object({
   kind: z.enum(["telemetry_missing", "telemetry_restored"]),
-  channel: z.literal("email"),
+  channel: z.enum(["email", "sms", "mobile_push", "web_push"]),
   enabled: z.boolean(),
 });
 

@@ -1,3 +1,4 @@
+import { MobilePush } from "@/components/organisms/MobilePush/MobilePush";
 import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { LanguageSwitcher } from "@/components/molecules";
@@ -29,6 +30,7 @@ export const DeviceSettingsPage = (): ReactNode => {
 
       {device && transport ? (
         <>
+          <MobilePush bearer={device.token} />
           <DeviceInfo device={device} transport={transport} />
           <CalibrationPanel transport={transport} />
           <Co2SettingsPanel transport={transport} />

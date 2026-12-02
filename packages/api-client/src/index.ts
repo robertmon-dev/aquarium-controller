@@ -61,3 +61,4 @@ export {
   setNotificationPreference,
   type NotificationPreferenceDto,
 } from "./notification-preferences";
+export { updatePushSubscription, type PushRegistration } from "./push-subscriptions";

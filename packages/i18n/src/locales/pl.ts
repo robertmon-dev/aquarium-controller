@@ -3,7 +3,20 @@ import type { en } from "./en";
 
 export const pl: DeepString<typeof en> = {
   notifications: {
-    title: "Powiadomienia e-mail",
+    title: "Powiadomienia",
+    email: "E-mail",
+    sms: "SMS",
+    mobile_push: "Push na telefon",
+    web_push: "Push w przeglądarce",
+    enableBrowser: "Włącz w tej przeglądarce",
+    disableBrowser: "Wyłącz w tej przeglądarce",
+    browserUnavailable: "Push wymaga HTTPS lub localhost i przeglądarki obsługującej powiadomienia.",
+    enabled: "Zarejestrowano urządzenie.",
+    disabled: "Wyrejestrowano urządzenie.",
+    subscriptionFailed: "Nie udało się zmienić subskrypcji. Sprawdź zgodę na powiadomienia i konfigurację stosu.",
+    enableMobile: "Zarejestruj ten telefon",
+    disableMobile: "Wyrejestruj ten telefon",
+    mobileUnavailable: "Ustaw adres stosu Iron Vox, aby zarejestrować ten telefon.",
     telemetry_missing: "Brak telemetrii przez 5 minut",
     telemetry_restored: "Powrót telemetrii",
     loading: "Wczytywanie ustawień powiadomień…",

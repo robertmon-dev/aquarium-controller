@@ -7,6 +7,7 @@ import {
 import { useT } from "@aquarium/i18n/use-locale";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card } from "@/components/atoms";
+import { BrowserPush } from "./BrowserPush";
 import "./NotificationSettings.scss";
 
 const queryKey = ["iron-vox", "notification-preferences"] as const;
@@ -39,15 +40,25 @@ export function NotificationSettings({ token }: { token: string }) {
           <Button type="button" onClick={() => void settings.refetch()}>{t("notifications.retry")}</Button>
         }>{t("notifications.loadFailed")}</Alert>
       )}
-      {settings.data?.map((row) => (
-        <label key={`${row.channel}-${row.kind}`}>
-          <input type="checkbox" checked={row.enabled}
-            disabled={!token || save.isPending || settings.isError}
-            onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
-          />
-          {t(`notifications.${row.kind}`)}
-        </label>
-      ))}
+      {(["email", "sms", "mobile_push", "web_push"] as const).map((channel) => {
+        const rows = settings.data?.filter((row) => row.channel === channel);
+        if (!rows?.length) return null;
+        return (
+          <fieldset key={channel}>
+            <legend>{t(`notifications.${channel}`)}</legend>
+            {rows.map((row) => (
+              <label key={row.kind}>
+                <input type="checkbox" checked={row.enabled}
+                  disabled={!token || save.isPending || settings.isError}
+                  onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
+                />
+                {t(`notifications.${row.kind}`)}
+              </label>
+            ))}
+            {channel === "web_push" && <BrowserPush token={token} />}
+          </fieldset>
+        );
+      })}
       {!token && <p>{t("notifications.needToken")}</p>}
       {save.isPending && <p role="status">{t("notifications.saving")}</p>}
       {save.isSuccess && <p role="status">{t("notifications.saved")}</p>}
