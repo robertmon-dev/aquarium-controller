@@ -38,6 +38,7 @@ fn start(source: SlowSource, sink: Sink, stop: CancellationToken) -> tokio::task
         max_c: 29.0,
         alert_after: Duration::ZERO,
         recovery_after: Duration::ZERO,
+        stall_after: Duration::from_secs(60),
     };
     let observer = Observer::new(thresholds, alarms);
     tokio::spawn(run(source, sink, observer, Duration::from_secs(30), stop))

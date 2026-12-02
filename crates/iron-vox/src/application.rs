@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use anyhow::Context;
 
-use crate::domain::{AlarmLimits, Alarms, Alert, Monitor, Thresholds};
+use crate::domain::{AlarmLimits, Alarms, Alert, Monitor, Reading, Telemetry, Thresholds};
 use crate::dto::Availability;
 use crate::ports::{Destinations, History, JobQueue, Notifications, TelemetrySource};
 
@@ -73,13 +73,16 @@ impl Observer {
         self.monitor = next;
         self.pending
             .extend(notice.map(|notice| Pending::from(Alert::from(notice))));
-        match current.and_then(|reading| reading.vitals) {
-            Some(vitals) => {
-                let (next, alerts) = self.alarms.observe(vitals, now, self.alarm_limits);
-                self.alarms = next;
-                self.pending.extend(alerts.into_iter().map(Pending::from));
-            }
-            None => self.alarms = self.alarms.interrupted(),
+        if let Some(Reading {
+            telemetry: Telemetry::Fresh { uptime_s },
+            vitals: Some(vitals),
+        }) = current
+        {
+            let (next, alerts) = self
+                .alarms
+                .observe(uptime_s, vitals, now, self.alarm_limits);
+            self.alarms = next;
+            self.pending.extend(alerts.into_iter().map(Pending::from));
         }
         if let Err(error) = self.flush(notifications).await {
             return Err(match reading {

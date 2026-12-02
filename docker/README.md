@@ -66,8 +66,9 @@ Iron Vox watches one of two sources:
   the alarms below. Give the controller a fixed address, for example with a DHCP
   reservation. InfluxDB history is unaffected.
 
-It raises "telemetry missing" when the source has failed, or InfluxDB has held
-no sample, for `OUTAGE_AFTER_S` (300 s).
+It raises "telemetry missing" when, for `OUTAGE_AFTER_S` (300 s), the source has
+failed, InfluxDB has held no sample, or every answer has carried the same
+`uptime_s`, as when the controller still serves HTTP but stopped sampling.
 
 It raises "telemetry restored" once new samples, each with a changed
 `uptime_s`, have kept arriving for `RECOVERY_AFTER_S` (120 s). A gap between
@@ -87,13 +88,17 @@ These need `DEVICE_URL`.
 | alarm | raised | cleared |
 | --- | --- | --- |
 | leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
-| water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s) | after `RECOVERY_AFTER_S` at least 0.3 °C inside the range, with every probe that was present still reporting |
+| water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s); no second message while the other probe already reports the same | once no probe is left in alarm, each after `RECOVERY_AFTER_S` at least 0.3 °C inside the range |
 | CO2 pH latch | each time the latch trips | no message |
 
-A failed poll restarts these waits. Alarms are a notification layer: the
-controller's own interlocks act without the stack, and nothing is sent while the
-stack or the network is down. An alarm still active when the observer restarts
-is sent again.
+A probe that disappears while in alarm holds back the all-clear, not new alarms
+from the other probe. Only answers with a new `uptime_s` count. A single failed
+poll does not restart the waits above; a gap between new samples longer than
+60 s or two poll intervals, whichever is greater, does.
+
+Alarms are a notification layer: the controller's own interlocks act without
+the stack, and nothing is sent while the stack or the network is down. An alarm
+still active when the observer restarts is sent again.
 
 The controller's answer is stored as received in the PostgreSQL table
 `telemetry_snapshots` (`observed_at`, `payload jsonb`) every `SNAPSHOT_EVERY_S`

@@ -155,7 +155,7 @@ impl ObserverSettings {
         let monitor = MonitorSettings {
             poll_interval,
             thresholds,
-            alarms: vars.alarm_limits(thresholds.recovery_after),
+            alarms: vars.alarm_limits(thresholds),
         };
         let delivery_attempts = vars.number("DELIVERY_ATTEMPTS", DEFAULT_DELIVERY_ATTEMPTS, 1);
         vars.finish()?;
@@ -332,7 +332,7 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
         }))
     }
 
-    fn alarm_limits(&mut self, recovery_after: Duration) -> AlarmLimits {
+    fn alarm_limits(&mut self, thresholds: Thresholds) -> AlarmLimits {
         let min_c = self.number("TEMP_MIN_C", DEFAULT_TEMP_MIN_C, 0.0);
         let max_c = self.number("TEMP_MAX_C", DEFAULT_TEMP_MAX_C, 0.0);
         if max_c - min_c < MIN_TEMP_SPAN_C {
@@ -344,7 +344,8 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
             min_c,
             max_c,
             alert_after: self.seconds("ALERT_AFTER_S", DEFAULT_ALERT_AFTER_S, 0),
-            recovery_after,
+            recovery_after: thresholds.recovery_after,
+            stall_after: thresholds.stall_after,
         }
     }
 

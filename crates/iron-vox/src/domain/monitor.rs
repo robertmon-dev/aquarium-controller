@@ -13,6 +13,7 @@ pub struct Thresholds {
 pub struct Monitor {
     missing: bool,
     failing_since: Option<Instant>,
+    sample: Option<(u64, Instant)>,
     recovery: Option<Recovery>,
 }
 
@@ -61,7 +62,12 @@ impl Monitor {
         let notice = match reading {
             Some(Telemetry::Fresh { uptime_s }) => {
                 self.failing_since = None;
-                self.recover(uptime_s, now, limits)
+                if self.frozen(uptime_s, now, limits) {
+                    self.recovery = None;
+                    self.lose()
+                } else {
+                    self.recover(uptime_s, now, limits)
+                }
             }
             Some(Telemetry::Missing) => {
                 self.failing_since = None;
@@ -79,6 +85,18 @@ impl Monitor {
             }
         };
         (self, notice)
+    }
+
+    fn frozen(&mut self, sample: u64, now: Instant, limits: Thresholds) -> bool {
+        match self.sample {
+            Some((last, since)) if last == sample => {
+                now.duration_since(since) >= limits.outage_after
+            }
+            _ => {
+                self.sample = Some((sample, now));
+                false
+            }
+        }
     }
 
     fn lose(&mut self) -> Option<Notice> {

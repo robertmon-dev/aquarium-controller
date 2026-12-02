@@ -75,6 +75,7 @@ fn observer_recovering_after(recovery_after: Duration) -> Observer {
         max_c: 29.0,
         alert_after: Duration::from_secs(60),
         recovery_after,
+        stall_after: Duration::from_secs(60),
     };
     Observer::new(thresholds, alarms)
 }
@@ -271,3 +272,5 @@ async fn queues_only_channels_that_have_a_worker() {
         [NotificationChannel::Sms]
     );
 }
+
+mod faults;

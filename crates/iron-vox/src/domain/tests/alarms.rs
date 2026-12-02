@@ -7,6 +7,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
     max_c: 29.0,
     alert_after: Duration::from_secs(60),
     recovery_after: Duration::from_secs(120),
+    stall_after: Duration::from_secs(60),
 };
 
 const CALM: Vitals = Vitals {
@@ -23,19 +24,18 @@ fn at_tank(tank_c: f32) -> Option<Vitals> {
     })
 }
 
-fn replay(readings: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
+fn replay(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
     let start = Instant::now();
     let mut alarms = Alarms::default();
     let mut raised = Vec::new();
-    for &(at, vitals) in readings {
-        match vitals {
-            Some(vitals) => {
-                let (next, alerts) =
-                    alarms.observe(vitals, start + Duration::from_secs(at), LIMITS);
-                alarms = next;
-                raised.extend(alerts.into_iter().map(|alert| (at, alert.notice)));
-            }
-            None => alarms = alarms.interrupted(),
+    for (step, &(from, vitals)) in script.iter().enumerate() {
+        let until = script.get(step + 1).map_or(from + 1, |next| next.0);
+        for at in (from..until).step_by(10) {
+            let Some(vitals) = vitals else { continue };
+            let now = start + Duration::from_secs(at);
+            let (next, alerts) = alarms.observe(at, vitals, now, LIMITS);
+            alarms = next;
+            raised.extend(alerts.into_iter().map(|alert| (at, alert.notice)));
         }
     }
     raised
@@ -120,15 +120,39 @@ fn losing_the_probe_that_alerted_is_not_a_recovery() {
 }
 
 #[test]
-fn a_failed_reading_restarts_the_wait() {
+fn a_long_silence_restarts_the_wait() {
     assert_eq!(
         replay(&[
             (0, at_tank(30.0)),
-            (30, None),
-            (60, at_tank(30.0)),
-            (119, at_tank(30.0))
+            (10, None),
+            (80, at_tank(30.0)),
+            (140, at_tank(30.0))
         ]),
-        []
+        [(140, Notice::TemperatureHigh)]
+    );
+}
+
+#[test]
+fn two_hot_probes_raise_one_alert_and_one_all_clear() {
+    let both = |tank_c, sump_c| {
+        Some(Vitals {
+            tank_c: Some(tank_c),
+            sump_c: Some(sump_c),
+            ..CALM
+        })
+    };
+    assert_eq!(
+        replay(&[
+            (0, both(30.0, 26.0)),
+            (30, both(30.0, 31.0)),
+            (200, both(26.0, 31.0)),
+            (400, both(26.0, 26.0)),
+            (520, both(26.0, 26.0)),
+        ]),
+        [
+            (60, Notice::TemperatureHigh),
+            (520, Notice::TemperatureNormal)
+        ]
     );
 }
 
@@ -147,11 +171,41 @@ fn every_new_ph_latch_alerts_once() {
 #[test]
 fn temperature_alerts_carry_the_offending_value() {
     let start = Instant::now();
-    let (alarms, _) = Alarms::default().observe(at_tank(30.4).unwrap(), start, LIMITS);
+    let (alarms, _) = Alarms::default().observe(0, at_tank(30.4).unwrap(), start, LIMITS);
     let (_, alerts) = alarms.observe(
+        60,
         at_tank(30.4).unwrap(),
         start + Duration::from_secs(60),
         LIMITS,
     );
     assert_eq!(alerts[0].message(), "Aquarium water is too warm: 30.4 C.");
+}
+
+#[test]
+fn a_probe_lost_while_hot_does_not_mute_the_other_one() {
+    let tank_only = |tank_c| {
+        Some(Vitals {
+            tank_c: Some(tank_c),
+            sump_c: None,
+            ..CALM
+        })
+    };
+    let both = Some(Vitals {
+        tank_c: Some(26.0),
+        sump_c: Some(30.0),
+        ..CALM
+    });
+    assert_eq!(
+        replay(&[
+            (0, both),
+            (60, both),
+            (70, tank_only(26.0)),
+            (900, tank_only(33.0)),
+            (960, tank_only(33.0)),
+        ]),
+        [
+            (60, Notice::TemperatureHigh),
+            (960, Notice::TemperatureHigh)
+        ]
+    );
 }
