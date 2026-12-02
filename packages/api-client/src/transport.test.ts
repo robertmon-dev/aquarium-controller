@@ -117,3 +117,20 @@ describe("request", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("the message of a refusal", () => {
+  const refusal = async (body: string) => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(body, { status: 503 }));
+    return (await rejection(request({ device, fetchImpl }, "/api/lighting/override"))).message;
+  };
+
+  it("is the reason the controller gave", async () => {
+    expect(await refusal("pump control is not running\n")).toBe("pump control is not running");
+  });
+
+  it("falls back to the status for an empty, long or markup answer", async () => {
+    for (const body of ["", "x".repeat(201), "<html>Bad gateway</html>"]) {
+      expect(await refusal(body)).toBe("device returned 503");
+    }
+  });
+});

@@ -35,6 +35,13 @@ export class ApiError extends Error {
   }
 }
 
+const MAX_REASON_LENGTH = 200;
+
+const explain = (status: number, detail: string): string =>
+  detail !== "" && detail.length <= MAX_REASON_LENGTH && !detail.startsWith("<")
+    ? detail
+    : `device returned ${status}`;
+
 export const request = async <T>(
   transport: Transport,
   path: ApiPath,
@@ -75,7 +82,7 @@ export const request = async <T>(
     const detail = (await response.text().catch(() => "")).trim();
     throw new ApiError(
       "status",
-      `device returned ${response.status}`,
+      explain(response.status, detail),
       response.status,
       detail,
     );
