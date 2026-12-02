@@ -2,7 +2,17 @@ import { z } from "zod";
 
 const path = "/iron-vox/settings/notifications";
 const preference = z.object({
-  kind: z.enum(["telemetry_missing", "telemetry_restored", "leak", "temperature", "ph_latch"]),
+  kind: z.enum([
+    "telemetry_missing",
+    "telemetry_restored",
+    "leak",
+    "temperature",
+    "ph_latch",
+    "heaters",
+    "water",
+    "automation",
+    "storage",
+  ]),
   channel: z.enum(["email", "sms", "mobile_push", "web_push"]),
   enabled: z.boolean(),
 });

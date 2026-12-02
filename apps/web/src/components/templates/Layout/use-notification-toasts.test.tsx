@@ -17,7 +17,7 @@ afterEach(() => {
 type Entry = NotificationInboxDto["items"][number];
 
 function entry(id: number, kind: Entry["kind"], status: Entry["status"] = "unread"): Entry {
-  return { id, kind, status, celsius: null, created_at_epoch_s: 1_750_000_000 };
+  return { id, kind, status, celsius: null, subject: null, created_at_epoch_s: 1_750_000_000 };
 }
 
 const inbox = (...items: Entry[]): NotificationInboxDto => ({ unread: items.length, items });
