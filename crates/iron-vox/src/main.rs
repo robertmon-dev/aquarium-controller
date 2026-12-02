@@ -32,6 +32,10 @@ fn required(name: &str) -> Result<String> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
+    if env::args().nth(1).as_deref() == Some("--version") {
+        println!("iron-vox {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let stop = CancellationToken::new();
     let service = run(stop.clone());
     tokio::pin!(service);

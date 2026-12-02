@@ -73,6 +73,11 @@ jobs:
           IRON_VOX_TEST_DATABASE_URL: postgres://postgres:settings-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: cargo test -p iron-vox -- --ignored
 
+      - name: Iron Vox image
+        run: |
+          docker build -t iron-vox:ci crates/iron-vox
+          docker run --rm iron-vox:ci --version
+
       - name: E2E (simulated aquarium)
         run: make test-e2e
 
