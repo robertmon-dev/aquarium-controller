@@ -6,6 +6,10 @@ use crate::domain::{Alert, Reading, Topic};
 use crate::dto::inbox::{InboxDto, InboxEntryDto, NotificationStatus};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
+pub trait Readiness {
+    fn ready(&self) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
 pub trait Preferences {
     fn load(&self) -> impl Future<Output = anyhow::Result<Vec<NotificationPreferenceDto>>> + Send;
     fn set(

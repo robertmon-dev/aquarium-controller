@@ -21,6 +21,7 @@ ENV_FILE ?= .env
 DOCKER_DIR    := docker
 DOCKER_ENV    := $(DOCKER_DIR)/.env
 COMPOSE       := docker compose -f $(DOCKER_DIR)/compose.yml --project-directory $(DOCKER_DIR)
+COMPOSE_ENV    = $(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV)
 LOAD_ENV = if [ -f $(ENV_FILE) ]; then while IFS='=' read -r k v; do case "$$k" in ''|'\#'*) continue ;; *) export "$$k=$$v" ;; esac; done < $(ENV_FILE); fi;
 
 # ------------------------------------------------------------------------------
@@ -169,9 +170,9 @@ erase-nvs: check-port ## Erase only the NVS partition (settings, calibration, pu
 # ==============================================================================
 
 .PHONY: test
-test: ## Run host tests for aquarium-core and Iron Vox
-	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox)"
-	@cargo test -p $(CORE_CRATE) -p iron-vox
+test: ## Run host tests for aquarium-core, Iron Vox and Iron Guard
+	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox, iron-guard)"
+	@cargo test -p $(CORE_CRATE) -p iron-vox -p iron-guard
 
 .PHONY: test-e2e
 test-e2e: ## Run the simulated-aquarium end-to-end pump tests
@@ -363,6 +364,26 @@ stack-up: check-stack-env web-build ## Build and start the web, telemetry and no
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"
+
+backup-init: ## Create the backup repository (needs RESTIC_PASSWORD and a destination)
+	@grep -qE '^RESTIC_PASSWORD=.+' $(DOCKER_ENV) || { $(ERR) "RESTIC_PASSWORD is empty in $(DOCKER_ENV)"; exit 1; }
+	@grep -qE '^(BACKUP_DIR|RESTIC_REPOSITORY)=.+' $(DOCKER_ENV) \
+		|| { $(ERR) "set BACKUP_DIR or RESTIC_REPOSITORY in $(DOCKER_ENV)"; exit 1; }
+	@$(COMPOSE_ENV) run --rm --build iron-guard init
+
+backup: ## Take one backup now
+	@$(COMPOSE_ENV) exec -T iron-guard iron-guard backup
+
+backup-list: ## List the stored backups
+	@$(COMPOSE_ENV) exec -T iron-guard iron-guard list
+
+restore: ## Overwrite both databases from a backup: make restore SNAPSHOT=<id|latest> CONFIRM=yes
+	@test -n "$(SNAPSHOT)" || { $(ERR) "SNAPSHOT is missing, see make backup-list"; exit 1; }
+	@test "$(CONFIRM)" = yes || { $(ERR) "restore overwrites both databases; add CONFIRM=yes"; exit 1; }
+	@$(COMPOSE_ENV) stop iron-vox worker
+	@$(COMPOSE_ENV) run --rm iron-guard restore $(SNAPSHOT) --confirm
+	@$(COMPOSE_ENV) up -d iron-vox worker
+	@$(OK) "Restored $(SNAPSHOT)"
 
 .PHONY: stack-down
 stack-down: ## Stop the stack, keeping the Influx data

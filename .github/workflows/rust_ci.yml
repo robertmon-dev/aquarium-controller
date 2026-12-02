@@ -62,7 +62,7 @@ jobs:
         run: cargo fmt --all -- --check --color always
 
       - name: Clippy (host)
-        run: cargo clippy -p aquarium-core -p iron-vox --all-targets -- -D warnings
+        run: cargo clippy -p aquarium-core -p iron-vox -p iron-guard --all-targets -- -D warnings
 
       - name: Host tests
         run: make test
@@ -77,6 +77,11 @@ jobs:
         run: |
           docker build -t iron-vox:ci crates/iron-vox
           docker run --rm iron-vox:ci --version
+
+      - name: Iron Guard image
+        run: |
+          docker build -t iron-guard:ci crates/iron-guard
+          docker run --rm iron-guard:ci --version
 
       - name: E2E (simulated aquarium)
         run: make test-e2e

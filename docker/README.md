@@ -261,3 +261,60 @@ Responses are CRLF-terminated.
 notifications, notification preferences, push subscriptions, telemetry history
 and the Influx setup, so the next start re-bootstraps and every Influx token has
 to be recreated. To keep the data, use `make stack-down`.
+
+## Health checks
+
+Both services answer two probes, for Kubernetes or anything else that watches
+them. Caddy does not forward them.
+
+| service | port | `/readyz` is 200 when |
+| --- | --- | --- |
+| `iron-vox` | 8081 | PostgreSQL answers within 2 s |
+| `worker` | 8083 | every worker listed in `WORKERS` has started |
+| `iron-guard` | 8082 | the process serves; a failing backup does not change it |
+
+`/healthz` is 200 whenever the process serves, whatever its dependencies do, so
+a database outage never causes restarts. `iron-vox` listens only once it has
+reached PostgreSQL, so give it a startup probe. A `worker` that loses Redis
+after starting stays ready.
+
+## Backups
+
+`iron-guard` copies PostgreSQL (`pg_dump`) and InfluxDB (`influx backup`) into a
+[restic](https://restic.net) repository, which encrypts and deduplicates them.
+It is off while `RESTIC_PASSWORD` is empty. Redis is not copied: alerts it has
+not taken yet are in PostgreSQL. `docker/.env` is not copied either; keep your
+own safe copy of it, with its VAPID keys.
+
+1. In `docker/.env` set `RESTIC_PASSWORD`, and `BACKUP_DIR` to an existing
+   directory on a different disk than Docker, or `RESTIC_REPOSITORY` to an
+   `s3:` or `b2:` repository with its keys. Keep the password somewhere else
+   too: without it the backups cannot be read.
+2. `make backup-init` creates the repository. The guard never does this on its
+   own, so an unmounted disk makes backups fail instead of filling another one.
+3. `make stack-up`. A backup is taken at once and then every `BACKUP_EVERY_H`
+   (24) hours; a failed one is retried after an hour.
+
+| command | does |
+| --- | --- |
+| `make backup` | one backup now |
+| `make backup-list` | the stored backups |
+| `make restore SNAPSHOT=<id or latest> CONFIRM=yes` | overwrites both databases |
+
+`BACKUP_KEEP_DAILY` (7) and `BACKUP_KEEP_WEEKLY` (4) set what is kept. A backup
+needs `WORK_MIN_FREE_MB` (500) free for its working files.
+
+`GET /iron-guard/status` returns `configured`, `last_success_epoch_s`,
+`last_attempt_epoch_s`, `snapshots` and `last_failure`: `space`,
+`postgres_dump`, `influx_dump`, `repository`, `retention` or `null`. Details are
+in `docker compose logs iron-guard`. Nothing alerts on a failing backup yet.
+
+### Restoring on a new machine
+
+`make restore` stops `iron-vox` and `worker`, restores PostgreSQL over the
+existing tables and replaces InfluxDB, including its organisation and tokens, so
+use the same `docker/.env`. It refuses while InfluxDB holds points older than an
+hour: remove the `influx-data` and `influx-config` volumes first, start the
+stack, and restore before an hour of new telemetry has arrived. If a restore
+fails, `iron-vox` and `worker` stay stopped.
+

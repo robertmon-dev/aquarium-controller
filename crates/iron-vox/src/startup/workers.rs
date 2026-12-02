@@ -2,8 +2,10 @@ use anyhow::Result;
 use bullmq::options::RedisConnectionOptions;
 use reqwest::Client;
 use sqlx::postgres::PgConnectOptions;
+use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
+use crate::adapters::inbound::health_http::{self, Started};
 use crate::adapters::inbound::worker::{self, Running};
 use crate::adapters::outbound::{
     postgres::PostgresPreferences, push::Push, sendgrid::SendGrid, twilio::Twilio,
@@ -13,6 +15,36 @@ use crate::ports::Delivery;
 use crate::settings::{MailSettings, PushSettings, SmsSettings, WorkerSettings};
 
 pub async fn run(settings: WorkerSettings, client: Client, stop: CancellationToken) -> Result<()> {
+    let listener = TcpListener::bind(settings.health_listen).await?;
+    serve(listener, settings, client, stop).await
+}
+
+async fn serve(
+    listener: TcpListener,
+    settings: WorkerSettings,
+    client: Client,
+    stop: CancellationToken,
+) -> Result<()> {
+    let ready = Started::default();
+    let closing = CancellationToken::new();
+    let health = axum::serve(listener, health_http::router(ready.clone()))
+        .with_graceful_shutdown(closing.clone().cancelled_owned());
+    let work = async {
+        let result = deliver(settings, client, stop, ready).await;
+        closing.cancel();
+        result
+    };
+    let (served, worked) = tokio::join!(async { health.await }, work);
+    worked?;
+    Ok(served?)
+}
+
+async fn deliver(
+    settings: WorkerSettings,
+    client: Client,
+    stop: CancellationToken,
+    ready: Started,
+) -> Result<()> {
     let mut running = Vec::new();
     let started = stop
         .run_until_cancelled(start_all(settings, client, &mut running))
@@ -26,8 +58,11 @@ pub async fn run(settings: WorkerSettings, client: Client, stop: CancellationTok
         }
         return Err(error);
     }
-    if started.is_some() && running.is_empty() {
-        eprintln!("Iron Vox: WORKERS is empty, nothing to deliver");
+    if started.is_some() {
+        ready.mark();
+        if running.is_empty() {
+            eprintln!("Iron Vox: WORKERS is empty, nothing to deliver");
+        }
     }
     worker::run_until_shutdown(running, stop).await
 }
@@ -128,3 +163,6 @@ async fn pusher(settings: PushSettings, client: Client) -> Result<(Push, usize)>
     };
     Ok((push, settings.concurrency))
 }
+
+#[cfg(test)]
+mod tests;

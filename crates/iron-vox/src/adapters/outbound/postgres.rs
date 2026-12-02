@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::domain::{Alert, Topic};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
-use crate::ports::{Destinations, Preferences};
+use crate::ports::{Destinations, Preferences, Readiness};
 
 #[derive(Clone)]
 pub struct PostgresPreferences(pub(super) PgPool);
@@ -17,6 +17,13 @@ impl PostgresPreferences {
             .await?;
         sqlx::migrate!().run(&pool).await?;
         Ok(Self(pool))
+    }
+}
+
+impl Readiness for PostgresPreferences {
+    async fn ready(&self) -> anyhow::Result<()> {
+        sqlx::query("SELECT 1").execute(&self.0).await?;
+        Ok(())
     }
 }
 
