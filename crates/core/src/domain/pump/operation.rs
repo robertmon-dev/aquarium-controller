@@ -100,7 +100,11 @@ pub struct OperationRecord {
 
 impl OperationRecord {
     pub fn graded(mut self, flows: FlowRates, sump_low: bool) -> Self {
-        if self.kind != OperationKind::WaterChange || self.result != OperationResult::Completed {
+        let refill_ended = matches!(
+            self.result,
+            OperationResult::Completed | OperationResult::SumpFull | OperationResult::Overflow
+        );
+        if self.kind != OperationKind::WaterChange || !refill_ended {
             return self;
         }
 
@@ -109,10 +113,11 @@ impl OperationRecord {
                 u64::from(self.refill_ran_s) * u64::from(makeup) * 100
                     < MIN_REFILL_SHARE_PCT * u64::from(self.drain_ran_s) * u64::from(drain)
             }
-            _ => false,
+            _ => self.refill_ran_s == 0 && self.drain_ran_s > 0,
         };
+        let dry = sump_low && self.result != OperationResult::Overflow;
 
-        if short || sump_low {
+        if short || dry {
             self.result = OperationResult::Incomplete;
         }
 

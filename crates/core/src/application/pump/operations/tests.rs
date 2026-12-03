@@ -278,33 +278,38 @@ fn a_water_change_that_refilled_too_little_is_recorded_incomplete() {
 }
 
 #[test]
-fn a_water_change_that_stopped_on_the_full_sump_is_not_graded() {
-    let mut rig = Rig::new();
-    configure_flows(&rig.service);
-    let healthy = healthy();
-    let full = full_sump();
+fn a_water_change_that_stopped_on_the_full_sump_too_early_is_incomplete() {
+    for (refilled_s, result) in [
+        (2, OperationResult::Incomplete),
+        (20, OperationResult::SumpFull),
+    ] {
+        let mut rig = Rig::new();
+        configure_flows(&rig.service);
+        let healthy = healthy();
+        let full = full_sump();
 
-    rig.tick(Some(&healthy));
-    rig.service
-        .start_water_change(WaterChangePlan {
-            drain_s: 10,
-            settle_s: 0,
-            refill_s: 60,
-        })
-        .expect("idle");
-    rig.tick(Some(&healthy));
-    rig.run(11, Some(&healthy));
-    assert_eq!(
-        rig.service.status().operation.state,
-        OperationState::Refilling
-    );
+        rig.tick(Some(&healthy));
+        rig.service
+            .start_water_change(WaterChangePlan {
+                drain_s: 10,
+                settle_s: 0,
+                refill_s: 60,
+            })
+            .expect("idle");
+        rig.tick(Some(&healthy));
+        rig.run(11, Some(&healthy));
+        assert_eq!(
+            rig.service.status().operation.state,
+            OperationState::Refilling
+        );
 
-    rig.run(2, Some(&healthy));
-    rig.run(1, Some(&full));
+        rig.run(refilled_s, Some(&healthy));
+        rig.run(1, Some(&full));
 
-    let record = rig.service.status().last_water_change.expect("recorded");
-    assert_eq!(record.refill_ran_s, 3);
-    assert_eq!(record.result, OperationResult::SumpFull);
+        let record = rig.service.status().last_water_change.expect("recorded");
+        assert_eq!(u64::from(record.refill_ran_s), refilled_s + 1);
+        assert_eq!(record.result, result);
+    }
 }
 
 #[test]

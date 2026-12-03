@@ -187,12 +187,12 @@ async fn a_dead_return_pump_never_arms_the_refill_at_the_return_level() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_dead_return_pump_under_a_high_stop_hides_any_drain_in_the_sump() {
+async fn a_dead_return_pump_under_a_high_stop_is_graded_incomplete() {
     LocalSet::new()
         .run_until(async {
             for (drain_s, expected) in [
-                (PLAN.drain_s, OperationResult::SumpFull),
-                (200, OperationResult::SumpFull),
+                (PLAN.drain_s, OperationResult::Incomplete),
+                (200, OperationResult::Incomplete),
             ] {
                 let sim = start_stopping_at(Some(PumpId::Return), "sump_mechanical").await;
                 let record = water_change_with(&sim, WaterChangePlan { drain_s, ..PLAN }).await;

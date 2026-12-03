@@ -423,7 +423,7 @@ async fn return_level_long_drain_is_bounded_by_the_drain_intake() {
     LocalSet::new()
         .run_until(async {
             let layout = Layout::REAL.with_reservoir(200.0);
-            let exchange = water_change_exchange(layout, 600, OperationResult::SumpFull).await;
+            let exchange = water_change_exchange(layout, 600, OperationResult::Incomplete).await;
 
             let reachable_l = layout.tank_weir_l - layout.weir_skim_l - layout.drain_intake_l;
             assert_near(exchange.drained_l, reachable_l, LITRES_TOL, "drained");
@@ -1004,7 +1004,7 @@ async fn real_layout_faulty_or_stuck_dry_reserve_sensor_refuses_a_top_off() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn return_level_blocked_weir_ends_the_refill_with_overflow() {
+async fn return_level_blocked_weir_ends_the_short_refill_as_incomplete() {
     LocalSet::new()
         .run_until(async {
             let layout = Layout::REAL;
@@ -1017,7 +1017,7 @@ async fn return_level_blocked_weir_ends_the_refill_with_overflow() {
             sim.water().weir_blocked = true;
 
             let record = finish(&sim).await;
-            assert_eq!(record.result, OperationResult::Overflow);
+            assert_eq!(record.result, OperationResult::Incomplete);
             assert_balanced(&sim);
             sim.run_for(secs(10)).await;
 
