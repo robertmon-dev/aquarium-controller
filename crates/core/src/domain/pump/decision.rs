@@ -142,6 +142,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         None if input.drain_history_unknown => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
+        None if input.return_locked_out => ChannelDecision::blocked(Blocker::SumpLow),
         Some(_) if matches!(input.phase, Some(Phase::Draining | Phase::Settling)) => {
             ChannelDecision::blocked(Blocker::WaterChange)
         }

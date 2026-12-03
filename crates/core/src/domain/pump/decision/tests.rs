@@ -109,6 +109,18 @@ fn the_restart_lockout_keeps_return_off() {
 }
 
 #[test]
+fn the_restart_lockout_holds_through_a_gap_in_the_readings() {
+    let decisions = decide(DecisionInput {
+        return_locked_out: true,
+        ..input(None)
+    });
+
+    assert_eq!(state(decisions), [false, false, false, false]);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SumpLow));
+    assert_eq!(state(decide(input(None))), [true, true, false, false]);
+}
+
+#[test]
 fn overrides_switch_return_and_uv_off_without_a_blocker() {
     let return_off = decide(DecisionInput {
         return_forced_off: true,
