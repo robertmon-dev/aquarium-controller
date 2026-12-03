@@ -2,13 +2,15 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::hold::BLIND_RETURN_HOLD;
 use super::service::PumpService;
 use super::state::{Activity, LevelInput, Output, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{
     resume_verdict, Blocker, ChannelFault, LevelConditions, Phase, PumpId, ResumeVerdict, Step,
     Supervision,
 };
-use crate::ports::outbound::{Clock, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RecordOutcome {
@@ -23,6 +25,7 @@ pub struct Observation {
     pub(super) uv_forced_off: bool,
     pub(super) supervision_unavailable: bool,
     pub(super) checkpoint_failed: bool,
+    pub(super) drain_history_unknown: bool,
     pub(super) changed: bool,
 }
 
@@ -187,7 +190,13 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             changed = true;
         }
 
+        let records = self.records();
+        let drain_history_unknown = self.clock.uptime_seconds() < BLIND_RETURN_HOLD.as_secs()
+            && [PumpRecord::Checkpoint, PumpRecord::LastOperations]
+                .iter()
+                .any(|&record| records.get(record) != RecordStatus::Stored);
         Observation {
+            drain_history_unknown,
             flood_locked: state.flood.latched,
             phase: state.phase(),
             return_forced_off,

@@ -351,3 +351,69 @@ fn a_refused_return_hold_write_is_retried() {
         Some(&b"true"[..])
     );
 }
+
+#[test]
+fn an_undated_aborted_drain_is_recent_after_reboot_and_clock_sync() {
+    let mut rig = Rig::build(Arc::default(), TestClock::unsynced(), None);
+    abort_a_water_change(&mut rig);
+    assert_eq!(
+        rig.service.status().last_water_change.unwrap().finished_at,
+        None
+    );
+
+    let mut restarted = Rig::build(rig.store, TestClock::unsynced(), None);
+    restarted.tick(Some(&healthy()));
+    restarted.clock.set_epoch(Some(EPOCH));
+    restarted.run(1, None);
+    assert!(restarted.service.status().return_held_after_drain);
+    assert!(!restarted.pins()[PumpId::Return.index()]);
+
+    restarted.run(1, Some(&healthy()));
+    restarted.clock.advance(1800);
+    restarted.run(1, None);
+    assert!(restarted.pins()[PumpId::Return.index()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn blind_boot_waits_for_the_checkpoint_before_releasing_circulation() {
+    for interrupted in [false, true] {
+        let store = Arc::new(VolatilePumpStore::default());
+        if interrupted {
+            seed_checkpoint(&store, interrupted_drain(EPOCH - 20), Some(EPOCH - 10));
+        }
+        store.fail_reads(PumpRecord::Checkpoint, true);
+        let mut rig = Rig::build(Arc::clone(&store), TestClock::unsynced(), None);
+        rig.tick(None);
+        assert_eq!(rig.pins(), [false; 4]);
+        assert_eq!(
+            rig.service.status().channels.return_pump.blocked_by,
+            Some(Blocker::StorageUnavailable)
+        );
+
+        store.fail_reads(PumpRecord::Checkpoint, false);
+        tokio::time::advance(Duration::from_secs(11)).await;
+        rig.run(2, None);
+        assert_eq!(rig.pins()[PumpId::Return.index()], !interrupted);
+        assert_eq!(rig.service.status().return_held_after_drain, interrupted);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn unknown_drain_history_holds_circulation_only_through_the_boot_window() {
+    for record in [PumpRecord::Checkpoint, PumpRecord::LastOperations] {
+        let store = Arc::new(VolatilePumpStore::default());
+        store.put(record, b"not json".to_vec());
+        let mut rig = Rig::build(Arc::clone(&store), TestClock::unsynced(), None);
+        rig.run(2, None);
+        assert_eq!(rig.pins(), [false; 4], "{record:?}");
+        assert_eq!(
+            rig.service.status().channels.return_pump.blocked_by,
+            Some(Blocker::StorageUnavailable),
+            "{record:?}"
+        );
+
+        rig.clock.advance(1800);
+        rig.run(1, None);
+        assert!(rig.pins()[PumpId::Return.index()], "{record:?}");
+    }
+}

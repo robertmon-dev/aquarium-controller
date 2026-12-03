@@ -128,6 +128,7 @@ pub struct DecisionInput {
     pub return_held_after_drain: bool,
     pub supervision_unavailable: bool,
     pub checkpoint_failed: bool,
+    pub drain_history_unknown: bool,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -137,6 +138,9 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
     let return_pump = match input.levels {
         _ if input.return_held_after_drain => {
             ChannelDecision::blocked(Blocker::LevelsUnavailableAfterDrain)
+        }
+        None if input.drain_history_unknown => {
+            ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
         Some(_) if matches!(input.phase, Some(Phase::Draining | Phase::Settling)) => {
             ChannelDecision::blocked(Blocker::WaterChange)
