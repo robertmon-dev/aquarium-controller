@@ -5,6 +5,7 @@ use super::settings::{FlowRates, WaterChangePlan};
 
 pub const REFILL_TIMEOUT_GRACE_S: u32 = 300;
 pub const MIN_REFILL_SHARE_PCT: u64 = 70;
+pub const DOUBT_LIMIT_S: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -151,6 +152,9 @@ pub struct Operation {
 
     #[serde(skip)]
     pub refill_armed: bool,
+
+    #[serde(skip)]
+    pub doubt_ms: u64,
 }
 
 pub const fn refill_timeout_s(refill_s: u32) -> u32 {
@@ -180,6 +184,7 @@ impl Operation {
             drain_switched: false,
             drain_wall_ms: 0,
             refill_armed: false,
+            doubt_ms: 0,
         }
     }
 
@@ -199,11 +204,19 @@ impl Operation {
     }
 
     pub fn advance(&mut self, ran_ms: u64, wall_ms: u64, levels: Option<LevelConditions>) -> Step {
+        let slot = self.phase.index();
         let Some(levels) = levels else {
-            return Step::Finished(OperationResult::Aborted);
+            match self.phase {
+                Phase::Draining => self.drain_wall_ms += wall_ms,
+                Phase::Refilling => self.refill_wall_ms += wall_ms,
+                Phase::Settling => {}
+            }
+            if self.phase != Phase::Settling {
+                self.ran_ms[slot] += ran_ms;
+            }
+            return self.doubt(wall_ms, OperationResult::Aborted);
         };
 
-        let slot = self.phase.index();
         self.ran_ms[slot] += ran_ms;
         let done = self.ran_ms[slot] >= u64::from(self.plan.target_s(self.phase)) * 1000;
 
@@ -221,6 +234,19 @@ impl Operation {
         let drain_timed_out =
             self.drain_wall_ms > u64::from(phase_timeout_s(self.plan.drain_s)) * 1000;
 
+        let doubted = match self.phase {
+            Phase::Refilling if levels.reservoir_empty => Some(OperationResult::ReservoirEmpty),
+            Phase::Refilling if levels.tank_overflow && !levels.high_unconfirmed => None,
+            Phase::Refilling if levels.refill_stop_implausible => Some(OperationResult::Aborted),
+            Phase::Refilling if levels.sump_full && self.refill_may_end() => None,
+            Phase::Refilling if levels.high_unconfirmed => Some(OperationResult::Overflow),
+            _ => None,
+        };
+        if let Some(result) = doubted {
+            return self.doubt(wall_ms, result);
+        }
+        self.doubt_ms = 0;
+
         match self.phase {
             Phase::Draining if done => {
                 self.phase = Phase::Settling;
@@ -233,17 +259,8 @@ impl Operation {
                 self.refill_armed = false;
                 Step::PhaseChanged
             }
-            Phase::Refilling if levels.reservoir_empty => {
-                Step::Finished(OperationResult::ReservoirEmpty)
-            }
             Phase::Refilling if levels.tank_overflow => Step::Finished(OperationResult::Overflow),
-            Phase::Refilling if levels.refill_stop_implausible => {
-                Step::Finished(OperationResult::Aborted)
-            }
-            Phase::Refilling
-                if levels.sump_full
-                    && (self.plan.kind == OperationKind::TopOff || self.refill_armed) =>
-            {
+            Phase::Refilling if levels.sump_full && self.refill_may_end() => {
                 Step::Finished(OperationResult::SumpFull)
             }
             Phase::Refilling if levels.sump_high => Step::Finished(OperationResult::Overflow),
@@ -253,7 +270,21 @@ impl Operation {
         }
     }
 
+    fn refill_may_end(&self) -> bool {
+        self.plan.kind == OperationKind::TopOff || self.refill_armed
+    }
+
+    fn doubt(&mut self, wall_ms: u64, result: OperationResult) -> Step {
+        self.doubt_ms += wall_ms;
+        if self.doubt_ms >= u64::from(DOUBT_LIMIT_S) * 1000 {
+            Step::Finished(result)
+        } else {
+            Step::Continue
+        }
+    }
+
     pub(crate) fn wait_for_drain_off(&mut self, elapsed_ms: u64, drain_on: bool) -> Step {
+        self.doubt_ms = 0;
         self.ran_ms[Phase::Settling.index()] = 0;
         if drain_on {
             self.ran_ms[Phase::Draining.index()] += elapsed_ms;

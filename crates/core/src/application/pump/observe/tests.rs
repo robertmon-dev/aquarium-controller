@@ -6,7 +6,7 @@ use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
 use crate::domain::pump::{
     Blocker, ChannelFault, Checkpoint, OperationResult, OperationState, OperationStatus, PumpId,
-    WaterChangePlan,
+    WaterChangePlan, DOUBT_LIMIT_S,
 };
 use crate::domain::water::{WaterLevelRole, WaterLevelState};
 use crate::ports::inbound::PumpControl;
@@ -126,6 +126,10 @@ fn losing_the_level_sensors_aborts_a_water_change() {
     rig.run(1, Some(&healthy));
     rig.run(1, None);
 
+    assert_eq!(rig.pins(), [false, false, false, false]);
+    assert_eq!(rig.service.status().last_water_change, None);
+
+    rig.run(u64::from(DOUBT_LIMIT_S), None);
     assert_eq!(rig.pins(), [false, false, false, false]);
     assert_eq!(
         rig.service
@@ -248,6 +252,9 @@ fn an_empty_reservoir_stops_the_refill() {
 
     rig.run(1, Some(&empty_reservoir));
     assert!(!rig.pins()[2]);
+    assert_eq!(rig.service.status().last_top_off, None);
+
+    rig.run(u64::from(DOUBT_LIMIT_S), Some(&empty_reservoir));
     assert_eq!(
         rig.service
             .status()
@@ -357,6 +364,8 @@ fn a_contradicted_refill_stop_aborts_the_change_and_preserves_the_blind_return_h
     levels.sensors[WaterLevelRole::SumpPump.index()].state = WaterLevelState::Dry;
     rig.run(1, Some(&levels));
     assert!(!rig.pins()[PumpId::Makeup.index()]);
+
+    rig.run(u64::from(DOUBT_LIMIT_S), Some(&levels));
     let record = rig.service.status().last_water_change.unwrap();
     assert_eq!(record.result, OperationResult::Aborted);
 

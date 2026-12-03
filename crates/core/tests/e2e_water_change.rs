@@ -9,7 +9,7 @@ use tokio::task::LocalSet;
 
 use aquarium_core::domain::pump::{
     Blocker, OperationKind, OperationRecord, OperationResult, OperationState, PumpId, PumpSettings,
-    PumpsStatus,
+    PumpsStatus, DOUBT_LIMIT_S,
 };
 use aquarium_core::domain::water::WaterLevelRole;
 
@@ -942,6 +942,8 @@ async fn return_level_level_outage_aborts_the_drain_and_holds_the_return_until_l
             sim.run_for(secs(5)).await;
             assert!(!sim.water().pump_on(PumpId::Return));
             assert!(sim.status().await.return_held_after_drain);
+            sim.run_for(secs(u64::from(DOUBT_LIMIT_S))).await;
+            assert_eq!(sim.status().await.operation.state, OperationState::Idle);
             let restored_at = {
                 let mut water = sim.water();
                 water.outage = false;
@@ -969,6 +971,30 @@ async fn return_level_level_outage_aborts_the_drain_and_holds_the_return_until_l
                 restarted - restored_at
             );
             assert_eq!(water.return_dry_s, 0.0);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn return_level_short_level_outage_only_pauses_the_drain() {
+    LocalSet::new()
+        .run_until(async {
+            let sim = Sim::start(Layout::REAL).await;
+            configure(&sim, Some("sump_return_level")).await;
+            start_water_change(&sim, 60, 30, 750).await;
+            sim.run_until(LONG, "5 s of drain", |status, _| {
+                status.operation.drain_ran_s >= 5
+            })
+            .await;
+
+            sim.water().outage = true;
+            sim.run_for(secs(10)).await;
+            assert!(!sim.water().pump_on(PumpId::Drain));
+            sim.water().outage = false;
+
+            let record = finish(&sim).await;
+            assert_eq!(record.result, OperationResult::SumpFull);
+            assert_eq!(record.drain_ran_s, 60);
         })
         .await;
 }

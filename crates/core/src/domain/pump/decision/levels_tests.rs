@@ -57,6 +57,7 @@ fn level_conditions_treat_faulty_sensors_as_dangerous() {
             sump_full: false,
             refill_stop_implausible: false,
             sump_high: false,
+            high_unconfirmed: true,
         }
     );
 }
@@ -174,9 +175,26 @@ fn the_flood_sensors_report_a_high_sump() {
             levels,
             LevelConditions {
                 sump_high: true,
+                high_unconfirmed: !faulty.is_empty(),
                 ..HEALTHY
             },
             "wet {wet:?} faulty {faulty:?}"
         );
     }
+}
+
+#[test]
+fn an_overflow_read_only_from_faulty_sensors_is_unconfirmed() {
+    let faulty = snapshot(&[], &[WaterLevelRole::SumpBiological]);
+    let levels = LevelConditions::from_snapshot(&faulty, None);
+    assert!(levels.sump_high && levels.high_unconfirmed);
+
+    let wet = snapshot(
+        &[WaterLevelRole::MainTank],
+        &[WaterLevelRole::SumpBiological],
+    );
+    let levels = LevelConditions::from_snapshot(&wet, None);
+    assert!(levels.tank_overflow && !levels.high_unconfirmed);
+
+    assert!(!LevelConditions::from_snapshot(&snapshot(&[], &[]), None).high_unconfirmed);
 }

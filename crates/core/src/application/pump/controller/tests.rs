@@ -8,7 +8,7 @@ use tokio::task::LocalSet;
 use crate::adapters::outbound::memory::{InMemoryWaterLevelStore, VolatilePumpStore};
 use crate::application::pump::fixtures::*;
 use crate::application::pump::{pump_loop, PumpController, PumpTiming};
-use crate::domain::pump::{Blocker, ChannelFault, OperationResult, PumpId};
+use crate::domain::pump::{Blocker, ChannelFault, OperationResult, PumpId, DOUBT_LIMIT_S};
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::inbound::{PumpControl, StartError};
 use crate::ports::outbound::{LevelSample, PumpStatusSource, WaterLevelSink};
@@ -270,7 +270,9 @@ fn an_unplugged_harness_is_treated_as_missing_levels() {
     assert!(suspect(&rig));
     assert!(rig.service.pump_telemetry().level_sensors_suspect);
     assert_eq!(rig.pins(), [true, true, false, false]);
+    assert_eq!(rig.service.status().last_top_off, None);
 
+    rig.run(u64::from(DOUBT_LIMIT_S), Some(&unplugged));
     let status = rig.service.status();
     assert_eq!(
         status.last_top_off.map(|record| record.result),

@@ -26,6 +26,7 @@ pub(super) const HEALTHY: LevelConditions = LevelConditions {
     sump_full: false,
     refill_stop_implausible: false,
     sump_high: false,
+    high_unconfirmed: false,
 };
 
 pub(super) const PLAN: WaterChangePlan = WaterChangePlan {

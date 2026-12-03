@@ -17,7 +17,7 @@ pub use decision::{
 pub use operation::{
     litres, phase_timeout_s, refill_timeout_s, resume_verdict, Checkpoint, LastOperations,
     Operation, OperationEvent, OperationKind, OperationPlan, OperationRecord, OperationResult,
-    ResumeVerdict, RuntimeCounters, Step, StoredOverride, MIN_REFILL_SHARE_PCT,
+    ResumeVerdict, RuntimeCounters, Step, StoredOverride, DOUBT_LIMIT_S, MIN_REFILL_SHARE_PCT,
     REFILL_TIMEOUT_GRACE_S,
 };
 pub(crate) use settings::nullable;
