@@ -245,6 +245,19 @@ impl Operation {
         }
     }
 
+    pub(crate) fn wait_for_drain_off(&mut self, elapsed_ms: u64, drain_on: bool) -> Step {
+        self.ran_ms[Phase::Settling.index()] = 0;
+        if drain_on {
+            self.ran_ms[Phase::Draining.index()] += elapsed_ms;
+        }
+        self.drain_wall_ms += elapsed_ms;
+        if self.drain_wall_ms > u64::from(phase_timeout_s(self.plan.drain_s)) * 1000 {
+            Step::Finished(OperationResult::DrainTimeout)
+        } else {
+            Step::Continue
+        }
+    }
+
     pub fn resume(&mut self) {
         if self.phase == Phase::Settling {
             self.ran_ms[Phase::Settling.index()] = 0;

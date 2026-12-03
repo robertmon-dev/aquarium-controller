@@ -151,7 +151,16 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut phase_changed = false;
 
         if let Activity::Running(operation) = &mut state.activity {
-            match operation.advance(operation_elapsed_ms, wall_elapsed_ms, levels) {
+            let drain = state.outputs[PumpId::Drain.index()];
+            let step = if operation.phase == Phase::Settling
+                && levels.is_some()
+                && !drain.is_some_and(|output| !output.on && output.fault.is_none())
+            {
+                operation.wait_for_drain_off(wall_elapsed_ms, drain.is_some_and(|output| output.on))
+            } else {
+                operation.advance(operation_elapsed_ms, wall_elapsed_ms, levels)
+            };
+            match step {
                 Step::Continue => {}
                 Step::PhaseChanged => {
                     tracing::info!(phase = ?operation.phase, "pump operation phase");

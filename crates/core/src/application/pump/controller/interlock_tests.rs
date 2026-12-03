@@ -1,15 +1,10 @@
 use crate::application::pump::bench::*;
 use crate::application::pump::fixtures::*;
 use crate::domain::pump::{
-    Blocker, ChannelFault, OperationResult, OperationState, PumpId, Supervision, WaterChangePlan,
+    phase_timeout_s, Blocker, ChannelFault, OperationResult, OperationState, PumpId, Supervision,
+    WaterChangePlan,
 };
 use crate::ports::inbound::PumpControl;
-
-const QUICK_DRAIN: WaterChangePlan = WaterChangePlan {
-    drain_s: 1,
-    settle_s: 0,
-    refill_s: 4,
-};
 
 #[test]
 fn each_water_mover_needs_a_successful_off_for_its_opposite_even_from_idle() {
@@ -94,21 +89,29 @@ fn a_drain_that_fails_to_switch_off_blocks_makeup_and_circulation_until_it_stops
     let mut bench = Bench::new();
     let healthy = healthy();
     bench.tick(&healthy);
-    bench.service.start_water_change(QUICK_DRAIN).expect("idle");
+    bench
+        .service
+        .start_water_change(WaterChangePlan {
+            drain_s: 1,
+            settle_s: 30,
+            refill_s: 4,
+        })
+        .expect("idle");
     bench.tick(&healthy);
     assert!(bench.outputs.pin(PumpId::Drain));
 
     bench.outputs.refuse_off(Some(PumpId::Drain));
-    bench.run(5, &healthy);
+    bench.run(32, &healthy);
 
     let status = bench.service.status();
-    assert_eq!(status.operation.state, OperationState::Refilling);
+    assert_eq!(status.operation.state, OperationState::Settling);
     assert_eq!(status.channels.drain.fault, Some(ChannelFault::OutputError));
     assert!(status.channels.drain.on, "the drain may still be running");
-    assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::Interlock));
+    assert_eq!(status.operation.settle_ran_s, 0);
+    assert_eq!(status.operation.drain_ran_s, 32);
     assert_eq!(
         status.channels.return_pump.blocked_by,
-        Some(Blocker::Interlock)
+        Some(Blocker::WaterChange)
     );
     assert_eq!(status.channels.uv.blocked_by, Some(Blocker::ReturnOff));
     assert!(bench.outputs.pin(PumpId::Drain));
@@ -121,10 +124,40 @@ fn a_drain_that_fails_to_switch_off_blocks_makeup_and_circulation_until_it_stops
     bench.outputs.refuse_off(None);
     bench.run(1, &healthy);
     assert!(!bench.outputs.pin(PumpId::Drain));
+    bench.run(29, &healthy);
+    assert!(!bench.outputs.pin(PumpId::Makeup));
+    assert!(!bench.outputs.pin(PumpId::Return));
+    bench.run(1, &healthy);
     assert!(bench.outputs.pin(PumpId::Makeup));
     assert!(bench.outputs.pin(PumpId::Return));
     assert!(bench.outputs.pin(PumpId::Uv));
     assert_eq!(bench.service.status().channels.drain.fault, None);
+}
+
+#[test]
+fn a_drain_that_cannot_switch_off_times_out_even_with_zero_settling_time() {
+    let mut bench = Bench::new();
+    let levels = healthy();
+    let plan = WaterChangePlan {
+        settle_s: 0,
+        ..PLAN
+    };
+    bench.tick(&levels);
+    bench.service.start_water_change(plan).unwrap();
+    bench.tick(&levels);
+    bench.outputs.refuse_off(Some(PumpId::Drain));
+    bench.run(u64::from(phase_timeout_s(plan.drain_s)) + 1, &levels);
+
+    let status = bench.service.status();
+    let record = status.last_water_change.unwrap();
+    assert_eq!(record.result, OperationResult::DrainTimeout);
+    assert_eq!(record.settle_ran_s, 0);
+    assert_eq!(record.refill_ran_s, 0);
+    assert_eq!(
+        status.channels.return_pump.blocked_by,
+        Some(Blocker::Interlock)
+    );
+    assert!(!bench.outputs.switched_on(PumpId::Makeup));
 }
 
 #[test]
