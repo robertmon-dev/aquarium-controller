@@ -270,21 +270,17 @@ async fn a_drain_relay_that_refuses_to_switch_off_keeps_the_makeup_off() {
             .await;
 
             sim.relays.refuse_off(Some(PumpId::Drain));
-            sim.run_until(LONG, "the refill phase", |status, _| {
-                status.operation.state == OperationState::Refilling
+            sim.run_until(LONG, "the drain target", |status, _| {
+                status.operation.drain_ran_s >= 60
             })
             .await;
-            sim.run_for(secs(10)).await;
+            sim.run_for(secs(40)).await;
 
             let status = sim.service.status();
+            assert_eq!(status.operation.state, OperationState::Settling);
             assert_eq!(status.channels.drain.fault, Some(ChannelFault::OutputError));
             assert!(status.channels.drain.on);
-            assert_eq!(
-                status.channels.return_pump.blocked_by,
-                Some(Blocker::Interlock)
-            );
             assert!(!status.channels.return_pump.on);
-            assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::SumpFull));
             assert!(!status.channels.makeup.on);
             assert_eq!(status.operation.refill_ran_s, 0);
             let stuck_l = {

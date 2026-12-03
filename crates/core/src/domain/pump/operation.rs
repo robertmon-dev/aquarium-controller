@@ -232,6 +232,9 @@ impl Operation {
                 Step::Finished(OperationResult::ReservoirEmpty)
             }
             Phase::Refilling if levels.tank_overflow => Step::Finished(OperationResult::Overflow),
+            Phase::Refilling if levels.refill_stop_implausible => {
+                Step::Finished(OperationResult::Aborted)
+            }
             Phase::Refilling
                 if levels.sump_full
                     && (self.plan.kind == OperationKind::TopOff || self.refill_armed) =>
@@ -242,6 +245,19 @@ impl Operation {
             Phase::Refilling if done => Step::Finished(OperationResult::Completed),
             Phase::Refilling if timed_out => Step::Finished(OperationResult::RefillTimeout),
             _ => Step::Continue,
+        }
+    }
+
+    pub(crate) fn wait_for_drain_off(&mut self, elapsed_ms: u64, drain_on: bool) -> Step {
+        self.ran_ms[Phase::Settling.index()] = 0;
+        if drain_on {
+            self.ran_ms[Phase::Draining.index()] += elapsed_ms;
+        }
+        self.drain_wall_ms += elapsed_ms;
+        if self.drain_wall_ms > u64::from(phase_timeout_s(self.plan.drain_s)) * 1000 {
+            Step::Finished(OperationResult::DrainTimeout)
+        } else {
+            Step::Continue
         }
     }
 
@@ -256,6 +272,10 @@ impl Operation {
 
     pub fn ready_to_resume(&self, levels: Option<LevelConditions>) -> Result<(), Blocker> {
         let levels = levels.ok_or(Blocker::LevelsUnavailable)?;
+
+        if levels.refill_stop_implausible {
+            return Err(Blocker::LevelsUnavailable);
+        }
 
         if self.phase == Phase::Refilling && levels.reservoir_empty {
             return Err(Blocker::ReservoirEmpty);

@@ -149,10 +149,16 @@ async fn a_stuck_wet_return_level_over_a_dry_sump_pump_sensor_is_flagged_faulty(
                 status.channels.return_pump.blocked_by,
                 Some(Blocker::SumpLow)
             );
-            assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::SumpFull));
+            assert_eq!(
+                status.channels.makeup.blocked_by,
+                Some(Blocker::LevelsUnavailable)
+            );
             let (code, response) = sim.send("POST", TOP_OFF, r#"{"duration_s":60}"#).await;
             assert_eq!(code, 423, "got: {response}");
-            assert!(response.contains("the sump is full"), "got: {response}");
+            assert!(
+                response.contains("water level readings are unavailable"),
+                "got: {response}"
+            );
             assert_eq!(sim.water().return_dry_s, 0.0);
         })
         .await;
@@ -208,6 +214,58 @@ async fn an_unplugged_harness_is_flagged_and_the_return_keeps_circulating() {
             let status = sim.status().await;
             assert!(!status.level_sensors_suspect);
             assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::SumpFull));
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_harness_pulled_one_contact_at_a_time_keeps_the_return_circulating() {
+    LocalSet::new()
+        .run_until(async {
+            for first in [WaterLevelRole::SumpPump, WaterLevelRole::SumpReturnLevel] {
+                let sim = start(Layout::REAL.with_reservoir(150.0)).await;
+                sim.run_for(secs(60)).await;
+
+                sim.water().faults[first.index()] = Some(Fault::StuckDry);
+                sim.run_for(Duration::from_millis(200)).await;
+                sim.water().faults = [Some(Fault::StuckDry); WaterLevelRole::COUNT];
+
+                for after in [secs(5), STARVED_AFTER] {
+                    sim.run_for(after).await;
+                    let status = sim.status().await;
+                    let channels = status.channels;
+                    println!(
+                        "{first:?} first, unplugged +{} s: suspect {}, return {} {:?}, uv {}, makeup {:?}, drain {:?}",
+                        after.as_secs(),
+                        status.level_sensors_suspect,
+                        channels.return_pump.on,
+                        channels.return_pump.blocked_by,
+                        channels.uv.on,
+                        channels.makeup.blocked_by,
+                        channels.drain.blocked_by,
+                    );
+                    assert!(status.level_sensors_suspect, "{first:?}");
+                    assert!(channels.return_pump.on && channels.uv.on, "{first:?}");
+                    assert_eq!(channels.makeup.blocked_by, Some(Blocker::LevelsUnavailable));
+                    assert_eq!(channels.drain.blocked_by, Some(Blocker::LevelsUnavailable));
+                }
+
+                sim.water().faults = [None; WaterLevelRole::COUNT];
+                for after in [secs(3), secs(35)] {
+                    sim.run_for(after).await;
+                    let status = sim.status().await;
+                    println!(
+                        "{first:?} first, plugged back +{} s: suspect {}, return {} {:?}",
+                        after.as_secs(),
+                        status.level_sensors_suspect,
+                        status.channels.return_pump.on,
+                        status.channels.return_pump.blocked_by,
+                    );
+                    assert!(!status.level_sensors_suspect, "{first:?}");
+                }
+                assert!(sim.status().await.channels.return_pump.on, "{first:?}");
+                assert_eq!(sim.water().return_dry_s, 0.0);
+            }
         })
         .await;
 }

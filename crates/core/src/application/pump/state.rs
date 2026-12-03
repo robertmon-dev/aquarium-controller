@@ -298,6 +298,10 @@ impl State {
             .levels()
             .ok_or(StartError::Blocked(Blocker::LevelsUnavailable))?;
 
+        if levels.refill_stop_implausible {
+            return Err(StartError::Blocked(Blocker::LevelsUnavailable));
+        }
+
         if plan.kind == OperationKind::TopOff {
             if levels.reservoir_empty {
                 return Err(StartError::Blocked(Blocker::ReservoirEmpty));

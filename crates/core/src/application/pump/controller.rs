@@ -104,13 +104,14 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
         let mut decisions = decide(DecisionInput {
             flood_locked: observed.flood_locked,
             levels,
-            return_locked_out: locked_out,
+            return_locked_out: locked_out && !suspect,
             return_forced_off: observed.return_forced_off,
             uv_forced_off: observed.uv_forced_off,
             phase: observed.phase,
             return_held_after_drain,
             supervision_unavailable: observed.supervision_unavailable,
             checkpoint_failed: observed.checkpoint_failed,
+            drain_history_unknown: observed.drain_history_unknown,
         });
 
         let mut driven: [(bool, Option<ChannelFault>); 4] = [(false, None); 4];

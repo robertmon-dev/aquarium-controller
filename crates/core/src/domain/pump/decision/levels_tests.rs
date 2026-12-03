@@ -55,6 +55,7 @@ fn level_conditions_treat_faulty_sensors_as_dangerous() {
             reservoir_ready: false,
             tank_overflow: true,
             sump_full: false,
+            refill_stop_implausible: false,
             sump_high: false,
         }
     );
@@ -103,10 +104,10 @@ fn the_refill_stop_sensor_reports_a_full_sump() {
     assert!(!LevelConditions::from_snapshot(&wet_biological, None).sump_full);
 
     let faulty_mechanical = snapshot(&[], &[WaterLevelRole::SumpMechanical]);
-    assert!(
-        LevelConditions::from_snapshot(&faulty_mechanical, Some(WaterLevelRole::SumpMechanical))
-            .sump_full
-    );
+    let levels =
+        LevelConditions::from_snapshot(&faulty_mechanical, Some(WaterLevelRole::SumpMechanical));
+    assert!(levels.sump_full);
+    assert!(!levels.refill_stop_implausible);
 }
 
 #[test]
@@ -123,6 +124,7 @@ fn level_conditions_distrust_an_implausible_return_chamber() {
     let levels = LevelConditions::from_snapshot(&stuck, Some(WaterLevelRole::SumpReturnLevel));
 
     assert!(levels.sump_low);
+    assert!(levels.refill_stop_implausible);
     assert!(levels.sump_full);
     assert!(!levels.reservoir_empty && levels.reservoir_ready);
 }

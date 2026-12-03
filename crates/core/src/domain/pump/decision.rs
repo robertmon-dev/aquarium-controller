@@ -13,6 +13,7 @@ pub struct LevelConditions {
     pub reservoir_ready: bool,
     pub tank_overflow: bool,
     pub sump_full: bool,
+    pub refill_stop_implausible: bool,
     pub sump_high: bool,
 }
 
@@ -33,6 +34,8 @@ impl LevelConditions {
             reservoir_ready: !dangerous(WaterLevelRole::ReservoirReady, WaterLevelState::Dry),
             tank_overflow: dangerous(WaterLevelRole::MainTank, WaterLevelState::Wet),
             sump_full: refill_stop.is_some_and(|role| dangerous(role, WaterLevelState::Wet)),
+            refill_stop_implausible: refill_stop
+                .is_some_and(|role| snapshot.get(role).faulty && snapshot.contradicted(role)),
             sump_high: dangerous(WaterLevelRole::SumpMechanical, WaterLevelState::Wet)
                 || dangerous(WaterLevelRole::SumpBiological, WaterLevelState::Wet),
         }
@@ -125,6 +128,7 @@ pub struct DecisionInput {
     pub return_held_after_drain: bool,
     pub supervision_unavailable: bool,
     pub checkpoint_failed: bool,
+    pub drain_history_unknown: bool,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -135,6 +139,10 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         _ if input.return_held_after_drain => {
             ChannelDecision::blocked(Blocker::LevelsUnavailableAfterDrain)
         }
+        None if input.drain_history_unknown => {
+            ChannelDecision::blocked(Blocker::StorageUnavailable)
+        }
+        None if input.return_locked_out => ChannelDecision::blocked(Blocker::SumpLow),
         Some(_) if matches!(input.phase, Some(Phase::Draining | Phase::Settling)) => {
             ChannelDecision::blocked(Blocker::WaterChange)
         }
@@ -159,6 +167,9 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         }
         Some(levels) if levels.reservoir_empty => ChannelDecision::blocked(Blocker::ReservoirEmpty),
         Some(levels) if levels.tank_overflow => ChannelDecision::blocked(Blocker::TankOverflow),
+        Some(levels) if levels.refill_stop_implausible => {
+            ChannelDecision::blocked(Blocker::LevelsUnavailable)
+        }
         Some(levels) if levels.sump_full => ChannelDecision::blocked(Blocker::SumpFull),
         Some(levels) if levels.sump_high => ChannelDecision::blocked(Blocker::SumpHigh),
         Some(_) if input.return_forced_off => ChannelDecision::blocked(Blocker::ReturnOff),

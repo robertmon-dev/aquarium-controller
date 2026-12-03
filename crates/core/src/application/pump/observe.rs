@@ -2,13 +2,15 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::hold::BLIND_RETURN_HOLD;
 use super::service::PumpService;
 use super::state::{Activity, LevelInput, Output, State};
+use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{
     resume_verdict, Blocker, ChannelFault, LevelConditions, Phase, PumpId, ResumeVerdict, Step,
     Supervision,
 };
-use crate::ports::outbound::{Clock, PumpStore};
+use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RecordOutcome {
@@ -23,6 +25,7 @@ pub struct Observation {
     pub(super) uv_forced_off: bool,
     pub(super) supervision_unavailable: bool,
     pub(super) checkpoint_failed: bool,
+    pub(super) drain_history_unknown: bool,
     pub(super) changed: bool,
 }
 
@@ -151,7 +154,16 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut phase_changed = false;
 
         if let Activity::Running(operation) = &mut state.activity {
-            match operation.advance(operation_elapsed_ms, wall_elapsed_ms, levels) {
+            let drain = state.outputs[PumpId::Drain.index()];
+            let step = if operation.phase == Phase::Settling
+                && levels.is_some()
+                && !drain.is_some_and(|output| !output.on && output.fault.is_none())
+            {
+                operation.wait_for_drain_off(wall_elapsed_ms, drain.is_some_and(|output| output.on))
+            } else {
+                operation.advance(operation_elapsed_ms, wall_elapsed_ms, levels)
+            };
+            match step {
                 Step::Continue => {}
                 Step::PhaseChanged => {
                     tracing::info!(phase = ?operation.phase, "pump operation phase");
@@ -178,7 +190,13 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             changed = true;
         }
 
+        let records = self.records();
+        let drain_history_unknown = self.clock.uptime_seconds() < BLIND_RETURN_HOLD.as_secs()
+            && [PumpRecord::Checkpoint, PumpRecord::LastOperations]
+                .iter()
+                .any(|&record| records.get(record) != RecordStatus::Stored);
         Observation {
+            drain_history_unknown,
             flood_locked: state.flood.latched,
             phase: state.phase(),
             return_forced_off,

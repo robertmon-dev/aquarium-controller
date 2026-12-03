@@ -7,7 +7,7 @@ use super::state::Activity;
 use crate::domain::pump::{OperationKind, OperationResult, Phase};
 use crate::ports::outbound::{Clock, PumpStore};
 
-const BLIND_RETURN_HOLD: Duration = Duration::from_secs(1800);
+pub(super) const BLIND_RETURN_HOLD: Duration = Duration::from_secs(1800);
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub(super) fn hold_return_after_drain(&self, blind: bool, now: Instant) -> bool {
@@ -56,10 +56,10 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             let booted_recently = self.clock.uptime_seconds() < BLIND_RETURN_HOLD.as_secs();
             let recorded_recently = state.last.water_change.is_some_and(|record| {
                 unfinished(record.result)
-                    && match epoch {
-                        Some(epoch) => record.finished_at.is_some_and(|finished| {
+                    && match epoch.zip(record.finished_at) {
+                        Some((epoch, finished)) => {
                             epoch.saturating_sub(finished) < BLIND_RETURN_HOLD.as_secs()
-                        }),
+                        }
                         None => booted_recently,
                     }
             });
