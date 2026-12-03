@@ -29,6 +29,7 @@ const HEALTHY: LevelConditions = LevelConditions {
     reservoir_ready: true,
     tank_overflow: false,
     sump_full: false,
+    refill_stop_implausible: false,
     sump_high: false,
 };
 

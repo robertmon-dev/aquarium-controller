@@ -107,6 +107,14 @@ impl WaterLevelSnapshot {
         self.get(WaterLevelRole::SumpPump).state == WaterLevelState::Dry
     }
 
+    pub fn contradicted(&self, role: WaterLevelRole) -> bool {
+        STACKED.iter().any(|&(upper, lower)| {
+            (role == upper || role == lower)
+                && self.get(upper).state == WaterLevelState::Wet
+                && self.get(lower).state == WaterLevelState::Dry
+        })
+    }
+
     pub fn with_plausibility(mut self) -> Self {
         let raw = self.sensors;
 

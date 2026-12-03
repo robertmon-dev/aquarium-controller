@@ -149,10 +149,16 @@ async fn a_stuck_wet_return_level_over_a_dry_sump_pump_sensor_is_flagged_faulty(
                 status.channels.return_pump.blocked_by,
                 Some(Blocker::SumpLow)
             );
-            assert_eq!(status.channels.makeup.blocked_by, Some(Blocker::SumpFull));
+            assert_eq!(
+                status.channels.makeup.blocked_by,
+                Some(Blocker::LevelsUnavailable)
+            );
             let (code, response) = sim.send("POST", TOP_OFF, r#"{"duration_s":60}"#).await;
             assert_eq!(code, 423, "got: {response}");
-            assert!(response.contains("the sump is full"), "got: {response}");
+            assert!(
+                response.contains("water level readings are unavailable"),
+                "got: {response}"
+            );
             assert_eq!(sim.water().return_dry_s, 0.0);
         })
         .await;

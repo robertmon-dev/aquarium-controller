@@ -232,6 +232,9 @@ impl Operation {
                 Step::Finished(OperationResult::ReservoirEmpty)
             }
             Phase::Refilling if levels.tank_overflow => Step::Finished(OperationResult::Overflow),
+            Phase::Refilling if levels.refill_stop_implausible => {
+                Step::Finished(OperationResult::Aborted)
+            }
             Phase::Refilling
                 if levels.sump_full
                     && (self.plan.kind == OperationKind::TopOff || self.refill_armed) =>
@@ -269,6 +272,10 @@ impl Operation {
 
     pub fn ready_to_resume(&self, levels: Option<LevelConditions>) -> Result<(), Blocker> {
         let levels = levels.ok_or(Blocker::LevelsUnavailable)?;
+
+        if levels.refill_stop_implausible {
+            return Err(Blocker::LevelsUnavailable);
+        }
 
         if self.phase == Phase::Refilling && levels.reservoir_empty {
             return Err(Blocker::ReservoirEmpty);

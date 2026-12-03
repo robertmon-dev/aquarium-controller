@@ -8,7 +8,7 @@ use crate::domain::pump::{
     Blocker, ChannelFault, Checkpoint, OperationResult, OperationState, OperationStatus, PumpId,
     WaterChangePlan,
 };
-use crate::domain::water::WaterLevelRole;
+use crate::domain::water::{WaterLevelRole, WaterLevelState};
 use crate::ports::inbound::PumpControl;
 use crate::ports::outbound::PumpRecord;
 
@@ -340,4 +340,27 @@ fn a_refill_stuck_on_a_wet_stop_sensor_times_out() {
         decode::<Option<Checkpoint>>(&rig.store, PumpRecord::Checkpoint).flatten(),
         None
     );
+}
+
+#[test]
+fn a_contradicted_refill_stop_aborts_the_change_and_preserves_the_blind_return_hold() {
+    let mut rig = Rig::new();
+    let mut levels = healthy();
+    rig.tick(Some(&levels));
+    rig.service.start_water_change(PLAN).unwrap();
+    rig.tick(Some(&levels));
+    rig.run(u64::from(PLAN.drain_s + PLAN.settle_s + 1), Some(&levels));
+    assert!(rig.pins()[PumpId::Makeup.index()]);
+
+    levels.sensors[WaterLevelRole::SumpReturnLevel.index()].state = WaterLevelState::Wet;
+    levels.sensors[WaterLevelRole::SumpReturnLevel.index()].faulty = true;
+    levels.sensors[WaterLevelRole::SumpPump.index()].state = WaterLevelState::Dry;
+    rig.run(1, Some(&levels));
+    assert!(!rig.pins()[PumpId::Makeup.index()]);
+    let record = rig.service.status().last_water_change.unwrap();
+    assert_eq!(record.result, OperationResult::Aborted);
+
+    rig.run(1, None);
+    assert!(rig.service.status().return_held_after_drain);
+    assert!(!rig.pins()[PumpId::Return.index()]);
 }
