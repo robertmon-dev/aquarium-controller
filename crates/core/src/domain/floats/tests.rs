@@ -66,10 +66,7 @@ fn the_maximum_and_reservoir_floats_refuse_both_operations() {
 fn resuming_checks_what_the_phase_needs() {
     let low = tripped(&[FloatRole::SumpMin]);
     let kind = OperationKind::WaterChange;
-    assert_eq!(
-        low.resume_blocker(kind, Phase::Draining),
-        Some(Blocker::FloatSumpMin)
-    );
+    assert_eq!(low.resume_blocker(kind, Phase::Draining), None);
     assert_eq!(low.resume_blocker(kind, Phase::Refilling), None);
 
     let empty = tripped(&[FloatRole::ReservoirMin]);

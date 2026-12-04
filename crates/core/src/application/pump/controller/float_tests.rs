@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
 use crate::domain::floats::FloatRole;
 use crate::domain::pump::{
@@ -113,4 +116,33 @@ fn a_float_contradicting_the_pump_sensor_marks_it_suspect() {
     assert_eq!(rig.service.float_suspects(), vec![WaterLevelRole::SumpPump]);
     rig.run_floats(&floats, 32, Some(&levels), &[]);
     assert!(rig.service.float_suspects().is_empty());
+}
+
+#[test]
+fn a_drain_resumed_under_a_tripped_sump_minimum_ends_instead_of_waiting() {
+    let store = Arc::new(VolatilePumpStore::default());
+    seed_checkpoint(&store, interrupted_drain(EPOCH - 20), Some(EPOCH - 10));
+    let mut rig = Rig::build(Arc::clone(&store), TestClock::synced(EPOCH), None);
+    let floats = rig.fit_floats();
+    let levels = healthy();
+
+    rig.run_floats(&floats, 2, Some(&levels), &[FloatRole::SumpMin]);
+    assert_eq!(
+        rig.service.status().operation.state,
+        OperationState::Draining
+    );
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+
+    rig.run_floats(
+        &floats,
+        u64::from(DOUBT_LIMIT_S),
+        Some(&levels),
+        &[FloatRole::SumpMin],
+    );
+    let status = rig.service.status();
+    assert_eq!(status.operation.state, OperationState::Idle);
+    assert_eq!(
+        status.last_water_change.map(|record| record.result),
+        Some(OperationResult::Aborted)
+    );
 }

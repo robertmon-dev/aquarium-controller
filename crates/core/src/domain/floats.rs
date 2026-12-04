@@ -105,7 +105,7 @@ impl FloatConditions {
 
     pub fn start_blocker(&self, kind: OperationKind) -> Option<Blocker> {
         let change = kind == OperationKind::WaterChange;
-        first_blocker([
+        first_blocker(&[
             (change && self.unavailable, Blocker::FloatsUnavailable),
             (change && self.sump_min, Blocker::FloatSumpMin),
             (self.sump_max, Blocker::FloatSumpMax),
@@ -115,12 +115,8 @@ impl FloatConditions {
 
     pub fn resume_blocker(&self, kind: OperationKind, phase: Phase) -> Option<Blocker> {
         let change = kind == OperationKind::WaterChange;
-        first_blocker([
+        first_blocker(&[
             (change && self.unavailable, Blocker::FloatsUnavailable),
-            (
-                phase == Phase::Draining && self.sump_min,
-                Blocker::FloatSumpMin,
-            ),
             (
                 phase != Phase::Settling && self.sump_max,
                 Blocker::FloatSumpMax,
@@ -133,10 +129,10 @@ impl FloatConditions {
     }
 }
 
-fn first_blocker(checks: [(bool, Blocker); 4]) -> Option<Blocker> {
+fn first_blocker(checks: &[(bool, Blocker)]) -> Option<Blocker> {
     checks
-        .into_iter()
-        .find_map(|(hit, blocker)| hit.then_some(blocker))
+        .iter()
+        .find_map(|&(hit, blocker)| hit.then_some(blocker))
 }
 
 #[derive(Debug, Clone, Default)]
