@@ -181,6 +181,7 @@ pub enum HeaterFault {
     OverTemperature,
     Unavailable,
     OutputError,
+    LowWater,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

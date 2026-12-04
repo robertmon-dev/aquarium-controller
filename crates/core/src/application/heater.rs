@@ -3,6 +3,7 @@ mod divergence;
 pub use divergence::Divergence;
 use divergence::DivergenceWatch;
 
+use super::floats::FloatFeed;
 use super::sleep_until_some;
 use super::stored_record::StoredRecord;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,6 +13,7 @@ use std::time::Duration;
 use tokio::sync::{watch, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 
+use crate::domain::floats::{FloatConditions, SumpMinHold};
 use crate::domain::heater::{
     decide, validate_override, Decision, HeaterFault, HeaterId, HeaterMode, HeaterSettings,
     HeaterSettingsPatch, HeaterStatus, HeatersStatus, OverrideState,
@@ -286,6 +288,9 @@ pub struct HeaterController<O, P> {
     uncertain: [bool; 2],
     cross_cutoff: [bool; 2],
     divergence: DivergenceWatch,
+    floats: FloatFeed,
+    float_hold: SumpMinHold,
+    floats_checked: Option<Instant>,
 }
 
 impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
@@ -297,17 +302,39 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             uncertain: [false; 2],
             cross_cutoff: [false; 2],
             divergence: DivergenceWatch::default(),
+            floats: FloatFeed::default(),
+            float_hold: SumpMinHold::default(),
+            floats_checked: None,
         }
     }
 
+    pub fn with_floats(mut self, floats: FloatFeed) -> Self {
+        self.floats = floats;
+        self
+    }
+
     pub fn tick(&mut self, sample: Option<&TemperatureSample>) -> bool {
+        let now = Instant::now();
+        let elapsed = self
+            .floats_checked
+            .map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        self.floats_checked = Some(now);
+        let low_water = self
+            .float_hold
+            .apply(FloatConditions::from_input(self.floats.input(now)), elapsed)
+            .sump_min;
         let settings = self.service.settings();
         let mut changed = false;
 
         for id in HeaterId::ALL {
             let own = sample.and_then(|sample| reading(sample, id));
             let other = sample.and_then(|sample| reading(sample, id.other()));
-            let decision = if self.divergence.tripped() {
+            let decision = if low_water && id == HeaterId::Sump {
+                Decision {
+                    on: false,
+                    fault: Some(HeaterFault::LowWater),
+                }
+            } else if self.divergence.tripped() {
                 Decision {
                     on: false,
                     fault: Some(HeaterFault::ProbeDivergence),
@@ -495,7 +522,7 @@ pub async fn heater_loop<O, P>(
             () = api_changed.notified() => true,
             () = sleep_until_some(wake_at) => false,
             _ = ticker.tick() => {
-                if !controller.retrying() {
+                if !controller.retrying() && !controller.floats.fitted() {
                     continue;
                 }
                 false
