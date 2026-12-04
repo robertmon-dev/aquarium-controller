@@ -46,6 +46,7 @@ const pumpsGuard = z.object({
   return_held_after_drain: z.boolean().optional(),
   invalidation_pending: z.boolean().optional(),
   supervision: z.enum(["active", "unavailable", "off"]).optional(),
+  refill_pending: z.boolean().optional(),
 });
 
 const waterLevelEntryGuard = z.object({
@@ -307,6 +308,7 @@ const operationRecordGuard = z.object({
   ]),
   resumed: z.boolean(),
   finished_at: z.number().nullable().exactOptional(),
+  follow_up: z.boolean().exactOptional(),
 });
 
 const pumpsStatusGuard = z.object({
@@ -342,6 +344,7 @@ const pumpsStatusGuard = z.object({
   return_held_after_drain: z.boolean(),
   invalidation_pending: z.boolean(),
   supervision: pumpsGuard.shape.supervision.unwrap(),
+  refill_pending: z.boolean(),
 });
 
 const pumpSettingsGuard = z.object({
@@ -373,6 +376,7 @@ const pumpSettingsGuard = z.object({
     .nullable(),
   min_water_change_gap_h: z.number(),
   reservoir_ready_l: z.number().nullable(),
+  sump_buffer_l: z.number().nullable(),
 });
 
 export const parseWith = <T>(

@@ -170,6 +170,7 @@ pub struct PumpsStatus {
     pub return_held_after_drain: bool,
     pub invalidation_pending: bool,
     pub supervision: Supervision,
+    pub refill_pending: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +211,10 @@ pub struct PumpsTelemetry {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<Supervision>"))]
     pub supervision: Supervision,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub refill_pending: bool,
 }
 
 impl PumpsTelemetry {
@@ -226,6 +231,7 @@ impl PumpsTelemetry {
         return_held_after_drain: false,
         invalidation_pending: false,
         supervision: Supervision::Off,
+        refill_pending: false,
     };
 }
 

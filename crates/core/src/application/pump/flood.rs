@@ -79,6 +79,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             self.clock.epoch_seconds(),
             Instant::now(),
         );
+        state.last.refill_pending = None;
         true
     }
 

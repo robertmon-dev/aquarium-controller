@@ -252,6 +252,7 @@ fn settings_stored_before_the_refill_safeguards_still_load() {
     );
     assert_eq!(stored.min_water_change_gap_h, DEFAULT_WATER_CHANGE_GAP_H);
     assert_eq!(stored.reservoir_ready_l, None);
+    assert_eq!(stored.sump_buffer_l, None);
 }
 
 #[test]
@@ -317,4 +318,57 @@ fn top_off_duration_is_bounded() {
     assert!(validate_top_off(0).is_err());
     assert!(validate_top_off(MAX_TOP_OFF_S + 1).is_err());
     assert_eq!(validate_top_off(120), Ok(()));
+}
+
+fn sump_settings(buffer_l: Option<u32>) -> PumpSettings {
+    let mut settings = defaults();
+    settings.flow_lph.drain = Some(1500);
+    settings.sump_buffer_l = buffer_l;
+    settings
+}
+
+#[test]
+fn the_sump_buffer_is_optional_and_bounded() {
+    assert_eq!(defaults().sump_buffer_l, None);
+    for litres in [1, MAX_SUMP_BUFFER_L] {
+        assert_eq!(sump_settings(Some(litres)).validate(), Ok(()));
+    }
+    for litres in [0, MAX_SUMP_BUFFER_L + 1] {
+        assert_eq!(
+            sump_settings(Some(litres)).validate(),
+            Err("sump_buffer_l must be between 1 and 1000")
+        );
+    }
+}
+
+#[test]
+fn a_water_change_window_must_fit_in_the_sump_buffer() {
+    let mut settings = sump_settings(Some(40));
+    settings.water_change = vec![WaterChangeWindow {
+        drain_s: 112,
+        ..water_change("0 10 * * sun")
+    }];
+    assert_eq!(
+        settings.validate(),
+        Err("a water-change window drains more than sump_buffer_l holds")
+    );
+    settings.sump_buffer_l = Some(50);
+    assert_eq!(settings.validate(), Ok(()));
+    settings.sump_buffer_l = None;
+    assert_eq!(settings.validate(), Ok(()));
+    assert!(sump_settings(Some(40)).drain_fits_sump(96));
+    assert!(!sump_settings(Some(40)).drain_fits_sump(97));
+}
+
+#[test]
+fn a_patch_sets_keeps_or_clears_the_sump_buffer() {
+    let mut base = defaults();
+    base.sump_buffer_l = Some(30);
+    let set: PumpSettingsPatch = serde_json::from_str(r#"{"sump_buffer_l":25}"#).expect("patch");
+    assert_eq!(set.merge_onto(&base).sump_buffer_l, Some(25));
+    let kept: PumpSettingsPatch = serde_json::from_str("{}").expect("patch");
+    assert_eq!(kept.merge_onto(&base).sump_buffer_l, Some(30));
+    let cleared: PumpSettingsPatch =
+        serde_json::from_str(r#"{"sump_buffer_l":null}"#).expect("patch");
+    assert_eq!(cleared.merge_onto(&base).sump_buffer_l, None);
 }

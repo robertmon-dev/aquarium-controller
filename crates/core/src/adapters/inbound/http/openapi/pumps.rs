@@ -37,7 +37,7 @@ pub(super) fn get_pump_settings() {}
     path = "/api/pumps/settings",
     tag = "pumps",
     summary = "Update the pump settings",
-    description = "Partial update, merged and validated as a whole. For `refill_stop_sensor` and `reservoir_ready_l`, leaving the field out keeps it and `null` clears it. A change after which a stored water-change window would drain more than `reservoir_ready_l` holds is refused.",
+    description = "Partial update, merged and validated as a whole. For `refill_stop_sensor`, `reservoir_ready_l` and `sump_buffer_l`, leaving the field out keeps it and `null` clears it. A change after which a stored water-change window would drain more than `reservoir_ready_l` or `sump_buffer_l` holds is refused.",
     request_body = PumpSettingsPatch,
     responses(
         (status = 200, description = "Stored settings", body = PumpSettings),
@@ -140,7 +140,7 @@ pub(super) fn cancel_top_off() {}
     request_body = WaterChangePlan,
     responses(
         (status = 202, description = "Accepted"),
-        (status = 400, description = "An invalid plan, or a drain larger than `reservoir_ready_l`", content_type = "text/plain", body = String),
+        (status = 400, description = "An invalid plan, or a drain larger than `reservoir_ready_l` or `sump_buffer_l`", content_type = "text/plain", body = String),
         (status = 409, description = "Another pump operation is running", content_type = "text/plain", body = String),
         (status = 423, description = "Blocked, or water levels are unavailable; the body names the reason", content_type = "text/plain", body = String),
         (status = 503, description = "The operation could not be recorded", content_type = "text/plain", body = String)

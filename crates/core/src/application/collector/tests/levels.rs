@@ -151,6 +151,7 @@ fn top_off_record(refill_ran_s: u32) -> OperationRecord {
         result: OperationResult::Completed,
         resumed: false,
         finished_at: Some(1_750_000_000 + u64::from(refill_ran_s)),
+        follow_up: false,
     }
 }
 

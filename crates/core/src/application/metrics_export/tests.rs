@@ -297,6 +297,7 @@ async fn operation_events_share_the_buffer_with_snapshots() {
             result: OperationResult::Completed,
             resumed: false,
             finished_at: Some(1_750_000_060),
+            follow_up: false,
         },
         finished_at: Some(1_750_000_060),
         drained_l: None,

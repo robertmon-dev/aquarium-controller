@@ -456,13 +456,14 @@ fn the_pump_state_is_its_own_measurement() {
         return_held_after_drain: false,
         invalidation_pending: false,
         supervision: Supervision::Active,
+        refill_pending: true,
     };
 
     let encoded = encode(&dto).expect("encodes");
 
     assert!(
         encoded.contains(
-            "aquarium_pumps pump_return=true,uv=true,pump_makeup=false,pump_drain=true,water_change_phase=1i,top_off=false,circulation_starved=false,level_sensors_suspect=false,return_held_after_drain=false,invalidation_pending=false,supervision=\"active\" 1750000000"
+            "aquarium_pumps pump_return=true,uv=true,pump_makeup=false,pump_drain=true,water_change_phase=1i,top_off=false,circulation_starved=false,level_sensors_suspect=false,return_held_after_drain=false,invalidation_pending=false,supervision=\"active\",refill_pending=true 1750000000"
         ),
         "got: {encoded}"
     );
@@ -516,6 +517,7 @@ fn finished_water_change() -> OperationEvent {
             result: OperationResult::Overflow,
             resumed: true,
             finished_at: Some(1_750_000_610),
+            follow_up: false,
         },
         finished_at: Some(1_750_000_610),
         drained_l: Some(50.0),
@@ -528,7 +530,7 @@ fn a_finished_operation_becomes_a_tagged_point() {
     assert_eq!(
         encode_operation(&finished_water_change()).as_deref(),
         Some(
-            "aquarium_pump_operation,kind=water_change,result=overflow drain_ran_s=300i,settle_ran_s=30i,refill_ran_s=280i,drained_l=50,resumed=true 1750000610"
+            "aquarium_pump_operation,kind=water_change,result=overflow drain_ran_s=300i,settle_ran_s=30i,refill_ran_s=280i,drained_l=50,resumed=true,follow_up=false 1750000610"
         )
     );
 }
@@ -613,7 +615,7 @@ fn every_supervision_state_has_a_name() {
         dto.pumps.supervision = supervision;
         let encoded = encode(&dto).expect("encodes");
         assert!(
-            encoded.contains(&format!(",supervision=\"{name}\" ")),
+            encoded.contains(&format!(",supervision=\"{name}\",refill_pending=false ")),
             "{encoded}"
         );
     }

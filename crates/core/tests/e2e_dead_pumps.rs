@@ -101,7 +101,7 @@ fn report(label: &str, sim: &Sim, record: &OperationRecord) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_dead_makeup_pump_ends_incomplete_and_starves_the_circulation() {
+async fn a_dead_makeup_pump_ends_incomplete_tries_one_follow_up_and_starves_the_circulation() {
     LocalSet::new()
         .run_until(async {
             let sim = start(PumpId::Makeup).await;
@@ -126,6 +126,16 @@ async fn a_dead_makeup_pump_ends_incomplete_and_starves_the_circulation() {
                 Some(Blocker::SumpLow)
             );
             assert!(!status.circulation_starved);
+            assert!(status.refill_pending);
+
+            sim.run_until(LONG, "the follow-up top-off to end", |status, _| {
+                status.operation.state == OperationState::Idle
+                    && status.last_top_off.is_some_and(|record| record.follow_up)
+            })
+            .await;
+            let status = sim.service.status();
+            assert!(!status.refill_pending);
+            assert_eq!(sim.water().added_l, 0.0);
 
             sim.run_for(STARVED_AFTER).await;
             let status = sim.service.status();
@@ -136,7 +146,8 @@ async fn a_dead_makeup_pump_ends_incomplete_and_starves_the_circulation() {
             sim.water().dead[PumpId::Makeup.index()] = false;
             sim.service.start_top_off(600).expect("top-off started");
             sim.run_until(LONG, "the top-off to refill the system", |status, _| {
-                status.operation.state == OperationState::Idle && status.last_top_off.is_some()
+                status.operation.state == OperationState::Idle
+                    && status.last_top_off.is_some_and(|record| !record.follow_up)
             })
             .await;
             assert_eq!(
