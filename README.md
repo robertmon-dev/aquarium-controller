@@ -185,16 +185,14 @@ GND    ──────────────┬─────────�
                      │
                  [10 kΩ]
                      │
-GPIO2  ──────────────┴───────────────  IN    COM ── 24 V rail after the Relpol sump-min relay
+GPIO2  ──────────────┴───────────────  IN    COM ── 24 V after Relpol #1 (sump minimum)
                                              NO  ── CO2 solenoid (NC) ── 0 V
 ```
 
-The relay's `COM` sits on the 24 V rail switched by the Relpol relay of the sump-min float, in parallel with the other loads fed from that rail:
+The relay's `COM` is fed through Relpol #1, which the sump minimum float holds (see [float switches](#float-switches)):
 
 ```text
-24 V DC ── Relpol sump-min contact ──┬── COM, CO2 relay ── NO ── CO2 solenoid (NC) ── 0 V
-                                     ├── COM, next relay on the rail
-                                     └── COM, next relay on the rail
+24 V DC ── #1 sump-min 11──14 ── COM, CO2 relay ── NO ── CO2 solenoid (NC) ── 0 V
 ```
 
 Notes:
@@ -202,7 +200,7 @@ Notes:
 * The relay is on `GPIO2` because its input must not be pulled up after a reset. `GPIO39` (`MTCK`) comes out of reset with an internal pull-up of about 45 kΩ, which would pull the relay input up during startup, after a failed start and while firmware is being flashed. `GPIO2` is a plain input with no pull-up after reset, and it is not a strapping (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`), USB (`GPIO19`/`GPIO20`) or octal-PSRAM (`GPIO33`–`GPIO37`) pin.
 * Fit a 10 kΩ resistor from the relay module's `IN` to ground. It holds the input at 0 V until the firmware takes over the pin.
 * The firmware opens the output as the first step of `main()`, before logging, the async runtime and the run-mode dispatch: it drives the pin low and then commands the valve closed for the configured `co2.contact`. This happens in every run mode, the diagnostic ones included, and whatever `components.co2` is set to.
-* The Relpol contact is in series with the valve: a low sump closes CO2 together with every other load on the rail, also while the ESP32 hangs. With `components.floats` running the firmware sees this float too and switches the return pump off, so CO2 also closes on `return_off`. Without it the firmware cannot see the float, and telemetry still shows `return` as on while the Relpol has cut it. Size the Relpol contact for the sum of the inductive currents of every load on the rail. The sump-max, reservoir-min and reservoir-max floats have no effect on CO2.
+* The Relpol contact is in series with the valve: a low sump closes CO2, also while the ESP32 hangs. Relay #2 on the same float cuts the return pump, the UV lamp, the drain and the sump heater at the same time. With `components.floats` running the firmware sees this float too and switches the return pump off, so CO2 also closes on `return_off`. Without it the firmware cannot see the float, and telemetry still shows `return` as on while the Relpol has cut it. Size the #1 contact for the inductive current of the CO2 relay coil path and the valve. The sump-max, reservoir-min and reservoir-max floats have no effect on CO2.
 * Recommended: a flyback diode across the valve coil (for example a 1N4007, cathode to the positive terminal), unless the valve has one built in.
 * Before connecting the valve, verify that the relay stays released through reset, the bootloader and a firmware flash.
 * Enable control with `components.co2` in `crates/firmware/src/settings.rs`. The loop also needs `components.telemetry` running. Otherwise the valve is only held closed: the firmware logs `CO2 valve held closed but not controlled` at start (after `CO2 control needs running telemetry, the solenoid stays closed` when only telemetry is missing) and telemetry reports `co2.available: false`.
@@ -298,16 +296,64 @@ Four float switches (sump minimum, sump maximum, reservoir minimum, reservoir ma
 | #6 | sump maximum | 230 V from WAGO A to `COM3` (makeup) of the pump module |
 | S1–S4 | sump min, sump max, reservoir min, reservoir max | dry contact to `GPA0`–`GPA3` of `0x21` |
 
+Coil side, 24 V DC. Each float closes while its level is good and powers its relays in parallel; every coil has a flyback diode (for example 1N4007, cathode to +24 V):
+
 ```text
-3V3 ── 1 kΩ ──┬── S contact ── GND
-              └── 1 kΩ ──┬── GPAx
++24 V DC ──┬── float sump-min ────┬── coil #1 ──┐
+           │                      ├── coil #2 ──┤
+           │                      └── coil S1 ──┤
+           ├── float sump-max ────┬── coil #6 ──┤
+           │                      └── coil S2 ──┤
+           ├── float res-min ─────┬── coil #3 ──┤
+           │                      └── coil S3 ──┤
+           └── float res-max ─────┬── coil #4 ──┤
+                                  ├── coil #5 ──┤
+                                  └── coil S4 ──┴── 0 V
+```
+
+Load side, normally open contacts `11`–`14`:
+
+```text
+L 230 V (30 mA RCD, fuse)
+ ├── #2 sump-min  11──14 ─┬── COM1 pump module ── NC ── return pump
+ │                        ├── COM2 pump module ── NC ── UV lamp
+ │                        ├── COM4 pump module ── NO ── drain pump
+ │                        └── SSR sump heater (load side) ── sump heater
+ └── #3 res-min   11──14 ── WAGO A ─┬── COM4 barrel module ── NO ── mixer
+                                    ├── #4 res-max  11──14 ── spare
+                                    └── #6 sump-max 11──14 ── COM3 pump module ── NO ── makeup pump
+
++24 V DC
+ ├── #1 sump-min  11──14 ── COM CO2 relay ── NO ── CO2 solenoid (NC)
+ └── #5 res-max   11──14 ── WAGO ─┬── COM1 barrel module ── NO ── RO valve
+                                  ├── COM2 barrel module ── NO ── booster
+                                  └── COM3 barrel module ── NO ── tap valve
+
+N and PE go straight to the loads, never through a float relay.
+```
+
+Signal side, one dedicated relay per float (S1 sump-min to `GPA0`, S2 sump-max to `GPA1`, S3 res-min to `GPA2`, S4 res-max to `GPA3`):
+
+```text
+3V3 ── 1 kΩ ──┬── S 11──14 ── GND
+              └── 1 kΩ ──┬── GPAx (MCP23017 0x21)
                          └── 100 nF ── GND
 ```
+
+What each float leaves running:
+
+| Float tripped | Cut in hardware | Still possible |
+|---|---|---|
+| sump minimum | return pump, UV lamp, drain, sump heater, CO2 | makeup pump, so a top-off can refill the sump |
+| sump maximum | makeup pump | everything else |
+| reservoir minimum | mixer, makeup pump, spare | RO, booster and tap, so the barrel can refill |
+| reservoir maximum | RO, booster, tap, spare | mixer, makeup pump |
 
 Notes:
 * A closed contact reads as the good state, an open one as a tripped float. The firmware treats a chattering float as tripped.
 * Mount from the bottom up. Sump, chamber 5: pump intake, minimum float, `sump_pump`, `sump_return_level`, the refill-stop sensor, maximum float, rim. Barrel: intake, minimum float, `sump_reserve`, `reservoir_ready`, `reservoir_full`, maximum float, rim. The floats then trip only when a level sensor has failed.
-* Check the combined coil current against the float contact (the sump minimum and reservoir maximum floats each drive three coils) and the contact rating of #2 and #3 against the loads they carry, motor inrush included. 230 V belongs behind a 30 mA RCD; keep it away from the 3V3 side.
+* Use terminal `14` (normally open) on every float relay; `12` would keep the load powered with the coil off. An unused `14`, like the spare on #4, can be live: insulate it.
+* Check the combined coil current against the float contact (the sump minimum and reservoir maximum floats each drive three coils, the others two) and the contact rating of #2 and #3 against the loads they carry, motor inrush included. 230 V belongs behind a 30 mA RCD; keep it away from the 3V3 side.
 * Enable sampling with `components.floats` in `crates/firmware/src/settings.rs` (default `Off`, which keeps the previous behaviour). The pin map is `FLOAT_PINS` in `crates/firmware/src/board.rs`.
 
 ### Pin map
