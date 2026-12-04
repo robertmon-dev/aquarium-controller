@@ -29,18 +29,26 @@ Notes:
 
 ### I2C bus
 
-One I2C bus at 400 kHz carries two devices: the ADS1115 analog front-end (`0x48`) and the MCP23017 GPIO expander for the water-level sensors (`0x20`). The firmware opens the bus once, when `ph`, `tds` or `water_level` is not `Off`, and every transaction takes the bus lock for its duration, with a 100 ms timeout.
+Two I2C buses keep the external sensor box away from the probes. The main bus (`I2C0`, 400 kHz) carries the ADS1115 analog front-end (`0x48`) and the MCP23017 expander for the [float switches](#float-switches) (`0x21`). It opens when `ph`, `tds` or `floats` is not `Off`. The level bus (`I2C1`, 100 kHz) carries only the MCP23017 expander for the water-level sensors (`0x20`) in the external box. It opens when `water_level` is not `Off`. Every transaction takes its bus lock for its duration, with a 100 ms timeout.
 
 ```text
-ESP32-S3                               ADS1115 (0x48)        MCP23017 (0x20)
+ESP32-S3                               ADS1115 (0x48)        MCP23017 floats (0x21)
 
 3V3 ─────────────────────────────────  VDD ───────────────── VDD
 GND ─────────────────────────────────  GND ───────────────── VSS
 GPIO8 (I2C SDA) ─────────────────────  SDA ───────────────── SDA
 GPIO9 (I2C SCL) ─────────────────────  SCL ───────────────── SCL
+                                                              A0 ── 3V3
+
+ESP32-S3                               MCP23017 levels (0x20), external IP56 box
+
+3V3 ─────────────────────────────────  VDD
+GND ─────────────────────────────────  VSS
+GPIO1 (I2C SDA) ─────────────────────  SDA
+GPIO39 (I2C SCL) ────────────────────  SCL
 ```
 
-Only one set of pull-ups is needed on `SDA`/`SCL` for the whole bus. Two modules that each carry 10 kΩ give 5 kΩ in parallel, which is still fine at 400 kHz.
+Only one set of pull-ups is needed on each bus. Two modules that each carry 10 kΩ give 5 kΩ in parallel, which is still fine at 400 kHz. For the level bus use 2.2–4.7 kΩ at the ESP32 end, shielded cable with `SDA` and `SCL` each twisted with a ground wire, the shield grounded at the ESP32 end only, and keep the cable away from pump and heater wiring. A fault in the external box can then hold only the level bus, so pH, TDS and the floats keep working. `GPIO39` comes out of reset with its internal pull-up, which is harmless on an idle I2C line.
 
 ### ADS1115 analog front-end
 
@@ -194,7 +202,7 @@ Notes:
 * The relay is on `GPIO2` because its input must not be pulled up after a reset. `GPIO39` (`MTCK`) comes out of reset with an internal pull-up of about 45 kΩ, which would pull the relay input up during startup, after a failed start and while firmware is being flashed. `GPIO2` is a plain input with no pull-up after reset, and it is not a strapping (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`), USB (`GPIO19`/`GPIO20`) or octal-PSRAM (`GPIO33`–`GPIO37`) pin.
 * Fit a 10 kΩ resistor from the relay module's `IN` to ground. It holds the input at 0 V until the firmware takes over the pin.
 * The firmware opens the output as the first step of `main()`, before logging, the async runtime and the run-mode dispatch: it drives the pin low and then commands the valve closed for the configured `co2.contact`. This happens in every run mode, the diagnostic ones included, and whatever `components.co2` is set to.
-* The Relpol contact is in series with the valve: a low sump closes CO2 together with every other load on the rail, also while the ESP32 hangs. The firmware cannot see this float. When it cuts the return pump, telemetry still shows `return` as on, so the `return_off` rule would not catch it. Size the Relpol contact for the sum of the inductive currents of every load on the rail. The sump-max, reservoir-min and reservoir-max floats have no effect on CO2.
+* The Relpol contact is in series with the valve: a low sump closes CO2 together with every other load on the rail, also while the ESP32 hangs. With `components.floats` running the firmware sees this float too and switches the return pump off, so CO2 also closes on `return_off`. Without it the firmware cannot see the float, and telemetry still shows `return` as on while the Relpol has cut it. Size the Relpol contact for the sum of the inductive currents of every load on the rail. The sump-max, reservoir-min and reservoir-max floats have no effect on CO2.
 * Recommended: a flyback diode across the valve coil (for example a 1N4007, cathode to the positive terminal), unless the valve has one built in.
 * Before connecting the valve, verify that the relay stays released through reset, the bootloader and a firmware flash.
 * Enable control with `components.co2` in `crates/firmware/src/settings.rs`. The loop also needs `components.telemetry` running. Otherwise the valve is only held closed: the firmware logs `CO2 valve held closed but not controlled` at start (after `CO2 control needs running telemetry, the solenoid stays closed` when only telemetry is missing) and telemetry reports `co2.available: false`.
@@ -245,7 +253,7 @@ The firmware samples the contacts every 100 ms. Either alarm stops return, UV, m
 
 ### XKC-Y25 water-level sensors
 
-Eight non-contact sensors read the water through the glass. Their outputs go to an MCP23017 GPIO expander on the [I2C bus](#i2c-bus); they share only the supply.
+Eight non-contact sensors read the water through the glass. Their outputs go to an MCP23017 GPIO expander on the level [I2C bus](#i2c-bus); they share only the supply.
 
 ```text
 MCP23017 (0x20)                        XKC-Y25 (×8)                  Mounted at
@@ -276,13 +284,41 @@ Notes:
 * `reservoir_ready` marks enough water for a water change, and `reservoir_full` a full reservoir. `sump_reserve` marks an empty reservoir and protects the makeup pump.
 * Enable sampling with `components.water_level` in `crates/firmware/src/settings.rs`.
 
+### Float switches
+
+Four float switches (sump minimum, sump maximum, reservoir minimum, reservoir maximum) cut loads through Relpol relays on their own, without the ESP32. Four more relays, one per float, only report the float to a second MCP23017 (`0x21`) on the main I2C bus. Every coil and float runs on 24 V DC with a flyback diode. A powered coil is the good state and loads hang on the `11`–`14` (normally open) contact, so a broken wire or lost 24 V cuts them.
+
+| Relay | Float | Switches |
+|---|---|---|
+| #1 | sump minimum | 24 V `COM` of the CO2 relay |
+| #2 | sump minimum | 230 V `COM1` (return), `COM2` (UV), `COM4` (drain) of the pump module, the sump heater SSR |
+| #3 | reservoir minimum | 230 V to WAGO A: `COM4` (mixer) of the barrel module, `11` of #4 and `11` of #6 |
+| #4 | reservoir maximum | 230 V after #3, spare |
+| #5 | reservoir maximum | 24 V `COM1` (RO), `COM2` (booster), `COM3` (tap) of the barrel module |
+| #6 | sump maximum | 230 V from WAGO A to `COM3` (makeup) of the pump module |
+| S1–S4 | sump min, sump max, reservoir min, reservoir max | dry contact to `GPA0`–`GPA3` of `0x21` |
+
+```text
+3V3 ── 1 kΩ ──┬── S contact ── GND
+              └── 1 kΩ ──┬── GPAx
+                         └── 100 nF ── GND
+```
+
+Notes:
+* A closed contact reads as the good state, an open one as a tripped float. The firmware treats a chattering float as tripped.
+* Mount from the bottom up. Sump, chamber 5: pump intake, minimum float, `sump_pump`, `sump_return_level`, the refill-stop sensor, maximum float, rim. Barrel: intake, minimum float, `sump_reserve`, `reservoir_ready`, `reservoir_full`, maximum float, rim. The floats then trip only when a level sensor has failed.
+* Check the combined coil current against the float contact (the sump minimum and reservoir maximum floats each drive three coils) and the contact rating of #2 and #3 against the loads they carry, motor inrush included. 230 V belongs behind a 30 mA RCD; keep it away from the 3V3 side.
+* Enable sampling with `components.floats` in `crates/firmware/src/settings.rs` (default `Off`, which keeps the previous behaviour). The pin map is `FLOAT_PINS` in `crates/firmware/src/board.rs`.
+
 ### Pin map
 
 | Peripheral | Pin(s) | Mode |
 |---|---|---|
 | DS18B20 1-Wire bus (tank + sump) | `GPIO4` | open-drain input/output, external 4.7 kΩ pull-up |
-| I2C bus (ADS1115, MCP23017) — data | `GPIO8` | I2C master at 400 kHz, pull-up on the module |
-| I2C bus (ADS1115, MCP23017) — clock | `GPIO9` | I2C master at 400 kHz, pull-up on the module |
+| Main I2C bus (ADS1115, float MCP23017) — data | `GPIO8` | I2C master at 400 kHz, pull-up on the module |
+| Main I2C bus (ADS1115, float MCP23017) — clock | `GPIO9` | I2C master at 400 kHz, pull-up on the module |
+| Level I2C bus (level MCP23017) — data | `GPIO1` | I2C master at 100 kHz, 2.2–4.7 kΩ pull-up at the ESP32 |
+| Level I2C bus (level MCP23017) — clock | `GPIO39` | I2C master at 100 kHz, 2.2–4.7 kΩ pull-up at the ESP32 |
 | pH electrode (analog front-end) | ADS1115 `A1` | single-ended, PGA ±4.096 V, single-shot 128 SPS |
 | TDS probe (analog front-end) | ADS1115 `A0` | single-ended, PGA ±4.096 V, single-shot 128 SPS |
 | XKC-Y25 — sump mechanical chamber | MCP23017 `GPA0` | input, expander pull-up, active-low |
@@ -293,6 +329,10 @@ Notes:
 | XKC-Y25 — sump return chamber, operating level | MCP23017 `GPA5` | input, expander pull-up, active-low |
 | XKC-Y25 — makeup reservoir, mid height (ready for a water change) | MCP23017 `GPA6` | input, expander pull-up, active-low |
 | XKC-Y25 — makeup reservoir, top (full) | MCP23017 `GPB0` | input, expander pull-up, active-low |
+| Float — sump minimum | MCP23017 `0x21` `GPA0` | input, external 1 kΩ pull-up, closed (low) = good |
+| Float — sump maximum | MCP23017 `0x21` `GPA1` | input, external 1 kΩ pull-up, closed (low) = good |
+| Float — reservoir minimum | MCP23017 `0x21` `GPA2` | input, external 1 kΩ pull-up, closed (low) = good |
+| Float — reservoir maximum | MCP23017 `0x21` `GPA3` | input, external 1 kΩ pull-up, closed (low) = good |
 | MOSFET — main light, red | `GPIO10` | LEDC PWM, `TIMER0`/`CHANNEL0`, 1 kHz, 12-bit, 0 % once initialised |
 | MOSFET — main light, green | `GPIO11` | LEDC PWM, `TIMER0`/`CHANNEL1`, 1 kHz, 12-bit, 0 % once initialised |
 | MOSFET — main light, blue | `GPIO12` | LEDC PWM, `TIMER0`/`CHANNEL2`, 1 kHz, 12-bit, 0 % once initialised |
@@ -533,6 +573,7 @@ Pump safeguards: a dry `sump_pump` chamber stops the return pump and the UV lamp
 * **Water-change gap:** `min_water_change_gap_h` (0–168, default 12, 0 disables it) refuses a water change, scheduled or over the API, that would start sooner than this after the start of the previous water change that removed water (`423`, `blocked_by: recent_water_change` on a skipped window). A water change cancelled or interrupted before its drain pump ran does not count. Without a synchronised clock or a recorded start time the limit does not apply.
 * **Incomplete refill:** a water change whose refill ended as `completed`, `sump_full` or `overflow` is recorded as `incomplete` (a failure) when the refill estimate stayed below 70 % of the drain estimate (both run time × `flow_lph`), or, with a flow unset, when the makeup pump never ran. A `completed` or `sump_full` refill is also `incomplete` when `sump_pump` still read dry (or faulty) as it ended. A drain that ran past the drain intake overstates `drained_l` and is graded `incomplete` too. Top-offs are not graded.
 * **Starved circulation:** `circulation_starved` (in `/api/pumps`, in telemetry `pumps` and in the Influx `aquarium_pumps` point) turns on when, outside a running top-off or water change, `sump_pump` goes dry three times within 10 min or stays dry for 10 min, and turns off once it has stayed wet for 10 min. It reports only; it changes no output.
+* **Float switches:** with `components.floats` running, a tripped float adds a blocker and never lifts one reported by the level sensors. The sump minimum stops the return pump, the UV lamp and the drain (`float_sump_min`) even without level readings, and releases them after 30 s back in the good state. A running drain under it counts no drain time and ends as `aborted` after 30 s, and a refill carries on. The sump maximum stops the makeup pump (`float_sump_max`) and ends a refill at once as `overflow`, graded as usual. The reservoir minimum stops the makeup pump (`float_reservoir_min`) and ends a refill as `reservoir_empty` after 30 s. A top-off may start over a tripped sump minimum, since only a refill can raise the sump; the sump maximum and the reservoir minimum refuse both operations (`423`). Unreadable floats drop their blockers, refuse a new water change (`floats_unavailable`) and let a top-off and a running operation carry on. A resumed operation is checked against the sump maximum, the reservoir minimum (refill only) and unreadable floats; a drain resumed under the sump minimum ends as `aborted` after 30 s instead of waiting, so the top-offs can refill the sump. All four floats tripped at once is reported as `power_suspect`: without 24 V every load is cut. A float that contradicts a healthy level sensor for 30 s (sump minimum over a wet `sump_pump`, reservoir minimum over a wet `sump_reserve`, sump maximum over a dry refill-stop sensor, reservoir maximum over a dry `reservoir_full`) puts that sensor on `floats.suspect_sensors`; 30 s of agreement removes it. The list changes no output.
 * **Sensor plausibility:** `sump_return_level` wet over a dry `sump_pump`, `reservoir_full` wet over a dry `reservoir_ready`, and `reservoir_ready` wet over a dry `sump_reserve` contradict the mounting order, so both sensors of the pair are reported faulty and the pumps treat them as dangerous.
 * **Boot:** the water-level sampler publishes nothing until every sensor has given `debounce_samples` agreeing readings (about 1 s), so the pump loop sees no levels at first and the return pump keeps running instead of reacting to the filters' starting value.
 * **Restarts:** an operation interrupted by a restart resumes if the checkpoint is younger than `resume_window_s`, and is suspended otherwise. A wet or faulty tank overflow or sump flood sensor blocks both automatic and manual drain resumption. An operation resumes automatically at most once. After a second interruption it stays suspended until resumed over the API. While the checkpoint cannot be stored, both drain and makeup stay off (`storage_unavailable`); transfer continues once a checkpoint write succeeds, so a restart repeats at most one checkpoint interval of draining.
@@ -543,7 +584,7 @@ Cron schedules are evaluated in local time (`Settings.timezone`), and need an SN
 
 > **Avoid pump windows between 02:00 and 02:59 local time.** With the default `CET-1CEST` zone that hour does not exist on the last Sunday of March, so a window there (for example `30 2 * * *` or `30 2 * * sun`) silently does not run that day, with no `last_skipped` record.
 
-A snapshot covers `system_mode`, `system_health` (uptime, RSSI, free heap and `min_free_stack_kb`, the least free stack the main task has had since boot, exported to InfluxDB on `aquarium_health`; missing in snapshots from older firmware), `temperature` (tank and sump readings, sensor health), `heaters` (per heater: `active`, `mode` — `auto`, `manual_on` or `manual_off` — `fault` — `sensor_fault`, `probe_divergence`, `over_temperature`, `unavailable`, `output_error` or `null` — `override_expires_in_s` and `target_celsius`), `filtration`, `co2` (`solenoid_open`, `current_ph`, `ph_electrode_health`, `reason` — the rule keeping the valve closed, or `null` while it is open — `mode` — `auto`, `manual_on` or `manual_off` — `manual_lock`, `ph_latched`, `lockout_unsaved` — true while the lock or latch is not saved in NVS — `fault` — `output_error` or `null` — and `available` — false while the CO2 loop is not running; `reason`, `mode`, `manual_lock`, `ph_latched`, `lockout_unsaved`, `fault` and `available` are optional and missing in snapshots from firmware older than the CO2 loop; the former `drop_checker_ph_target` field is gone), `tds` (parts per million and conductivity), `ato`, `pumps` (per channel on/off state, `return_confirmed` — true only while the return pump is on and its last relay write succeeded — plus the running operation's kind and state), `lighting` (`profile`, `channels` with `red_pct`/`green_pct`/`blue_pct`/`white_pct`, `override_active`, `available` — false while the lighting loop is not running), `sump_light` (`on`, `expires_in_s` — reported only while the light is on — `available`), `water_level` (wet/faulty flags for `sump_mechanical`, `sump_biological`, `sump_pump`, `main_tank`, `sump_reserve`, `sump_return_level`, `reservoir_ready` and `reservoir_full`, plus `sensors_healthy`, exported to InfluxDB as `aquarium_water_level,sensor=<name>`, and the optional `expander` — `state` (`ready`, `unreachable` or `rejected`, the last for a chip that answers but does not keep its configuration) and `restores`, the configurations restored after a chip reset since boot; reported even while the levels are unavailable, missing while `water_level` is `Off`, held at the result of the single boot attempt while it is `Initialized` and in snapshots from older firmware; InfluxDB records it as `expander_ready` and `expander_restores` on `aquarium_health`) and `leak_detected` (at least one current floor alarm). The `flood` section adds `probes.reservoir`, `probes.sump` and the persistent `latched` lockout. Before sampling, `probes` is null. Clearing a restored lockout requires running flood monitoring and a dry reading from both probes. InfluxDB records these as `flood_reservoir`, `flood_sump` and `flood_latched` on `aquarium_health`. Raw probe voltages are deliberately **not** part of the snapshot — they are diagnostics for the calibration screen, served by `/api/probe`, and are not exported to InfluxDB. InfluxDB records lighting as `aquarium_lighting` with `profile`, `red_pct`, `green_pct`, `blue_pct`, `white_pct` and `override` only while the lighting loop has published (`lighting.available`), and `sump_light` only while the sump light control is available; with neither, no `aquarium_lighting` line is written. InfluxDB records CO2 as `aquarium_co2` with `ph` and `electrode_health`, plus the booleans `solenoid_open`, `manual_lock`, `ph_latched` and `fault` (true while the valve reports an output error) only while the CO2 loop runs (`co2.available`); the `ph_target` field is no longer written. The web and mobile apps accept a `co2` block without the new fields: they show CO2 as not running and never call `/api/co2`, while the rest of the dashboard keeps working. The CO2 card takes the valve state, the reason, the mode, the manual lock, the latch flag and the output fault from the live SSE snapshot; `GET /api/co2` only adds the details (the pH and time of the latch, today's window, the remaining override time), so a failed refresh never leaves a stale valve state on screen. Every `expires_in_s` value (lighting override, heaters, sump light, CO2 override) rounds up to whole seconds.
+A snapshot covers `system_mode`, `system_health` (uptime, RSSI, free heap and `min_free_stack_kb`, the least free stack the main task has had since boot, exported to InfluxDB on `aquarium_health`; missing in snapshots from older firmware), `temperature` (tank and sump readings, sensor health), `heaters` (per heater: `active`, `mode` — `auto`, `manual_on` or `manual_off` — `fault` — `sensor_fault`, `probe_divergence`, `over_temperature`, `unavailable`, `output_error`, `low_water` (the sump heater under a tripped sump minimum float, and for 30 s after it, even under a manual `on`) or `null` — `override_expires_in_s` and `target_celsius`), `filtration`, `co2` (`solenoid_open`, `current_ph`, `ph_electrode_health`, `reason` — the rule keeping the valve closed, or `null` while it is open — `mode` — `auto`, `manual_on` or `manual_off` — `manual_lock`, `ph_latched`, `lockout_unsaved` — true while the lock or latch is not saved in NVS — `fault` — `output_error` or `null` — and `available` — false while the CO2 loop is not running; `reason`, `mode`, `manual_lock`, `ph_latched`, `lockout_unsaved`, `fault` and `available` are optional and missing in snapshots from firmware older than the CO2 loop; the former `drop_checker_ph_target` field is gone), `tds` (parts per million and conductivity), `ato`, `pumps` (per channel on/off state, `return_confirmed` — true only while the return pump is on and its last relay write succeeded — plus the running operation's kind and state), `lighting` (`profile`, `channels` with `red_pct`/`green_pct`/`blue_pct`/`white_pct`, `override_active`, `available` — false while the lighting loop is not running), `sump_light` (`on`, `expires_in_s` — reported only while the light is on — `available`), `water_level` (wet/faulty flags for `sump_mechanical`, `sump_biological`, `sump_pump`, `main_tank`, `sump_reserve`, `sump_return_level`, `reservoir_ready` and `reservoir_full`, plus `sensors_healthy`, exported to InfluxDB as `aquarium_water_level,sensor=<name>`, and the optional `expander` — `state` (`ready`, `unreachable` or `rejected`, the last for a chip that answers but does not keep its configuration) and `restores`, the configurations restored after a chip reset since boot; reported even while the levels are unavailable, missing while `water_level` is `Off`, held at the result of the single boot attempt while it is `Initialized` and in snapshots from older firmware; InfluxDB records it as `expander_ready` and `expander_restores` on `aquarium_health`), `floats` (missing while `components.floats` is not initialised: `available`, `sump_min`, `sump_max`, `reservoir_min` and `reservoir_max` — `ok`, `tripped` or `null` while unreadable — `power_suspect`, `suspect_sensors` and the optional `expander`; InfluxDB records it as `aquarium_floats`) and `leak_detected` (at least one current floor alarm). The `flood` section adds `probes.reservoir`, `probes.sump` and the persistent `latched` lockout. Before sampling, `probes` is null. Clearing a restored lockout requires running flood monitoring and a dry reading from both probes. InfluxDB records these as `flood_reservoir`, `flood_sump` and `flood_latched` on `aquarium_health`. Raw probe voltages are deliberately **not** part of the snapshot — they are diagnostics for the calibration screen, served by `/api/probe`, and are not exported to InfluxDB. InfluxDB records lighting as `aquarium_lighting` with `profile`, `red_pct`, `green_pct`, `blue_pct`, `white_pct` and `override` only while the lighting loop has published (`lighting.available`), and `sump_light` only while the sump light control is available; with neither, no `aquarium_lighting` line is written. InfluxDB records CO2 as `aquarium_co2` with `ph` and `electrode_health`, plus the booleans `solenoid_open`, `manual_lock`, `ph_latched` and `fault` (true while the valve reports an output error) only while the CO2 loop runs (`co2.available`); the `ph_target` field is no longer written. The web and mobile apps accept a `co2` block without the new fields: they show CO2 as not running and never call `/api/co2`, while the rest of the dashboard keeps working. The CO2 card takes the valve state, the reason, the mode, the manual lock, the latch flag and the output fault from the live SSE snapshot; `GET /api/co2` only adds the details (the pH and time of the latch, today's window, the remaining override time), so a failed refresh never leaves a stale valve state on screen. Every `expires_in_s` value (lighting override, heaters, sump light, CO2 override) rounds up to whole seconds.
 
 The same contract is available to TypeScript clients as `packages/api-client`,
 generated from these Rust types — see [The HTTP contract](#the-http-contract).
@@ -604,6 +645,7 @@ Every `200` from `/api/co2`, `/api/co2/override`, `/api/co2/lock` and `/api/co2/
 
 * `auto_fill` defaults to false. Once enabled, it starts a fill after the full sensor has been continuously dry for `refill_debounce_s` (default 10 min). Wet, faulty or unavailable readings reset the timer.
 * With a target TDS, RO primes an empty barrel until the mixer is submerged. After mixing, a fresh TDS reading below target selects a tap pulse. At or above target the controller selects RO. At full level it stops the inlets and checks the mixed water against the tolerance.
+* With `components.floats` running, a tripped reservoir minimum float counts as an empty barrel (the mixer stops, a fill may run) and a tripped reservoir maximum float as a full one.
 * During a water change both inlets and the booster stop. The mixer can keep running and the fill can continue afterwards. Each inlet defaults to 90 min of cumulative use followed by at least 15 min of rest.
 * Measure `empty_fill_s` with RO alone. If combined valve-open time exceeds 120% of that value while the full sensor is dry, all outputs stop and NVS retains an `overtime` fault. A detected leak also locks all outputs. Inspect the cause before clearing a fault.
 * An interrupted fill sets `held_after_reboot` until an accepted manual fill. An automatic fill ending in `timeout`, `blocked`, `tds_unavailable` or `aborted` sets `auto_latched`, which survives restarts. A faulty full sensor during a fill closes the inlets and ends the fill as `blocked`. An accepted manual fill or a healthy wet full sensor clears that latch.
