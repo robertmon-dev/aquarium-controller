@@ -1,7 +1,9 @@
 use core::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::domain::pump::{Blocker, OperationKind, Phase};
-use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
+use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 pub const SUMP_MIN_RELEASE: Duration = Duration::from_secs(30);
 pub const CONTRADICTION_LIMIT: Duration = Duration::from_secs(30);
@@ -210,6 +212,66 @@ impl FloatWatch {
             }
         }
         self.pairs.iter().filter_map(|pair| pair.suspect).collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub enum FloatState {
+    Ok,
+    Tripped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct FloatsMetricsDto {
+    pub available: bool,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub sump_min: Option<FloatState>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub sump_max: Option<FloatState>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub reservoir_min: Option<FloatState>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub reservoir_max: Option<FloatState>,
+    pub power_suspect: bool,
+    pub suspect_sensors: Vec<WaterLevelRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub expander: Option<ExpanderStatus>,
+}
+
+impl FloatsMetricsDto {
+    pub fn new(
+        floats: Option<FloatSnapshot>,
+        suspect_sensors: Vec<WaterLevelRole>,
+        expander: Option<ExpanderStatus>,
+    ) -> Self {
+        let state = |role| {
+            floats.map(|floats| {
+                if floats.is_tripped(role) {
+                    FloatState::Tripped
+                } else {
+                    FloatState::Ok
+                }
+            })
+        };
+        Self {
+            available: floats.is_some(),
+            sump_min: state(FloatRole::SumpMin),
+            sump_max: state(FloatRole::SumpMax),
+            reservoir_min: state(FloatRole::ReservoirMin),
+            reservoir_max: state(FloatRole::ReservoirMax),
+            power_suspect: floats.is_some_and(|floats| floats.power_suspect()),
+            suspect_sensors,
+            expander,
+        }
     }
 }
 

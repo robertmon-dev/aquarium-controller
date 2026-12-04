@@ -1,5 +1,6 @@
 use std::fmt::{self, Write};
 
+use crate::domain::floats::{FloatState, FloatsMetricsDto};
 use crate::domain::metrics::{LightingProfile, SystemMode, TankTelemetryDto, WaterLevelEntryDto};
 use crate::domain::pump::{
     OperationEvent, OperationKind, OperationResult, OperationState, PumpsTelemetry, Supervision,
@@ -150,6 +151,28 @@ fn health(snapshot: &TankTelemetryDto) -> Fields {
     }
     fields.boolean("water_healthy", snapshot.water_level.sensors_healthy);
     if let Some(expander) = snapshot.water_level.expander {
+        fields.boolean("expander_ready", expander.state == ExpanderState::Ready);
+        fields.integer("expander_restores", expander.restores);
+    }
+    fields
+}
+
+fn floats(floats: &FloatsMetricsDto) -> Fields {
+    let mut fields = Fields::new();
+    fields.boolean("available", floats.available);
+    fields.boolean("power_suspect", floats.power_suspect);
+    fields.integer("suspect_sensors", floats.suspect_sensors.len());
+    for (name, state) in [
+        ("sump_min_tripped", floats.sump_min),
+        ("sump_max_tripped", floats.sump_max),
+        ("reservoir_min_tripped", floats.reservoir_min),
+        ("reservoir_max_tripped", floats.reservoir_max),
+    ] {
+        if let Some(state) = state {
+            fields.boolean(name, state == FloatState::Tripped);
+        }
+    }
+    if let Some(expander) = floats.expander {
         fields.boolean("expander_ready", expander.state == ExpanderState::Ready);
         fields.integer("expander_restores", expander.restores);
     }
@@ -365,6 +388,10 @@ pub fn encode(snapshot: &TankTelemetryDto) -> Option<String> {
     lines.extend(line("aquarium_ato", ato(snapshot), timestamp_s));
     lines.extend(line("aquarium_pumps", pumps(snapshot), timestamp_s));
     lines.extend(line("aquarium_reservoir", reservoir(snapshot), timestamp_s));
+
+    if let Some(state) = &snapshot.floats {
+        lines.extend(line("aquarium_floats", floats(state), timestamp_s));
+    }
 
     for (tag, entry) in sensors
         .into_iter()

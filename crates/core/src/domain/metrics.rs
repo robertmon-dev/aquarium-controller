@@ -163,6 +163,10 @@ pub struct TankTelemetryDto {
     pub ato: AtoMetricsDto,
     pub lighting: LightingMetricsDto,
     pub water_level: WaterLevelMetricsDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub floats: Option<crate::domain::floats::FloatsMetricsDto>,
     pub heaters: HeatersStatus,
     pub pumps: PumpsTelemetry,
     #[serde(default)]
@@ -229,6 +233,7 @@ impl TankTelemetryDto {
             },
             lighting: LightingMetricsDto::UNAVAILABLE,
             water_level: WaterLevelMetricsDto::UNAVAILABLE,
+            floats: None,
             heaters: HeatersStatus::UNAVAILABLE,
             pumps: PumpsTelemetry::UNAVAILABLE,
             sump_light: crate::domain::sump_light::SumpLightStatus::UNAVAILABLE,

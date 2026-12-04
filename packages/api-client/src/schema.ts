@@ -13,7 +13,14 @@ const heaterStatusGuard = z.object({
   active: z.boolean(),
   mode: z.enum(["auto", "manual_on", "manual_off"]),
   fault: z
-    .enum(["sensor_fault", "probe_divergence", "over_temperature", "unavailable", "output_error"])
+    .enum([
+      "sensor_fault",
+      "probe_divergence",
+      "over_temperature",
+      "unavailable",
+      "output_error",
+      "low_water",
+    ])
     .nullable(),
   override_expires_in_s: z.number().nullable(),
   target_celsius: z.number(),
@@ -137,6 +144,19 @@ const co2MetricsGuard = z.object({
   available: z.boolean().optional(),
 });
 
+const floatStateGuard = z.enum(["ok", "tripped"]).nullable();
+
+const floatsGuard = z.object({
+  available: z.boolean(),
+  sump_min: floatStateGuard,
+  sump_max: floatStateGuard,
+  reservoir_min: floatStateGuard,
+  reservoir_max: floatStateGuard,
+  power_suspect: z.boolean(),
+  suspect_sensors: z.array(z.string()),
+  expander: levelExpanderGuard.optional(),
+});
+
 const telemetryGuard = z.object({
   timestamp_epoch_s: z.number(),
   system_mode: z.enum(["normal", "maintenance", "emergency_lockout"]),
@@ -168,6 +188,7 @@ const telemetryGuard = z.object({
   }),
   pumps: pumpsGuard,
   reservoir: reservoirGuard.optional(),
+  floats: floatsGuard.optional(),
   water_level: z.object({
     sump_mechanical: waterLevelEntryGuard,
     sump_biological: waterLevelEntryGuard,
@@ -251,6 +272,10 @@ const blocker = z.enum([
   "levels_unavailable_after_drain",
   "supervision_unavailable",
   "storage_unavailable",
+  "float_sump_min",
+  "float_sump_max",
+  "float_reservoir_min",
+  "floats_unavailable",
 ]);
 
 const channelStatusGuard = z.object({

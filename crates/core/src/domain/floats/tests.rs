@@ -145,3 +145,19 @@ fn a_maximum_float_over_a_dry_stop_sensor_makes_it_suspect() {
     }
     assert_eq!(suspects, vec![WaterLevelRole::SumpMechanical]);
 }
+
+#[test]
+fn the_telemetry_block_reports_each_float() {
+    let dto = FloatsMetricsDto::new(
+        Some(FloatSnapshot::with(&[FloatRole::SumpMax])),
+        vec![WaterLevelRole::SumpReturnLevel],
+        None,
+    );
+    assert!(dto.available && !dto.power_suspect);
+    assert_eq!(dto.sump_max, Some(FloatState::Tripped));
+    assert_eq!(dto.sump_min, Some(FloatState::Ok));
+
+    let missing = FloatsMetricsDto::new(None, Vec::new(), None);
+    assert!(!missing.available);
+    assert_eq!(missing.sump_min, None);
+}
