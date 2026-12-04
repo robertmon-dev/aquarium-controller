@@ -7,9 +7,13 @@ mod sensors;
 
 use anyhow::Context;
 use aquarium_core::adapters::inbound::http::{self, HttpConfig};
-use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
+use aquarium_core::adapters::outbound::memory::{
+    InMemoryFloatStore, InMemoryTelemetryStore, InMemoryWaterLevelStore,
+};
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
-use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
+use aquarium_core::application::{
+    FloatFeed, TelemetryCollector, TelemetryConfig, TelemetrySources,
+};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use std::future::Future;
 use std::pin::Pin;
@@ -93,15 +97,27 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
 
     let needs_i2c = components.ph.is_initialized()
         || components.tds.is_initialized()
-        || components.water_level.is_initialized();
+        || components.floats.is_initialized();
     let i2c = needs_i2c.then(|| board.i2c.open()).transpose()?;
+    let level_i2c = components
+        .water_level
+        .is_initialized()
+        .then(|| board.level_i2c.open())
+        .transpose()?;
 
     let levels = Arc::new(InMemoryWaterLevelStore::new());
-    let level_loop = sensors::levels(i2c.as_ref(), Arc::clone(&levels));
+    let level_loop = sensors::levels(level_i2c.as_ref(), Arc::clone(&levels));
+    let floats = Arc::new(InMemoryFloatStore::new());
+    let float_loop = sensors::floats(i2c.as_ref(), Arc::clone(&floats));
+    let float_feed = if components.floats.is_running() {
+        FloatFeed::new(floats.subscribe(), SETTINGS.pumps.timing.level_stale)
+    } else {
+        FloatFeed::default()
+    };
 
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
-    let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store)?;
+    let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store, float_feed.clone())?;
     let co2 = Co2::load(nvs_partition.clone());
     let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock));
 
@@ -130,9 +146,9 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     }
     let watchdog_task = monitoring::watchdog(board.twdt, heartbeats, supervised);
 
-    let (pump_task, idle_relays) = pumps.task(relays, &levels);
+    let (pump_task, idle_relays) = pumps.task(relays, &levels, float_feed.clone());
     let (reservoir_task, _idle_barrel_relays) =
-        reservoir.task(barrel_relays, &levels, &store, &pumps);
+        reservoir.task(barrel_relays, &levels, &store, &pumps, float_feed);
     let flood_task = pumps.watch_flood(
         flood_inputs,
         idle_relays,
@@ -177,6 +193,12 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         None
     };
 
+    let collector = match collector {
+        Some(collector) if components.floats.is_initialized() => {
+            Some(collector.with_floats(floats.clone()))
+        }
+        other => other,
+    };
     let telemetry_loop = match (collector, components.telemetry.is_running()) {
         (Some(collector), true) => Some(sensors::sensor_task(
             collector,
@@ -237,6 +259,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         optional(watchdog_task),
         optional(telemetry_loop),
         optional(level_loop),
+        optional(float_loop),
         optional(export_loop),
         optional(server),
         optional(heater_task),

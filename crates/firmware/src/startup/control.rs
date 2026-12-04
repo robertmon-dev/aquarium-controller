@@ -18,6 +18,7 @@ use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
 use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
 use aquarium_core::application::heater::HeaterInputs;
+use aquarium_core::application::FloatFeed;
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
     PumpService, ReservoirController, ReservoirService,
@@ -71,6 +72,7 @@ impl Heaters {
         &self,
         pins: HeaterPins,
         store: &InMemoryTelemetryStore,
+        floats: FloatFeed,
     ) -> anyhow::Result<(
         Option<impl Future<Output = ()>>,
         Option<SsrOutputs<'static>>,
@@ -86,7 +88,8 @@ impl Heaters {
                 info!("Heater control running");
                 (
                     Some(heater_loop(
-                        HeaterController::new(outputs, Arc::clone(&self.service)),
+                        HeaterController::new(outputs, Arc::clone(&self.service))
+                            .with_floats(floats),
                         HeaterInputs {
                             temperatures: store.subscribe_temperature(),
                             snapshots: store.subscribe(),
@@ -153,6 +156,7 @@ impl Pumps {
         &self,
         relays: Option<RelayOutputs<'static>>,
         levels: &InMemoryWaterLevelStore,
+        floats: FloatFeed,
     ) -> (
         Option<impl Future<Output = ()>>,
         Option<RelayOutputs<'static>>,
@@ -166,7 +170,8 @@ impl Pumps {
                             outputs,
                             Arc::clone(&self.service),
                             SETTINGS.pumps.timing,
-                        ),
+                        )
+                        .with_floats(floats),
                         levels.subscribe(),
                         self.service.change_signal(),
                         Arc::clone(&self.republish),
@@ -264,6 +269,7 @@ impl Reservoir {
         levels: &InMemoryWaterLevelStore,
         store: &InMemoryTelemetryStore,
         pumps: &Pumps,
+        floats: FloatFeed,
     ) -> (
         Option<impl Future<Output = ()>>,
         Option<ReservoirRelayOutputs<'static>>,
@@ -277,7 +283,8 @@ impl Reservoir {
                             outputs,
                             Arc::clone(&self.service),
                             SETTINGS.reservoir.timing,
-                        ),
+                        )
+                        .with_floats(floats),
                         levels.subscribe(),
                         store.subscribe_tds(),
                         Arc::clone(&pumps.service),

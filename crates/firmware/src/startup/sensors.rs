@@ -2,13 +2,16 @@ use std::future::Future;
 use std::sync::Arc;
 
 use anyhow::Context;
-use aquarium_core::adapters::outbound::memory::InMemoryWaterLevelStore;
-use aquarium_core::application::{CalibrationService, TelemetryCollector, WaterLevelSampler};
+use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
+use aquarium_core::application::{
+    CalibrationService, FloatSampler, TelemetryCollector, WaterLevelSampler,
+};
 use aquarium_core::ports::outbound::{
-    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
-    PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource, SumpLightStatusSource,
-    SystemHealthProvider, TdsReader, TdsSampleSink, TelemetrySink, TemperatureReader,
-    TemperatureSampleSink, WaterLevelPins, WaterLevelSink, WaterLevelSource,
+    CalibrationSource, Clock, Co2StatusSource, FloatPins, FloatSink, HeaterStatusSource,
+    LightingStatusSource, PhReader, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
+    ReservoirStatusSource, SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSampleSink,
+    TelemetrySink, TemperatureReader, TemperatureSampleSink, WaterLevelPins, WaterLevelSink,
+    WaterLevelSource,
 };
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::Notify;
@@ -16,13 +19,16 @@ use tokio::time::MissedTickBehavior;
 use tracing::info;
 
 use aquarium_controller::adapters::outbound::ds18b20::Ds18b20Adapter;
+use aquarium_controller::adapters::outbound::floats::FloatAdapter;
 use aquarium_controller::adapters::outbound::i2c::ads1115::AnalogFrontEnd;
 use aquarium_controller::adapters::outbound::i2c::shared::SharedI2c;
 use aquarium_controller::adapters::outbound::nvs_calibration::NvsCalibration;
 use aquarium_controller::adapters::outbound::temperature::TemperatureSource;
 use aquarium_controller::adapters::outbound::xkc_y25::Xkc25Adapter;
 
-use crate::board::{analog_front_end, level_expander, TemperaturePin, LEVEL_SENSOR_PINS};
+use crate::board::{
+    analog_front_end, float_expander, level_expander, TemperaturePin, FLOAT_PINS, LEVEL_SENSOR_PINS,
+};
 use crate::SETTINGS;
 
 pub(super) fn temperature(pin: TemperaturePin) -> anyhow::Result<TemperatureSource<'static>> {
@@ -96,6 +102,41 @@ pub(super) fn levels(
         sampler.tick();
         info!("Water level inputs initialized but not sampling");
         None
+    }
+}
+
+pub(super) fn floats(
+    i2c: Option<&SharedI2c<'static>>,
+    floats: Arc<InMemoryFloatStore>,
+) -> Option<impl Future<Output = ()>> {
+    let components = &SETTINGS.components;
+    let bus = i2c.filter(|_| components.floats.is_initialized())?;
+    let settings = &SETTINGS.sensors.floats;
+    let mut sampler = FloatSampler::new(
+        FloatAdapter::new(float_expander(bus.clone()), FLOAT_PINS),
+        floats,
+        settings.polarity,
+        settings.filter,
+        SETTINGS.pumps.timing.level_stale,
+    );
+
+    if components.floats.is_running() {
+        info!("Float switches ready");
+        Some(float_task(sampler))
+    } else {
+        sampler.tick();
+        info!("Float inputs initialized but not sampling");
+        None
+    }
+}
+
+async fn float_task<P: FloatPins, S: FloatSink>(mut sampler: FloatSampler<P, S>) {
+    let mut ticker = tokio::time::interval(SETTINGS.sensors.floats.poll_interval);
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    loop {
+        ticker.tick().await;
+        sampler.tick();
     }
 }
 
