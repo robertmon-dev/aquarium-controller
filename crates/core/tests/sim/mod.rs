@@ -1,5 +1,10 @@
 #![allow(dead_code)]
 
+mod floats;
+
+#[allow(unused_imports)]
+pub use floats::{FloatFault, FloatRig, SimFloatPins};
+
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -10,9 +15,11 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use aquarium_core::adapters::outbound::memory::{InMemoryWaterLevelStore, VolatilePumpStore};
+use aquarium_core::adapters::outbound::memory::{
+    InMemoryFloatStore, InMemoryWaterLevelStore, VolatilePumpStore,
+};
 use aquarium_core::application::{
-    pump_loop, PumpController, PumpService, PumpTiming, WaterLevelSampler,
+    pump_loop, FloatFeed, FloatSampler, PumpController, PumpService, PumpTiming, WaterLevelSampler,
 };
 use aquarium_core::domain::cron::CivilTime;
 use aquarium_core::domain::pump::{Checkpoint, PumpId, PumpSettings, PumpsStatus};
@@ -267,6 +274,7 @@ pub struct Aquarium {
     pub weir_blocked: bool,
     pub faults: [Option<Fault>; WaterLevelRole::COUNT],
     pub outage: bool,
+    pub floats: Option<FloatRig>,
     pub sensing: bool,
     pub boots: u32,
     pub wave_cm: f64,
@@ -300,6 +308,7 @@ impl Aquarium {
             weir_blocked: false,
             faults: [None; WaterLevelRole::COUNT],
             outage: false,
+            floats: None,
             sensing: true,
             boots: 0,
             wave_cm: 0.0,
@@ -396,7 +405,7 @@ impl Aquarium {
     }
 
     pub fn flowing(&self, id: PumpId) -> bool {
-        self.pump_on(id) && !self.dead[id.index()]
+        self.pump_on(id) && !self.dead[id.index()] && !self.cut_by_float(id)
     }
 
     pub fn set_pump(&mut self, id: PumpId, on: bool) {
@@ -1131,15 +1140,47 @@ struct Publisher {
     sensors: Sensors,
     level_stale: Duration,
     sampler: Option<(u32, Sampler)>,
+    float_store: Arc<InMemoryFloatStore>,
+    float_sampler: Option<(u32, FloatSampler<SimFloatPins, Arc<InMemoryFloatStore>>)>,
 }
 
 impl Publisher {
+    fn publish_floats(&mut self) {
+        let boots = {
+            let aquarium = self.water.lock().expect("aquarium poisoned");
+            if aquarium.floats.is_none() || !aquarium.sensing {
+                return;
+            }
+            aquarium.boots
+        };
+        if self
+            .float_sampler
+            .as_ref()
+            .is_none_or(|(seen, _)| *seen != boots)
+        {
+            self.float_sampler = Some((
+                boots,
+                FloatSampler::new(
+                    SimFloatPins(Arc::clone(&self.water)),
+                    Arc::clone(&self.float_store),
+                    Polarity::ActiveLow,
+                    FIRMWARE_FILTER,
+                    self.level_stale,
+                ),
+            ));
+        }
+        if let Some((_, sampler)) = &mut self.float_sampler {
+            sampler.tick();
+        }
+    }
+
     fn advance(&mut self, dt: f64) {
         self.water.lock().expect("aquarium poisoned").step(dt);
         self.publish();
     }
 
     fn publish(&mut self) {
+        self.publish_floats();
         let boots = {
             let aquarium = self.water.lock().expect("aquarium poisoned");
             if aquarium.outage || !aquarium.sensing {
@@ -1199,6 +1240,7 @@ pub struct Sim {
     pub addr: SocketAddr,
     pub options: Options,
     levels: Arc<InMemoryWaterLevelStore>,
+    feed: FloatFeed,
     manual: Option<Mutex<Publisher>>,
     control: JoinHandle<()>,
     server: Option<JoinHandle<()>>,
@@ -1217,6 +1259,7 @@ async fn boot(
     store: &Arc<SimStore>,
     relays: &Arc<Relays>,
     levels: &Arc<InMemoryWaterLevelStore>,
+    feed: &FloatFeed,
     options: &Options,
 ) -> Booted {
     let service = Arc::new(PumpService::new(
@@ -1235,7 +1278,8 @@ async fn boot(
             },
             Arc::clone(&service),
             options.timing,
-        ),
+        )
+        .with_floats(feed.clone()),
         levels.subscribe(),
         service.change_signal(),
         Arc::new(Notify::new()),
@@ -1282,6 +1326,13 @@ impl Sim {
         let water = Arc::new(Mutex::new(aquarium));
         let levels = Arc::new(InMemoryWaterLevelStore::new());
         let clock = Arc::new(SimClock::starting(options.epoch, options.zone));
+        let fitted = water.lock().expect("aquarium poisoned").floats.is_some();
+        let float_store = Arc::new(InMemoryFloatStore::new());
+        let feed = if fitted {
+            FloatFeed::new(float_store.subscribe(), options.timing.level_stale)
+        } else {
+            FloatFeed::default()
+        };
 
         let mut publisher = Publisher {
             water: Arc::clone(&water),
@@ -1289,6 +1340,8 @@ impl Sim {
             sensors: options.sensors,
             level_stale: options.timing.level_stale,
             sampler: None,
+            float_store,
+            float_sampler: None,
         };
 
         let manual = if options.driver {
@@ -1300,7 +1353,7 @@ impl Sim {
         };
 
         let relays = Arc::new(Relays::default());
-        let booted = boot(&water, &clock, &store, &relays, &levels, &options).await;
+        let booted = boot(&water, &clock, &store, &relays, &levels, &feed, &options).await;
 
         Self {
             water,
@@ -1311,6 +1364,7 @@ impl Sim {
             addr: booted.addr,
             options,
             levels,
+            feed,
             manual,
             control: booted.control,
             server: booted.server,
@@ -1358,6 +1412,7 @@ impl Sim {
             &self.store,
             &self.relays,
             &self.levels,
+            &self.feed,
             &self.options,
         )
         .await;
