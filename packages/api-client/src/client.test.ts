@@ -349,6 +349,7 @@ describe("createClient calibration", () => {
     return_held_after_drain: true,
     invalidation_pending: false,
     supervision: "active",
+    refill_pending: false,
   };
 
   const pumpSettings = {
@@ -361,6 +362,7 @@ describe("createClient calibration", () => {
     refill_stop_sensor: "sump_return_level",
     min_water_change_gap_h: 12,
     reservoir_ready_l: null,
+    sump_buffer_l: null,
   };
 
   const noPatch = {

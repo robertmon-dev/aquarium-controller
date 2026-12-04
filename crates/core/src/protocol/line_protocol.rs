@@ -242,6 +242,7 @@ fn pumps(snapshot: &TankTelemetryDto) -> Fields {
     fields.boolean("return_held_after_drain", pumps.return_held_after_drain);
     fields.boolean("invalidation_pending", pumps.invalidation_pending);
     fields.string("supervision", supervision_name(pumps.supervision));
+    fields.boolean("refill_pending", pumps.refill_pending);
     fields
 }
 
@@ -334,6 +335,7 @@ pub fn encode_operation(event: &OperationEvent) -> Option<String> {
     fields.optional_float("drained_l", event.drained_l);
     fields.optional_float("refilled_l", event.refilled_l);
     fields.boolean("resumed", record.resumed);
+    fields.boolean("follow_up", record.follow_up);
 
     line(
         &format!(
