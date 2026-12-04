@@ -1,6 +1,8 @@
 mod co2;
+mod floats;
 
 pub use co2::VolatileCo2Store;
+pub use floats::InMemoryFloatStore;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 

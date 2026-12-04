@@ -265,6 +265,10 @@ impl<R: ExpanderRegisters> WaterLevelPins for LevelPins<R> {
     }
 }
 
+mod floats;
+
+pub use floats::ExpanderFloatPins;
+
 #[cfg(test)]
 pub(crate) mod fake;
 
