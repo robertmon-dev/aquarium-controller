@@ -4,9 +4,12 @@ use std::time::Duration;
 
 use super::*;
 use crate::adapters::outbound::memory::VolatileHeaterStore;
+use crate::application::floats::FloatFeed;
+use crate::domain::floats::{FloatRole, FloatSnapshot};
 use crate::domain::heater::{HeaterFault, HeaterMode, HeaterSettingsPatch, ZoneSettings};
 use crate::domain::storage::{RecordFault, StorageFault};
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
+use crate::ports::outbound::FloatSample;
 use crate::ports::outbound::HeaterOutputs;
 use crate::ports::outbound::HeaterStatusSource;
 use crate::ports::outbound::RecordError;
@@ -1190,4 +1193,30 @@ async fn unreadable_heater_settings_are_read_back_while_running() {
 
     assert_eq!(service.settings(), stored_settings());
     assert!(service.storage_faults().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tripped_sump_float_keeps_the_sump_heater_off() {
+    let (floats, samples) = watch::channel(None);
+    let publish = |tripped: &[FloatRole]| {
+        floats.send_replace(Some(FloatSample {
+            floats: FloatSnapshot::with(tripped),
+            measured_at: Instant::now(),
+        }));
+    };
+    let outputs = FakeOutputs::default();
+    let service = shared_service();
+    let mut controller = HeaterController::new(outputs.clone(), Arc::clone(&service))
+        .with_floats(FloatFeed::new(samples, Duration::from_secs(1)));
+    let cold = snapshot(Some(20.0), Some(20.0));
+
+    publish(&[]);
+    controller.tick(Some(&cold));
+    assert!(outputs.pin(HeaterId::Sump));
+
+    publish(&[FloatRole::SumpMin]);
+    controller.tick(Some(&cold));
+    assert!(!outputs.pin(HeaterId::Sump));
+    assert!(outputs.pin(HeaterId::Tank));
+    assert_eq!(service.status().sump.fault, Some(HeaterFault::LowWater));
 }

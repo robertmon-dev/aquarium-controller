@@ -1,4 +1,5 @@
 pub mod ds18b20;
+pub mod floats;
 #[cfg(target_os = "espidf")]
 pub mod flood;
 pub mod i2c;

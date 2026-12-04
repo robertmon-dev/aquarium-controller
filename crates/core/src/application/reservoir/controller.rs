@@ -8,6 +8,8 @@ use tokio::time::{Instant, MissedTickBehavior};
 use super::observe::Observation;
 use super::service::ReservoirService;
 use super::timing::ReservoirTiming;
+use crate::application::floats::FloatFeed;
+use crate::domain::floats::FloatConditions;
 use crate::domain::reservoir::{
     decide, ChannelDecision, ReservoirBlocker, ReservoirChannel, ReservoirConditions,
 };
@@ -40,6 +42,7 @@ pub struct ReservoirController<O, S, C> {
     service: Arc<ReservoirService<S, C>>,
     timing: ReservoirTiming,
     harness: HarnessWatch,
+    floats: FloatFeed,
     possibly_on: [bool; 4],
     off_failed: [bool; 4],
     on_failed: bool,
@@ -55,6 +58,7 @@ impl<O: ReservoirOutputs, S: ReservoirStore, C: Clock> ReservoirController<O, S,
             service,
             timing,
             harness: HarnessWatch::default(),
+            floats: FloatFeed::default(),
             possibly_on: [false; 4],
             off_failed: [false; 4],
             on_failed: false,
@@ -62,6 +66,11 @@ impl<O: ReservoirOutputs, S: ReservoirStore, C: Clock> ReservoirController<O, S,
             last_tick: None,
             last_flush: None,
         }
+    }
+
+    pub fn with_floats(mut self, floats: FloatFeed) -> Self {
+        self.floats = floats;
+        self
     }
 
     pub fn tick(
@@ -79,8 +88,10 @@ impl<O: ReservoirOutputs, S: ReservoirStore, C: Clock> ReservoirController<O, S,
 
         let suspect = self.harness.update(snapshot, elapsed);
         let levels = snapshot.filter(|_| !suspect);
+        let floats = FloatConditions::from_input(self.floats.input(now));
         let plan = self.service.observe(Observation {
-            conditions: levels.map(|levels| ReservoirConditions::from_snapshot(levels, leak)),
+            conditions: levels
+                .map(|levels| ReservoirConditions::from_snapshot(levels, leak).with_floats(floats)),
             leak,
             water_change_active,
             tds,

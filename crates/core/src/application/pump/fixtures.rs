@@ -2,19 +2,21 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
+use crate::application::floats::FloatFeed;
 use crate::application::pump::{PumpController, PumpService, PumpTiming};
 use crate::domain::cron::CivilTime;
+use crate::domain::floats::{FloatRole, FloatSnapshot};
 use crate::domain::pump::{
     Checkpoint, LevelConditions, Operation, OperationEvent, OperationPlan, PumpId, PumpSettings,
     PumpSettingsPatch, TopOffWindow, WaterChangePlan,
 };
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::inbound::PumpControl;
-use crate::ports::outbound::{Clock, PumpOutputs, PumpRecord, PumpStore};
+use crate::ports::outbound::{Clock, FloatSample, PumpOutputs, PumpRecord, PumpStore};
 
 pub(super) const EPOCH: u64 = 1_700_000_000;
 
@@ -245,6 +247,32 @@ impl Rig {
         for _ in 0..seconds {
             self.now += Duration::from_secs(1);
             self.clock.advance(1);
+            self.tick(levels);
+        }
+    }
+
+    pub(super) fn fit_floats(&mut self) -> watch::Sender<Option<FloatSample>> {
+        let (tx, rx) = watch::channel(None);
+        self.controller =
+            PumpController::new(self.outputs.clone(), Arc::clone(&self.service), timing())
+                .with_floats(FloatFeed::new(rx, timing().level_stale));
+        tx
+    }
+
+    pub(super) fn run_floats(
+        &mut self,
+        floats: &watch::Sender<Option<FloatSample>>,
+        seconds: u64,
+        levels: Option<&WaterLevelSnapshot>,
+        tripped: &[FloatRole],
+    ) {
+        for _ in 0..seconds {
+            self.now += Duration::from_secs(1);
+            self.clock.advance(1);
+            floats.send_replace(Some(FloatSample {
+                floats: FloatSnapshot::with(tripped),
+                measured_at: self.now,
+            }));
             self.tick(levels);
         }
     }

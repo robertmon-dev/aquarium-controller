@@ -98,6 +98,10 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             }
 
             let ready = checkpoint.operation.ready_to_resume(levels).is_ok()
+                && state
+                    .floats
+                    .resume_blocker(checkpoint.operation.plan.kind, checkpoint.operation.phase)
+                    .is_none()
                 && state.supervision != Supervision::Unavailable;
             let verdict = if checkpoint.operation.resumed {
                 ResumeVerdict::Suspend
@@ -153,6 +157,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut finished = None;
         let mut phase_changed = false;
 
+        let floats = state.floats;
         if let Activity::Running(operation) = &mut state.activity {
             let drain = state.outputs[PumpId::Drain.index()];
             let step = if operation.phase == Phase::Settling
@@ -161,7 +166,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             {
                 operation.wait_for_drain_off(wall_elapsed_ms, drain.is_some_and(|output| output.on))
             } else {
-                operation.advance(operation_elapsed_ms, wall_elapsed_ms, levels)
+                operation.advance_floats(operation_elapsed_ms, wall_elapsed_ms, levels, floats)
             };
             match step {
                 Step::Continue => {}

@@ -13,6 +13,7 @@ use crate::domain::pump::{
     OperationRecord, OperationResult, OverrideError, PumpId, PumpSettings, PumpSettingsPatch,
     PumpsStatus, PumpsTelemetry, Supervision, WaterChangePlan,
 };
+use crate::domain::water::WaterLevelRole;
 use crate::ports::inbound::{
     CancelError, FloodResetError, PumpControl, PumpSettingsError, StartError,
 };
@@ -197,6 +198,11 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
 
             let ready = if state.supervision == Supervision::Unavailable {
                 Err(Blocker::SupervisionUnavailable)
+            } else if let Some(blocker) = state
+                .floats
+                .resume_blocker(operation.plan.kind, operation.phase)
+            {
+                Err(blocker)
             } else {
                 operation.ready_to_resume(state.levels())
             };
@@ -320,6 +326,10 @@ impl<S: PumpStore, C: Clock> PumpStatusSource for PumpService<S, C> {
 
     fn last_top_off(&self) -> Option<OperationRecord> {
         self.lock().last.top_off
+    }
+
+    fn float_suspects(&self) -> Vec<WaterLevelRole> {
+        self.lock().float_suspects.clone()
     }
 }
 

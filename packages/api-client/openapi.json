@@ -2249,7 +2249,11 @@
           "interlock",
           "levels_unavailable_after_drain",
           "supervision_unavailable",
-          "storage_unavailable"
+          "storage_unavailable",
+          "float_sump_min",
+          "float_sump_max",
+          "float_reservoir_min",
+          "floats_unavailable"
         ]
       },
       "Calibration": {
@@ -2929,6 +2933,82 @@
           }
         }
       },
+      "FloatState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "tripped"
+        ]
+      },
+      "FloatsMetricsDto": {
+        "type": "object",
+        "required": [
+          "available",
+          "sump_min",
+          "sump_max",
+          "reservoir_min",
+          "reservoir_max",
+          "power_suspect",
+          "suspect_sensors"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "expander": {
+            "$ref": "#/components/schemas/ExpanderStatus"
+          },
+          "power_suspect": {
+            "type": "boolean"
+          },
+          "reservoir_max": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FloatState"
+              }
+            ]
+          },
+          "reservoir_min": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FloatState"
+              }
+            ]
+          },
+          "sump_max": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FloatState"
+              }
+            ]
+          },
+          "sump_min": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FloatState"
+              }
+            ]
+          },
+          "suspect_sensors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaterLevelRole"
+            }
+          }
+        }
+      },
       "FloodProbes": {
         "type": "object",
         "required": [
@@ -2994,7 +3074,8 @@
           "probe_divergence",
           "over_temperature",
           "unavailable",
-          "output_error"
+          "output_error",
+          "low_water"
         ]
       },
       "HeaterId": {
@@ -4857,6 +4938,9 @@
           },
           "filtration": {
             "$ref": "#/components/schemas/FiltrationMetricsDto"
+          },
+          "floats": {
+            "$ref": "#/components/schemas/FloatsMetricsDto"
           },
           "flood": {
             "$ref": "#/components/schemas/FloodStatus"

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::domain::flood::FloodStatus;
 use crate::domain::pump::{OperationRecord, PumpId, PumpsTelemetry};
+use crate::domain::water::WaterLevelRole;
 use crate::ports::outbound::RecordError;
 
 pub trait PumpOutputs {
@@ -80,6 +81,10 @@ pub trait PumpStatusSource {
     }
     fn pump_telemetry(&self) -> PumpsTelemetry;
     fn last_top_off(&self) -> Option<OperationRecord>;
+
+    fn float_suspects(&self) -> Vec<WaterLevelRole> {
+        Vec::new()
+    }
 }
 
 impl<T: PumpStatusSource + ?Sized> PumpStatusSource for Arc<T> {
@@ -93,5 +98,9 @@ impl<T: PumpStatusSource + ?Sized> PumpStatusSource for Arc<T> {
 
     fn last_top_off(&self) -> Option<OperationRecord> {
         self.as_ref().last_top_off()
+    }
+
+    fn float_suspects(&self) -> Vec<WaterLevelRole> {
+        self.as_ref().float_suspects()
     }
 }

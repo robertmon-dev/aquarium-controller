@@ -1,3 +1,4 @@
+use crate::domain::floats::FloatConditions;
 use crate::domain::pump::fixtures::HEALTHY;
 use crate::domain::pump::*;
 
@@ -287,4 +288,50 @@ fn a_high_sump_blocker_is_snake_case_on_the_wire() {
         serde_json::to_string(&Blocker::SumpHigh).expect("encode"),
         r#""sump_high""#
     );
+}
+
+#[test]
+fn a_tripped_sump_minimum_stops_return_uv_and_drain_even_without_levels() {
+    for levels in [Some(HEALTHY), None] {
+        let decisions = decide(DecisionInput {
+            floats: FloatConditions {
+                sump_min: true,
+                ..FloatConditions::default()
+            },
+            phase: Some(Phase::Draining),
+            ..input(levels)
+        });
+        assert_eq!(state(decisions), [false, false, false, false]);
+        assert_eq!(decisions[0].blocked_by, Some(Blocker::FloatSumpMin));
+        assert_eq!(decisions[3].blocked_by, Some(Blocker::FloatSumpMin));
+    }
+}
+
+#[test]
+fn the_maximum_and_reservoir_floats_stop_the_makeup() {
+    for (floats, blocker) in [
+        (
+            FloatConditions {
+                sump_max: true,
+                ..FloatConditions::default()
+            },
+            Blocker::FloatSumpMax,
+        ),
+        (
+            FloatConditions {
+                reservoir_min: true,
+                ..FloatConditions::default()
+            },
+            Blocker::FloatReservoirMin,
+        ),
+    ] {
+        let decisions = decide(DecisionInput {
+            floats,
+            phase: Some(Phase::Refilling),
+            ..input(Some(HEALTHY))
+        });
+        assert!(!decisions[2].on);
+        assert_eq!(decisions[2].blocked_by, Some(blocker));
+        assert!(decisions[0].on);
+    }
 }

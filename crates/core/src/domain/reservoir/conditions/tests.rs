@@ -1,3 +1,4 @@
+use crate::domain::floats::FloatConditions;
 use crate::domain::reservoir::fixtures::{snapshot, FULL, HALF};
 use crate::domain::reservoir::*;
 use crate::domain::water::WaterLevelRole;
@@ -35,4 +36,19 @@ fn only_a_wet_leak_sensor_leaks() {
     assert!(!leak(None));
     assert!(!leak(Some(false)));
     assert!(leak(Some(true)));
+}
+
+#[test]
+fn the_floats_add_an_empty_and_a_full_barrel() {
+    let half = ReservoirConditions::from_snapshot(&snapshot(&HALF, &[]), None);
+    let empty = half.with_floats(FloatConditions {
+        reservoir_min: true,
+        ..FloatConditions::default()
+    });
+    assert!(empty.empty && !empty.full);
+    let full = half.with_floats(FloatConditions {
+        reservoir_max: true,
+        ..FloatConditions::default()
+    });
+    assert!(full.full && !full.full_faulty && !full.empty);
 }

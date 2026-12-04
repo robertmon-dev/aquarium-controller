@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::domain::floats::FloatConditions;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 pub const STARVED_LOCKOUTS: usize = 3;
@@ -79,6 +80,10 @@ pub enum Blocker {
     LevelsUnavailableAfterDrain,
     SupervisionUnavailable,
     StorageUnavailable,
+    FloatSumpMin,
+    FloatSumpMax,
+    FloatReservoirMin,
+    FloatsUnavailable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -145,6 +150,7 @@ pub struct DecisionInput {
     pub supervision_unavailable: bool,
     pub checkpoint_failed: bool,
     pub drain_history_unknown: bool,
+    pub floats: FloatConditions,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -152,6 +158,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         return [ChannelDecision::blocked(Blocker::Leak); 4];
     }
     let return_pump = match input.levels {
+        _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         _ if input.return_held_after_drain => {
             ChannelDecision::blocked(Blocker::LevelsUnavailableAfterDrain)
         }
@@ -174,6 +181,8 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
     };
 
     let makeup = match input.levels {
+        _ if input.floats.sump_max => ChannelDecision::blocked(Blocker::FloatSumpMax),
+        _ if input.floats.reservoir_min => ChannelDecision::blocked(Blocker::FloatReservoirMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
         Some(_) if input.phase == Some(Phase::Refilling) && input.checkpoint_failed => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
@@ -193,6 +202,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
     };
 
     let drain = match input.levels {
+        _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
         Some(_) if input.phase == Some(Phase::Draining) && input.checkpoint_failed => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)

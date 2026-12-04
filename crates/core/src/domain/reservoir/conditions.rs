@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::domain::floats::FloatConditions;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,12 @@ impl ReservoirConditions {
             full_faulty: full.faulty,
             leak,
         }
+    }
+
+    pub fn with_floats(mut self, floats: FloatConditions) -> Self {
+        self.empty |= floats.reservoir_min;
+        self.full |= floats.reservoir_max;
+        self
     }
 
     pub const fn leaking(&self) -> bool {

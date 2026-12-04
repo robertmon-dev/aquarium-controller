@@ -40,6 +40,7 @@ pub struct ComponentSettings {
     pub temperature: ComponentMode,
     pub telemetry: ComponentMode,
     pub water_level: ComponentMode,
+    pub floats: ComponentMode,
     pub influx: ComponentMode,
     pub ph: ComponentMode,
     pub tds: ComponentMode,
@@ -131,6 +132,7 @@ pub struct SensorSettings {
     pub sump_rom: RomAddress,
     pub target_celsius: f32,
     pub level: LevelSettings,
+    pub floats: FloatSettings,
     pub ph: PhSettings,
     pub analog: AnalogSettings,
     pub calibration: Calibration,
@@ -159,6 +161,14 @@ pub struct LevelSettings {
 }
 
 #[derive(Debug)]
+pub struct FloatSettings {
+    pub address: u8,
+    pub poll_interval: Duration,
+    pub polarity: Polarity,
+    pub filter: FilterConfig,
+}
+
+#[derive(Debug)]
 pub struct LightingSettings {
     pub pwm_freq_hz: u32,
     pub update_interval: Duration,
@@ -175,6 +185,7 @@ impl Settings {
                 temperature: ComponentMode::Running,
                 telemetry: ComponentMode::Running,
                 water_level: ComponentMode::Off,
+                floats: ComponentMode::Off,
                 influx: ComponentMode::Off,
                 ph: ComponentMode::Running,
                 tds: ComponentMode::Running,
@@ -225,6 +236,16 @@ impl Settings {
                     tds_factor: 1.0,
                 },
                 level: LevelSettings {
+                    poll_interval: Duration::from_millis(100),
+                    polarity: Polarity::ActiveLow,
+                    filter: FilterConfig {
+                        debounce_samples: 10,
+                        flap_window_samples: 300,
+                        flap_max_transitions: 60,
+                    },
+                },
+                floats: FloatSettings {
+                    address: 0x21,
                     poll_interval: Duration::from_millis(100),
                     polarity: Polarity::ActiveLow,
                     filter: FilterConfig {

@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use tokio::task::LocalSet;
 
+use aquarium_core::domain::floats::FloatRole;
 use aquarium_core::domain::pump::{
     OperationKind, OperationState, PumpId, PumpSettingsPatch, PumpsStatus, WaterChangePlan,
 };
@@ -15,7 +16,9 @@ use aquarium_core::domain::water::{WaterLevelRole, WaterLevelState};
 use aquarium_core::ports::inbound::PumpControl;
 use aquarium_core::ports::outbound::PumpRecord;
 
-use sim::{Fault, Layout, Lcg, Options, Sensors, Sim, FIRMWARE_FILTER};
+use sim::{
+    Aquarium, Fault, FloatFault, FloatRig, Layout, Lcg, Options, Sensors, Sim, FIRMWARE_FILTER,
+};
 
 const STEP_S: f64 = 0.1;
 const WARMUP_S: f64 = 30.0;
@@ -42,6 +45,9 @@ enum Action {
     Down { power: bool },
     Up { synced: bool },
     Damage(PumpRecord),
+    Float(FloatRole, Option<FloatFault>),
+    FloatsDead(bool),
+    FloatPower(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,6 +61,7 @@ enum Kind {
     Storage,
     Restart,
     Damage,
+    Float,
 }
 
 struct Episode {
@@ -111,6 +118,7 @@ fn plan(seed: u64) -> Plan {
                 Kind::Restart,
                 Kind::Restart,
                 Kind::Damage,
+                Kind::Float,
             ],
         );
         let from = rng.range(WARMUP_S + 1.0, CHAOS_UNTIL_S);
@@ -199,6 +207,25 @@ fn plan(seed: u64) -> Plan {
                 actions.push((to, Action::Up { synced: true }));
                 format!("{record:?}")
             }
+            Kind::Float => match rng.next_u32() % 3 {
+                0 => {
+                    let role = pick(&mut rng, &FloatRole::ALL);
+                    let fault = pick(&mut rng, &[FloatFault::StuckOk, FloatFault::StuckTripped]);
+                    actions.push((from, Action::Float(role, Some(fault))));
+                    actions.push((to, Action::Float(role, None)));
+                    format!("{role:?} {fault:?}")
+                }
+                1 => {
+                    actions.push((from, Action::FloatsDead(true)));
+                    actions.push((to, Action::FloatsDead(false)));
+                    "expander dead".to_string()
+                }
+                _ => {
+                    actions.push((from, Action::FloatPower(true)));
+                    actions.push((to, Action::FloatPower(false)));
+                    "supply lost".to_string()
+                }
+            },
         };
         episodes.push(Episode {
             kind,
@@ -287,7 +314,9 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
         sensors: Sensors::Filtered(FIRMWARE_FILTER),
         ..Options::DEFAULT.manual()
     };
-    let mut sim = Sim::start_with(Layout::REAL.with_reservoir(RESERVOIR_L), options).await;
+    let mut aquarium = Aquarium::new(Layout::REAL.with_reservoir(RESERVOIR_L));
+    aquarium.floats = Some(FloatRig::WIRED);
+    let mut sim = Sim::start_on(aquarium, options).await;
     sim.water().seed(seed);
     sim.service
         .apply_settings(serde_json::from_str::<PumpSettingsPatch>(SETTINGS).expect("json"))
@@ -356,6 +385,21 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
                     }
                 }
                 Action::Damage(record) => sim.store.seed(record, b"not json"),
+                Action::Float(role, fault) => {
+                    if let Some(floats) = &mut sim.water().floats {
+                        floats.faults[role.index()] = fault;
+                    }
+                }
+                Action::FloatsDead(dead) => {
+                    if let Some(floats) = &mut sim.water().floats {
+                        floats.dead = dead;
+                    }
+                }
+                Action::FloatPower(lost) => {
+                    if let Some(floats) = &mut sim.water().floats {
+                        floats.power_lost = lost;
+                    }
+                }
             }
         }
 
@@ -366,6 +410,7 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
             sim.relays.refuse_off(None);
             refused = None;
             sim.store.refuse(None);
+            sim.water().floats = Some(FloatRig::WIRED);
             if down {
                 sim.boot_up(true).await;
                 down = false;
@@ -472,6 +517,10 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
         if water.return_dry_s > 10.0 && harm.return_dry_s <= 10.0 {
             let cause = if refused == Some(PumpId::Return) {
                 "return relay refuses off"
+            } else if water.floats.is_some_and(|floats| {
+                floats.faults[FloatRole::SumpMin.index()] == Some(FloatFault::StuckOk)
+            }) {
+                "sump minimum float stuck ok"
             } else if water.faults[WaterLevelRole::SumpPump.index()].is_some() {
                 "sump pump sensor faulted"
             } else if down {
@@ -599,7 +648,7 @@ async fn chaos() {
                 }
             }
             let mut ordered: Vec<_> = findings.0.into_iter().collect();
-            ordered.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+            ordered.sort_by_key(|entry| std::cmp::Reverse(entry.1 .0));
             println!("{} signatures", ordered.len());
             for (signature, (count, first)) in ordered {
                 println!(

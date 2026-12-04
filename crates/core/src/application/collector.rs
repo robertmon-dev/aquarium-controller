@@ -4,15 +4,16 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::domain::calibration::{ActiveCalibration, PhCalibration};
+use crate::domain::floats::FloatsMetricsDto;
 use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::domain::storage::StorageRecordDto;
 use crate::ports::outbound::{
-    CalibrationSource, Clock, Co2StatusSource, HeaterStatusSource, LightingStatusSource, PhReader,
-    PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource, ReservoirStatusSource,
-    StorageFaultSource, SumpLightStatusSource, SystemHealthProvider, TdsReader, TdsSample,
-    TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSample, TemperatureSampleSink,
-    TemperatureSensorRole, WaterLevelSource,
+    CalibrationSource, Clock, Co2StatusSource, FloatSource, HeaterStatusSource,
+    LightingStatusSource, PhReader, PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
+    ReservoirStatusSource, StorageFaultSource, SumpLightStatusSource, SystemHealthProvider,
+    TdsReader, TdsSample, TdsSampleSink, TelemetrySink, TemperatureReader, TemperatureSample,
+    TemperatureSampleSink, TemperatureSensorRole, WaterLevelSource,
 };
 use crate::protocol::{ph, tds};
 
@@ -49,6 +50,7 @@ struct Readings {
 pub struct TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G> {
     sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G>,
     storage_sources: Vec<Arc<dyn StorageFaultSource + Send + Sync>>,
+    floats: Option<Arc<dyn FloatSource + Send + Sync>>,
     sink: S,
     config: TelemetryConfig,
     last: Readings,
@@ -79,6 +81,7 @@ where
         Self {
             sources,
             storage_sources: Vec::new(),
+            floats: None,
             sink,
             config,
             last: Readings::default(),
@@ -90,6 +93,11 @@ where
         sources: Vec<Arc<dyn StorageFaultSource + Send + Sync>>,
     ) -> Self {
         self.storage_sources = sources;
+        self
+    }
+
+    pub fn with_floats(mut self, source: Arc<dyn FloatSource + Send + Sync>) -> Self {
+        self.floats = Some(source);
         self
     }
 
@@ -229,6 +237,16 @@ where
                 LevelConditions::from_snapshot(&sample.levels, None).reservoir_empty;
         }
         dto.water_level.expander = self.sources.levels.expander();
+        dto.floats = self.floats.as_ref().map(|source| {
+            let sample = source.floats().filter(|sample| {
+                now.saturating_duration_since(sample.measured_at) < self.config.level_stale
+            });
+            FloatsMetricsDto::new(
+                sample.map(|sample| sample.floats),
+                self.sources.pumps.float_suspects(),
+                source.expander(),
+            )
+        });
         dto.heaters = self.sources.heaters.heater_status();
         dto.sump_light = self.sources.sump_light.sump_light_status();
         dto.pumps = self.sources.pumps.pump_telemetry();
