@@ -599,7 +599,7 @@ async fn chaos() {
                 }
             }
             let mut ordered: Vec<_> = findings.0.into_iter().collect();
-            ordered.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+            ordered.sort_by_key(|entry| std::cmp::Reverse(entry.1 .0));
             println!("{} signatures", ordered.len());
             for (signature, (count, first)) in ordered {
                 println!(
