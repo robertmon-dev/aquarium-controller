@@ -9,6 +9,7 @@ use tokio::task::LocalSet;
 
 use aquarium_core::domain::pump::{
     Blocker, OperationResult, OperationState, PumpId, PumpSettingsPatch, WaterChangePlan,
+    DOUBT_LIMIT_S,
 };
 use aquarium_core::domain::water::WaterLevelRole;
 use aquarium_core::ports::inbound::{PumpControl, StartError};
@@ -352,7 +353,7 @@ async fn flapping_level_sensors_block_the_makeup_as_dangerous() {
                 assert!(sim.water().pump_on(PumpId::Makeup), "{role:?}");
 
                 flap_until_faulty(&sim, role).await;
-                sim.run_for(secs(2)).await;
+                sim.run_for(secs(u64::from(DOUBT_LIMIT_S) + 2)).await;
                 let status = sim.service.status();
                 assert_eq!(status.operation.state, OperationState::Idle, "{role:?}");
                 let expected = match blocker {

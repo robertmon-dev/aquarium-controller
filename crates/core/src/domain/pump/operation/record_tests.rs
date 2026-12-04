@@ -150,22 +150,8 @@ fn a_refill_that_added_less_than_seventy_percent_of_the_drain_is_incomplete() {
 }
 
 #[test]
-fn a_refill_that_ended_on_the_stop_sensor_is_never_incomplete() {
-    for sump_low in [false, true] {
-        assert_eq!(
-            change_record(100, 0, OperationResult::SumpFull)
-                .graded(FLOWS, sump_low)
-                .result,
-            OperationResult::SumpFull
-        );
-    }
-}
-
-#[test]
 fn only_refills_that_ran_out_their_time_are_graded() {
     for result in [
-        OperationResult::SumpFull,
-        OperationResult::Overflow,
         OperationResult::ReservoirEmpty,
         OperationResult::Aborted,
         OperationResult::InterruptedByReboot,
@@ -192,7 +178,7 @@ fn the_volume_rule_needs_both_flow_rates() {
         FlowRates::default(),
     ] {
         assert_eq!(
-            change_record(100, 0, OperationResult::SumpFull)
+            change_record(100, 1, OperationResult::SumpFull)
                 .graded(flows, false)
                 .result,
             OperationResult::SumpFull
@@ -339,5 +325,51 @@ fn a_stored_override_needs_an_explicit_expiry() {
     assert_eq!(
         serde_json::to_string(&StoredOverride { expires_at: None }).expect("encode"),
         r#"{"expires_at":null}"#
+    );
+}
+
+fn water_change_record(
+    drain_ran_s: u32,
+    refill_ran_s: u32,
+    result: OperationResult,
+) -> OperationRecord {
+    OperationRecord {
+        drain_ran_s,
+        refill_ran_s,
+        ..Operation::start(plan(drain_ran_s, 0, 600), None).record(result)
+    }
+}
+
+#[test]
+fn a_short_refill_is_incomplete_however_it_ended() {
+    let flows = FlowRates {
+        makeup: Some(600),
+        drain: Some(1500),
+    };
+    for result in [
+        OperationResult::Completed,
+        OperationResult::SumpFull,
+        OperationResult::Overflow,
+    ] {
+        let short = water_change_record(112, 100, result).graded(flows, false);
+        assert_eq!(short.result, OperationResult::Incomplete, "{result:?}");
+        let full = water_change_record(112, 280, result).graded(flows, false);
+        assert_eq!(full.result, result);
+        let none = water_change_record(112, 0, result).graded(FlowRates::default(), false);
+        assert_eq!(none.result, OperationResult::Incomplete, "{result:?}");
+    }
+}
+
+#[test]
+fn a_dry_sump_spoils_a_full_sump_but_not_an_overflow() {
+    let full = water_change_record(112, 280, OperationResult::SumpFull);
+    assert_eq!(
+        full.graded(FlowRates::default(), true).result,
+        OperationResult::Incomplete
+    );
+    let overflow = water_change_record(112, 280, OperationResult::Overflow);
+    assert_eq!(
+        overflow.graded(FlowRates::default(), true).result,
+        OperationResult::Overflow
     );
 }

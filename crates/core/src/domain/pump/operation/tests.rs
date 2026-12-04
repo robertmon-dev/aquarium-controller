@@ -24,7 +24,7 @@ fn a_top_off_is_a_single_refilling_phase() {
 }
 
 #[test]
-fn a_top_off_stops_on_overflow_or_an_empty_reservoir() {
+fn a_top_off_stops_on_a_confirmed_overflow_at_once() {
     let mut overflow = Operation::start(OperationPlan::top_off(60), None);
     assert_eq!(
         overflow.advance(
@@ -36,19 +36,6 @@ fn a_top_off_stops_on_overflow_or_an_empty_reservoir() {
             })
         ),
         Step::Finished(OperationResult::Overflow)
-    );
-
-    let mut empty = Operation::start(OperationPlan::top_off(60), None);
-    assert_eq!(
-        empty.advance(
-            SECOND,
-            SECOND,
-            Some(LevelConditions {
-                reservoir_empty: true,
-                ..HEALTHY
-            })
-        ),
-        Step::Finished(OperationResult::ReservoirEmpty)
     );
 }
 
@@ -306,13 +293,64 @@ fn a_low_sump_does_not_end_the_drain() {
 }
 
 #[test]
-fn missing_levels_abort_any_phase() {
+fn a_gap_in_the_levels_aborts_only_when_it_lasts() {
     let mut operation = Operation::start(plan(60, 30, 60), None);
+    for _ in 1..DOUBT_LIMIT_S {
+        assert_eq!(operation.advance(0, SECOND, None), Step::Continue);
+    }
+    assert_eq!(run(&mut operation, 1, HEALTHY), Step::Continue);
 
+    for _ in 1..DOUBT_LIMIT_S {
+        assert_eq!(operation.advance(0, SECOND, None), Step::Continue);
+    }
     assert_eq!(
-        operation.advance(SECOND, SECOND, None),
+        operation.advance(0, SECOND, None),
         Step::Finished(OperationResult::Aborted)
     );
+}
+
+#[test]
+fn a_doubtful_reading_ends_a_refill_only_when_it_lasts() {
+    for (doubtful, result) in [
+        (
+            LevelConditions {
+                reservoir_empty: true,
+                ..HEALTHY
+            },
+            OperationResult::ReservoirEmpty,
+        ),
+        (
+            LevelConditions {
+                sump_high: true,
+                high_unconfirmed: true,
+                ..HEALTHY
+            },
+            OperationResult::Overflow,
+        ),
+        (
+            LevelConditions {
+                tank_overflow: true,
+                high_unconfirmed: true,
+                ..HEALTHY
+            },
+            OperationResult::Overflow,
+        ),
+        (
+            LevelConditions {
+                sump_full: true,
+                refill_stop_implausible: true,
+                ..HEALTHY
+            },
+            OperationResult::Aborted,
+        ),
+    ] {
+        let mut operation = Operation::start(OperationPlan::top_off(600), None);
+        let limit = u64::from(DOUBT_LIMIT_S);
+        assert_eq!(run(&mut operation, limit - 1, doubtful), Step::Continue);
+        assert_eq!(run(&mut operation, 1, HEALTHY), Step::Continue);
+        assert_eq!(run(&mut operation, limit - 1, doubtful), Step::Continue);
+        assert_eq!(run(&mut operation, 1, doubtful), Step::Finished(result));
+    }
 }
 
 #[test]
