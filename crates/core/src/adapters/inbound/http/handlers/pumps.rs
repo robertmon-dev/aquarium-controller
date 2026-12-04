@@ -259,5 +259,9 @@ const fn blocker_reason(blocker: Blocker) -> &'static str {
         Blocker::LevelsUnavailableAfterDrain => "water levels are unavailable right after a drain",
         Blocker::SupervisionUnavailable => "the controller watchdog is not supervising the pumps",
         Blocker::StorageUnavailable => "a stored pump record cannot be read",
+        Blocker::FloatSumpMin => "the sump minimum float is tripped",
+        Blocker::FloatSumpMax => "the sump maximum float is tripped",
+        Blocker::FloatReservoirMin => "the reservoir minimum float is tripped",
+        Blocker::FloatsUnavailable => "the float switches cannot be read",
     }
 }
