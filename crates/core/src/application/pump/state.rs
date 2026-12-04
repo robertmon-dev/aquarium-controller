@@ -1,6 +1,7 @@
 use tokio::time::Instant;
 
 use super::schedule::Schedule;
+use crate::domain::floats::FloatConditions;
 use crate::domain::pump::{
     litres, Blocker, ChannelFault, ChannelMode, ChannelStatus, ChannelsStatus, Checkpoint,
     LastOperations, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
@@ -105,6 +106,8 @@ pub(super) struct State {
     pub(super) activity: Activity,
     pub(super) fresh_operation: bool,
     pub(super) level_input: LevelInput,
+    pub(super) floats: FloatConditions,
+    pub(super) float_suspects: Vec<WaterLevelRole>,
     pub(super) outputs: [Option<Output>; 4],
     pub(super) runtime_ms: [u64; 4],
     pub(super) reset_at: [Option<u64>; 4],
@@ -141,6 +144,8 @@ impl State {
             activity: Activity::Idle,
             fresh_operation: false,
             level_input: LevelInput::Conditions(None),
+            floats: FloatConditions::default(),
+            float_suspects: Vec::new(),
             outputs: [None; 4],
             runtime_ms: [0; 4],
             reset_at: [None; 4],
@@ -292,6 +297,10 @@ impl State {
 
         if self.supervision == Supervision::Unavailable {
             return Err(StartError::Blocked(Blocker::SupervisionUnavailable));
+        }
+
+        if let Some(blocker) = self.floats.start_blocker(plan.kind) {
+            return Err(StartError::Blocked(blocker));
         }
 
         let levels = self

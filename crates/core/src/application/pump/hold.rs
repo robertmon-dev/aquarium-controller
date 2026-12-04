@@ -20,7 +20,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             _ => false,
         };
         let levels = state.levels();
-        let flooded = levels.is_some_and(|levels| levels.tank_overflow || levels.sump_high);
+        let flooded = state.floats.sump_max
+            || levels.is_some_and(|levels| levels.tank_overflow || levels.sump_high);
         let hold_for_recovery = recovering_drain && flooded;
         if !blind && !hold_for_recovery {
             if state.return_held_after_drain && (levels.is_none() || flooded) {

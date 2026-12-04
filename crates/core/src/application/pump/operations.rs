@@ -184,7 +184,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         epoch: Option<u64>,
         now: Instant,
     ) {
-        let sump_low = state.levels().is_some_and(|levels| levels.sump_low);
+        let sump_low =
+            state.floats.sump_min || state.levels().is_some_and(|levels| levels.sump_low);
         let mut record = operation
             .record(result)
             .graded(state.settings.flow_lph, sump_low);

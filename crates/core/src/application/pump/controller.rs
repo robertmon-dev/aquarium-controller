@@ -8,6 +8,8 @@ use tokio::time::{Instant, MissedTickBehavior};
 use super::service::PumpService;
 use super::state::LevelInput;
 use super::watches::{CirculationWatch, ReturnLockout};
+use crate::application::floats::FloatFeed;
+use crate::domain::floats::{FloatConditions, FloatWatch, SumpMinHold};
 use crate::domain::pump::{decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, PumpId};
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
 use crate::ports::outbound::{Clock, LevelSample, PumpOutputs, PumpStore};
@@ -38,6 +40,9 @@ pub struct PumpController<O, S, C> {
     lockout: ReturnLockout,
     circulation: CirculationWatch,
     harness: HarnessWatch,
+    floats: FloatFeed,
+    float_hold: SumpMinHold,
+    float_watch: FloatWatch,
     last_tick: Option<Instant>,
     last_checkpoint: Option<Instant>,
     last_flush: Option<Instant>,
@@ -61,11 +66,19 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             lockout: ReturnLockout::default(),
             circulation: CirculationWatch::default(),
             harness: HarnessWatch::default(),
+            floats: FloatFeed::default(),
+            float_hold: SumpMinHold::default(),
+            float_watch: FloatWatch::default(),
             last_tick: None,
             last_checkpoint: None,
             last_flush: None,
             possibly_on: PumpId::ALL.map(PumpId::fail_safe_on),
         }
+    }
+
+    pub fn with_floats(mut self, floats: FloatFeed) -> Self {
+        self.floats = floats;
+        self
     }
 
     pub fn tick(&mut self, snapshot: Option<&WaterLevelSnapshot>, now: Instant) -> bool {
@@ -80,21 +93,34 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             .filter(|_| !suspect)
             .cloned()
             .map_or(LevelInput::Conditions(None), LevelInput::Snapshot);
-        let (started, levels, observed) = {
+        let raw_floats = FloatConditions::from_input(self.floats.input(now));
+        let floats = self.float_hold.apply(raw_floats, elapsed);
+        let (started, levels, observed, suspects_changed) = {
             let mut state = self.service.lock();
+            state.floats = floats;
+            let suspects = self.float_watch.update(
+                raw_floats,
+                snapshot.filter(|_| !suspect),
+                state.settings.refill_stop_sensor,
+                elapsed,
+            );
+            let suspects_changed = state.float_suspects != suspects;
+            state.float_suspects = suspects;
             let (started, levels) = self
                 .service
                 .fire_due_windows_deferred(&mut state, input, now);
             let observed = self
                 .service
                 .observe_deferred(&mut state, levels, elapsed, now);
-            (started, levels, observed)
+            (started, levels, observed, suspects_changed)
         };
         let locked_out = self
             .lockout
             .update(levels, now, self.timing.return_restart_delay);
         let starved = self.circulation.update(
-            levels.map(|levels| levels.sump_low),
+            levels
+                .map(|levels| levels.sump_low || floats.sump_min)
+                .or(floats.sump_min.then_some(true)),
             observed.phase.is_some(),
             now,
         );
@@ -112,6 +138,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             supervision_unavailable: observed.supervision_unavailable,
             checkpoint_failed: observed.checkpoint_failed,
             drain_history_unknown: observed.drain_history_unknown,
+            floats,
         });
 
         let mut driven: [(bool, Option<ChannelFault>); 4] = [(false, None); 4];
@@ -187,7 +214,12 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             self.last_flush = Some(now);
         }
 
-        started || observed.changed || outputs_changed || starvation_changed || suspect_changed
+        started
+            || observed.changed
+            || outputs_changed
+            || starvation_changed
+            || suspect_changed
+            || suspects_changed
     }
 
     pub fn tick_flood_only(&mut self, latched: bool, released_on: [bool; 4]) -> bool {
@@ -274,6 +306,8 @@ pub async fn pump_loop<O, S, C>(
     }
 }
 
+#[cfg(test)]
+mod float_tests;
 #[cfg(test)]
 mod interlock_tests;
 #[cfg(test)]

@@ -444,6 +444,7 @@ impl LastOperations {
     }
 }
 
+mod floats;
 #[cfg(test)]
 mod record_tests;
 #[cfg(test)]
