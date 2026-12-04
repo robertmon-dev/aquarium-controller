@@ -25,7 +25,7 @@ pub use settings::{
     validate_top_off, FlowRates, PumpSettings, PumpSettingsPatch, TopOffWindow, WaterChangePlan,
     WaterChangeWindow, DEFAULT_RESUME_WINDOW_S, DEFAULT_SETTLE_S, DEFAULT_WATER_CHANGE_GAP_H,
     MAX_CRON_LEN, MAX_DRAIN_S, MAX_FLOW_LPH, MAX_REFILL_S, MAX_RESERVOIR_L, MAX_RESUME_WINDOW_S,
-    MAX_SETTLE_S, MAX_TOP_OFF_S, MAX_WATER_CHANGE_GAP_H, MAX_WINDOWS,
+    MAX_SETTLE_S, MAX_SUMP_BUFFER_L, MAX_TOP_OFF_S, MAX_WATER_CHANGE_GAP_H, MAX_WINDOWS,
 };
 pub use status::{
     ChannelFault, ChannelMode, ChannelStatus, ChannelsStatus, OperationState, OperationStatus,

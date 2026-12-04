@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::decision::{Blocker, LevelConditions, Phase};
-use super::settings::{FlowRates, WaterChangePlan};
+use super::settings::{FlowRates, WaterChangePlan, MAX_TOP_OFF_S};
 
 pub const REFILL_TIMEOUT_GRACE_S: u32 = 300;
 pub const MIN_REFILL_SHARE_PCT: u64 = 70;
@@ -23,6 +23,9 @@ pub struct OperationPlan {
     pub drain_s: u32,
     pub settle_s: u32,
     pub refill_s: u32,
+
+    #[serde(default)]
+    pub follow_up: bool,
 }
 
 impl OperationPlan {
@@ -32,6 +35,14 @@ impl OperationPlan {
             drain_s: 0,
             settle_s: 0,
             refill_s: duration_s,
+            follow_up: false,
+        }
+    }
+
+    pub const fn follow_up(duration_s: u32) -> Self {
+        Self {
+            follow_up: true,
+            ..Self::top_off(duration_s)
         }
     }
 
@@ -41,6 +52,7 @@ impl OperationPlan {
             drain_s: plan.drain_s,
             settle_s: plan.settle_s,
             refill_s: plan.refill_s,
+            follow_up: false,
         }
     }
 
@@ -97,6 +109,10 @@ pub struct OperationRecord {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional = nullable, as = "Option<f64>"))]
     pub finished_at: Option<u64>,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub follow_up: bool,
 }
 
 impl OperationRecord {
@@ -339,6 +355,7 @@ impl Operation {
             result,
             resumed: self.resumed,
             finished_at: None,
+            follow_up: self.plan.follow_up,
         }
     }
 }
@@ -420,15 +437,48 @@ pub struct LastOperations {
 
     #[serde(default)]
     pub drained_at: Option<u64>,
+
+    #[serde(default)]
+    pub refill_pending: Option<u32>,
 }
 
 impl LastOperations {
     pub fn remember(&mut self, operation: &Operation, record: OperationRecord) {
         match record.kind {
-            OperationKind::TopOff => self.top_off = Some(record),
+            OperationKind::TopOff => {
+                let added = record.refill_ran_s > 0
+                    || matches!(
+                        record.result,
+                        OperationResult::SumpFull | OperationResult::Overflow
+                    );
+                if added {
+                    self.refill_pending = None;
+                }
+                self.top_off = Some(record);
+            }
             OperationKind::WaterChange => {
                 if operation.drained() {
                     self.drained_at = record.started_at;
+                }
+                match record.result {
+                    OperationResult::Completed
+                    | OperationResult::SumpFull
+                    | OperationResult::Overflow => self.refill_pending = None,
+                    OperationResult::Aborted
+                    | OperationResult::ReservoirEmpty
+                    | OperationResult::Incomplete
+                    | OperationResult::RefillTimeout
+                        if record.drain_ran_s > 0 =>
+                    {
+                        let missing = operation.plan.refill_s.saturating_sub(record.refill_ran_s);
+                        let owed = if missing == 0 {
+                            operation.plan.refill_s
+                        } else {
+                            missing
+                        };
+                        self.refill_pending = Some(owed.clamp(1, MAX_TOP_OFF_S));
+                    }
+                    _ => {}
                 }
                 self.water_change = Some(record);
             }

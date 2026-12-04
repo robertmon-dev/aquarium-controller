@@ -65,6 +65,7 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
             circulation_starved: state.circulation_starved,
             level_sensors_suspect: state.level_sensors_suspect,
             return_held_after_drain: state.return_held_after_drain,
+            refill_pending: state.last.refill_pending.is_some(),
             invalidation_pending: state.invalidation_pending(),
             supervision: state.supervision,
         }
@@ -267,6 +268,7 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
 
             if let Some((operation, result)) = cancelled {
                 self.finish(&mut state, &operation, result, epoch, Instant::now());
+                state.last.refill_pending = None;
             }
             self.flush_pending(&mut state);
 
@@ -319,6 +321,7 @@ impl<S: PumpStore, C: Clock> PumpStatusSource for PumpService<S, C> {
             circulation_starved: state.circulation_starved,
             level_sensors_suspect: state.level_sensors_suspect,
             return_held_after_drain: state.return_held_after_drain,
+            refill_pending: state.last.refill_pending.is_some(),
             invalidation_pending: state.invalidation_pending(),
             supervision: state.supervision,
         }

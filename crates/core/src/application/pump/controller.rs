@@ -5,8 +5,9 @@ use std::time::Duration;
 use tokio::sync::{watch, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 
+use super::follow_up::FollowUpWatch;
 use super::service::PumpService;
-use super::state::LevelInput;
+use super::state::{Activity, LevelInput};
 use super::watches::{CirculationWatch, ReturnLockout};
 use crate::application::floats::FloatFeed;
 use crate::domain::floats::{FloatConditions, FloatWatch, SumpMinHold};
@@ -43,6 +44,7 @@ pub struct PumpController<O, S, C> {
     floats: FloatFeed,
     float_hold: SumpMinHold,
     float_watch: FloatWatch,
+    follow_up: FollowUpWatch,
     last_tick: Option<Instant>,
     last_checkpoint: Option<Instant>,
     last_flush: Option<Instant>,
@@ -69,6 +71,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             floats: FloatFeed::default(),
             float_hold: SumpMinHold::default(),
             float_watch: FloatWatch::default(),
+            follow_up: FollowUpWatch::default(),
             last_tick: None,
             last_checkpoint: None,
             last_flush: None,
@@ -106,9 +109,20 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             );
             let suspects_changed = state.float_suspects != suspects;
             state.float_suspects = suspects;
-            let (started, levels) = self
+            let (mut started, levels) = self
                 .service
                 .fire_due_windows_deferred(&mut state, input, now);
+            let ready = matches!(state.activity, Activity::Idle)
+                && state.last.refill_pending.is_some()
+                && !suspect
+                && snapshot.is_some_and(WaterLevelSnapshot::all_healthy)
+                && !floats.unavailable
+                && !floats.sump_max
+                && !floats.reservoir_min
+                && levels.is_some_and(|levels| !levels.reservoir_empty);
+            if self.follow_up.due(ready, elapsed) {
+                started |= self.service.start_follow_up(&mut state, now);
+            }
             let observed = self
                 .service
                 .observe_deferred(&mut state, levels, elapsed, now);
@@ -308,6 +322,8 @@ pub async fn pump_loop<O, S, C>(
 
 #[cfg(test)]
 mod float_tests;
+#[cfg(test)]
+mod follow_up_tests;
 #[cfg(test)]
 mod interlock_tests;
 #[cfg(test)]

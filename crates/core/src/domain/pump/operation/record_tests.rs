@@ -137,6 +137,7 @@ fn change_record(drain_ran_s: u32, refill_ran_s: u32, result: OperationResult) -
         result,
         resumed: false,
         finished_at: None,
+        follow_up: false,
     }
 }
 
@@ -372,4 +373,98 @@ fn a_dry_sump_spoils_a_full_sump_but_not_an_overflow() {
         overflow.graded(FlowRates::default(), true).result,
         OperationResult::Overflow
     );
+}
+
+fn owing_change(
+    drain_ran_s: u32,
+    refill_ran_s: u32,
+    refill_s: u32,
+    result: OperationResult,
+) -> (Operation, OperationRecord) {
+    let mut operation = Operation::start(plan(60, 0, refill_s), Some(100));
+    operation.ran_ms[Phase::Draining.index()] = u64::from(drain_ran_s) * SECOND;
+    operation.ran_ms[Phase::Refilling.index()] = u64::from(refill_ran_s) * SECOND;
+    let record = operation.record(result);
+    (operation, record)
+}
+
+#[test]
+fn a_failed_water_change_that_drained_owes_the_rest_of_its_refill() {
+    for result in [
+        OperationResult::Aborted,
+        OperationResult::ReservoirEmpty,
+        OperationResult::Incomplete,
+        OperationResult::RefillTimeout,
+    ] {
+        let mut last = LastOperations::default();
+        let (operation, record) = owing_change(60, 100, 420, result);
+        last.remember(&operation, record);
+        assert_eq!(last.refill_pending, Some(320), "{result:?}");
+    }
+
+    let mut last = LastOperations::default();
+    let (operation, record) = owing_change(60, 0, 900, OperationResult::Aborted);
+    last.remember(&operation, record);
+    assert_eq!(last.refill_pending, Some(MAX_TOP_OFF_S));
+
+    let (operation, record) = owing_change(60, 420, 420, OperationResult::Incomplete);
+    last.remember(&operation, record);
+    assert_eq!(last.refill_pending, Some(420));
+}
+
+#[test]
+fn a_water_change_that_never_drained_leaves_the_debt_alone() {
+    let mut last = LastOperations {
+        refill_pending: Some(200),
+        ..LastOperations::default()
+    };
+    let (operation, record) = owing_change(0, 0, 420, OperationResult::Aborted);
+    last.remember(&operation, record);
+    assert_eq!(last.refill_pending, Some(200));
+}
+
+#[test]
+fn a_successful_water_change_or_a_top_off_that_added_water_clears_the_debt() {
+    for result in [
+        OperationResult::Completed,
+        OperationResult::SumpFull,
+        OperationResult::Overflow,
+    ] {
+        let mut last = LastOperations {
+            refill_pending: Some(200),
+            ..LastOperations::default()
+        };
+        let (operation, record) = owing_change(60, 300, 420, result);
+        last.remember(&operation, record);
+        assert_eq!(last.refill_pending, None, "{result:?}");
+    }
+
+    for (refill_ran_s, result, cleared) in [
+        (10_u32, OperationResult::Aborted, true),
+        (0, OperationResult::SumpFull, true),
+        (0, OperationResult::Overflow, true),
+        (0, OperationResult::Aborted, false),
+    ] {
+        let mut last = LastOperations {
+            refill_pending: Some(200),
+            ..LastOperations::default()
+        };
+        let mut top_off = Operation::start(OperationPlan::follow_up(200), None);
+        top_off.ran_ms[Phase::Refilling.index()] = u64::from(refill_ran_s) * SECOND;
+        let record = top_off.record(result);
+        assert!(record.follow_up);
+        last.remember(&top_off, record);
+        assert_eq!(last.refill_pending.is_none(), cleared, "{result:?}");
+    }
+}
+
+#[test]
+fn history_stored_before_the_follow_up_refill_still_loads() {
+    let last: LastOperations =
+        serde_json::from_str(r#"{"top_off":null,"water_change":null}"#).expect("old history");
+    assert_eq!(last.refill_pending, None);
+    let plan: OperationPlan =
+        serde_json::from_str(r#"{"kind":"top_off","drain_s":0,"settle_s":0,"refill_s":60}"#)
+            .expect("old plan");
+    assert!(!plan.follow_up);
 }

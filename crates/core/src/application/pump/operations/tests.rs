@@ -348,3 +348,32 @@ fn a_top_off_is_never_graded_incomplete() {
         Some(OperationResult::Completed)
     );
 }
+
+#[test]
+fn a_water_change_draining_more_than_the_sump_buffer_is_refused() {
+    let (service, _store) = service_and_store();
+    service
+        .apply_settings(PumpSettingsPatch {
+            sump_buffer_l: Some(Some(40)),
+            ..reservoir_patch(1500, None)
+        })
+        .expect("valid");
+    observe(&service, Some(HEALTHY));
+
+    assert_eq!(
+        service.start_water_change(WaterChangePlan {
+            drain_s: 97,
+            ..PLAN
+        }),
+        Err(StartError::Invalid(
+            "the planned drain exceeds the sump buffer"
+        ))
+    );
+    assert_eq!(
+        service.start_water_change(WaterChangePlan {
+            drain_s: 96,
+            ..PLAN
+        }),
+        Ok(())
+    );
+}

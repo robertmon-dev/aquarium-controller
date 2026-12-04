@@ -127,6 +127,14 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                 ));
             }
 
+            if plan.kind == OperationKind::WaterChange
+                && !state.settings.drain_fits_sump(plan.drain_s)
+            {
+                return Err(StartError::Invalid(
+                    "the planned drain exceeds the sump buffer",
+                ));
+            }
+
             self.begin(&mut state, plan, Instant::now(), epoch)?;
             self.flush_pending(&mut state);
         }
@@ -134,7 +142,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         Ok(())
     }
 
-    fn begin(
+    pub(super) fn begin(
         &self,
         state: &mut State,
         plan: OperationPlan,

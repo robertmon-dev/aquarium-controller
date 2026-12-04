@@ -54,6 +54,7 @@ async fn the_pump_state_is_copied_into_the_snapshot() {
         return_held_after_drain: true,
         invalidation_pending: true,
         supervision: Supervision::Unavailable,
+        refill_pending: true,
     };
 
     TelemetryCollector::new(

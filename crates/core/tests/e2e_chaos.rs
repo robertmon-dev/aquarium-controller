@@ -77,6 +77,29 @@ struct Plan {
     operation: Option<OperationKind>,
 }
 
+fn small_drain() -> bool {
+    std::env::var("CHAOS_SMALL_DRAIN").is_ok_and(|value| value == "1")
+}
+
+fn plan_for_run() -> WaterChangePlan {
+    if small_drain() {
+        WaterChangePlan {
+            drain_s: 60,
+            ..PLAN
+        }
+    } else {
+        PLAN
+    }
+}
+
+fn settings() -> PumpSettingsPatch {
+    let mut patch: PumpSettingsPatch = serde_json::from_str(SETTINGS).expect("json");
+    if small_drain() {
+        patch.sump_buffer_l = Some(Some(30));
+    }
+    patch
+}
+
 fn pick<T: Copy>(rng: &mut Lcg, from: &[T]) -> T {
     from[rng.next_u32() as usize % from.len()]
 }
@@ -319,7 +342,7 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
     let mut sim = Sim::start_on(aquarium, options).await;
     sim.water().seed(seed);
     sim.service
-        .apply_settings(serde_json::from_str::<PumpSettingsPatch>(SETTINGS).expect("json"))
+        .apply_settings(settings())
         .expect("settings accepted");
 
     let mut next = 0;
@@ -346,7 +369,7 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
         if !started && t >= WARMUP_S {
             started = true;
             let outcome = match plan.operation {
-                Some(OperationKind::WaterChange) => sim.service.start_water_change(PLAN),
+                Some(OperationKind::WaterChange) => sim.service.start_water_change(plan_for_run()),
                 Some(OperationKind::TopOff) => sim.service.start_top_off(60),
                 None => Ok(()),
             };
@@ -460,7 +483,8 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
                         (WaterLevelState::Dry, true) => 'f',
                     });
             let line = format!(
-                "down {down} pumps {:?} op {:?} blocked [{:?} {:?} {:?}] suspect {} hold {} sensors {}",
+                "down {down} pending {} pumps {:?} op {:?} blocked [{:?} {:?} {:?}] suspect {} hold {} sensors {}",
+                status.refill_pending,
                 water.pumps,
                 status.operation.state,
                 status.channels.return_pump.blocked_by,

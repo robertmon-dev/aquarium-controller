@@ -43,6 +43,7 @@ pub(super) fn merged(first: LastOperations, second: LastOperations) -> LastOpera
         top_off: first.top_off.or(second.top_off),
         water_change: first.water_change.or(second.water_change),
         drained_at: first.drained_at.max(second.drained_at),
+        refill_pending: first.refill_pending.or(second.refill_pending),
     }
 }
 
@@ -64,5 +65,6 @@ fn decode(value: &serde_json::Value) -> Option<LastOperations> {
         top_off: entry(record, field("top_off")),
         water_change,
         drained_at,
+        refill_pending: entry(record, field("refill_pending")),
     })
 }
