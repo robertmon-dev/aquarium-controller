@@ -42,3 +42,17 @@ describe("notificationTitle in Debug mode", () => {
     ]);
   });
 });
+
+describe("notificationTitle of a float notice", () => {
+  it("names the float and the level sensor with the dashboard's words", () => {
+    const tripped = { ...entry, kind: "float_tripped", celsius: null, subject: "sump_min" } as const;
+    const mismatch = { ...entry, kind: "float_sensor_mismatch", celsius: null, subject: "sump_pump" } as const;
+    expect(notificationTitle(tripped, t)).toBe("notifications.events.float_tripped · cards.floats.sumpMin");
+    expect(notificationTitle(mismatch, t)).toBe("notifications.events.float_sensor_mismatch · water.pump");
+  });
+
+  it("keeps an unknown subject raw, even one named like an object property", () => {
+    const inherited = { ...entry, kind: "float_tripped", celsius: null, subject: "toString" } as const;
+    expect(notificationTitle(inherited, t)).toBe("notifications.events.float_tripped · toString");
+  });
+});

@@ -147,3 +147,79 @@ fn normal_or_missing_run_mode_is_not_debug() {
     payload["run_mode"] = "normal".into();
     assert!(!debug_of(&payload));
 }
+
+fn with_floats(floats: serde_json::Value) -> String {
+    let mut body: serde_json::Value = serde_json::from_str(&payload(false, None)).unwrap();
+    body["floats"] = floats;
+    body.to_string()
+}
+
+fn two_tripped(power_suspect: bool, suspects: &[&str]) -> serde_json::Value {
+    json!({
+        "available": true,
+        "sump_min": "tripped",
+        "sump_max": "ok",
+        "reservoir_min": "tripped",
+        "reservoir_max": "ok",
+        "power_suspect": power_suspect,
+        "suspect_sensors": suspects,
+    })
+}
+
+#[test]
+fn names_every_tripped_float_and_suspect_sensor() {
+    let found = faults_of(with_floats(two_tripped(false, &["sump_pump"])));
+    let expected = [
+        (Notice::FloatTripped, "sump_min"),
+        (Notice::FloatTripped, "reservoir_min"),
+        (Notice::FloatSensorMismatch, "sump_pump"),
+    ]
+    .map(|(notice, subject)| (notice, subject.to_owned()));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn lost_float_power_is_one_notice_instead_of_trips_and_mismatches() {
+    let found = faults_of(with_floats(two_tripped(true, &["sump_pump"])));
+    assert_eq!(found, [(Notice::FloatsPowerSuspect, String::new())]);
+}
+
+#[test]
+fn unreadable_floats_report_only_that() {
+    let found = faults_of(with_floats(json!({
+        "available": false,
+        "sump_min": null,
+        "sump_max": null,
+        "reservoir_min": null,
+        "reservoir_max": null,
+        "power_suspect": false,
+        "suspect_sensors": ["sump_pump"],
+    })));
+    assert_eq!(found, [(Notice::FloatsUnavailable, String::new())]);
+}
+
+#[test]
+fn healthy_floats_report_nothing() {
+    let healthy = json!({
+        "available": true,
+        "sump_min": "ok",
+        "sump_max": "ok",
+        "reservoir_min": "ok",
+        "reservoir_max": "ok",
+        "power_suspect": false,
+        "suspect_sensors": [],
+    });
+    assert!(faults_of(with_floats(healthy)).is_empty());
+}
+
+#[test]
+fn floats_from_a_controller_without_suspect_fields_still_report_trips() {
+    let found = faults_of(with_floats(json!({
+        "available": true,
+        "sump_min": "tripped",
+        "sump_max": "ok",
+        "reservoir_min": "ok",
+        "reservoir_max": "ok",
+    })));
+    assert_eq!(found, [(Notice::FloatTripped, "sump_min".to_owned())]);
+}

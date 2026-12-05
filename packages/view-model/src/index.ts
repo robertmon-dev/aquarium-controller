@@ -36,8 +36,9 @@ export {
 } from "./cards";
 export type { CardData, HeroCardData } from "./cards";
 
-export { waterLevelCard } from "./water-level";
+export { isWaterLevelRole, SENSOR_NAMES, waterLevelCard } from "./water-level";
 export type { WaterLevelCardData, WaterLevelChip } from "./water-level";
+export { floatsCard, FLOAT_NAMES } from "./floats";
 
 export {
   CHANNEL_KEYS,
@@ -102,7 +103,7 @@ export { useProbeSamples } from "./use-probe-samples";
 export type { ProbeSamples, ProbeVoltageReading } from "./use-probe-samples";
 export { describeCalibrationFailure } from "./calibration-failure";
 
-export { canResetFlood, floodMessage } from "./flood";
+export { canResetFlood, floodCard, floodMessage } from "./flood";
 export { hasCalibrationStorageFault, storageNotice } from "./storage";
 
 export {

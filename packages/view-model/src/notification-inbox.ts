@@ -1,11 +1,16 @@
 import type { NotificationEntry } from "@aquarium/api-client";
 import type { Translate } from "@aquarium/i18n";
+import { FLOAT_NAMES, isFloatRole } from "./floats";
+import { isWaterLevelRole, SENSOR_NAMES } from "./water-level";
 
 const TRANSLATED_SUBJECTS = ["tank", "sump", "overtime", "leak", "unreadable"] as const;
 
 function subjectLabel(subject: string, t: Translate): string {
   const known = TRANSLATED_SUBJECTS.find((candidate) => candidate === subject);
-  return known ? t(`notifications.subjects.${known}`) : subject;
+  if (known) return t(`notifications.subjects.${known}`);
+  if (isFloatRole(subject)) return t(FLOAT_NAMES[subject]);
+  if (isWaterLevelRole(subject)) return t(SENSOR_NAMES[subject]);
+  return subject;
 }
 
 const DEBUG_EVENTS = ["debug_entered", "debug_left", "debug_reminder"] as const;

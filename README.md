@@ -247,7 +247,7 @@ The ESP32 needs **two independent dry status contacts**, one per probe. Each con
 
 In normal firmware set `components.flood` to `ComponentMode::Running` after commissioning. The supplied bench profile leaves it `Off`. Check the board revision before wiring: ESP32-S3-DevKitC-1 uses GPIO48 for the onboard RGB LED on v1.0 and GPIO38 on v1.1. Confirm both inputs reach valid high and low levels with the actual board. [Espressif board FAQ](https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/development-board.html)
 
-The firmware samples the contacts every 100 ms. Either alarm stops return, UV, makeup and drain, even with barrel or pump automation disabled. A running fill or water transfer is interrupted. The dashboards show which zone is active. The pump lockout survives reboot when written to NVS. Once both probes report dry, acknowledge the alarm on the dashboard or send an authenticated `DELETE /api/flood/alarm`. If barrel automation recorded its own leak fault, also clear it via `DELETE /api/reservoir/fault` after the global lockout clears. With the ESP32 unpowered, the existing NC return and UV contacts revert to their energised-load state. Only the valve cutoff is independent of the controller.
+The firmware samples the contacts every 100 ms. Either alarm stops return, UV, makeup and drain, even with barrel or pump automation disabled. A running fill or water transfer is interrupted. The dashboards show which zone is active, and a flood probes card shows both probes as dry or flooded and whether the pump lockout is latched. The pump lockout survives reboot when written to NVS. Once both probes report dry, acknowledge the alarm on the dashboard or send an authenticated `DELETE /api/flood/alarm`. If barrel automation recorded its own leak fault, also clear it via `DELETE /api/reservoir/fault` after the global lockout clears. With the ESP32 unpowered, the existing NC return and UV contacts revert to their energised-load state. Only the valve cutoff is independent of the controller.
 
 ### XKC-Y25 water-level sensors
 
@@ -355,6 +355,7 @@ Notes:
 * Use terminal `14` (normally open) on every float relay; `12` would keep the load powered with the coil off. An unused `14`, like the spare on #4, can be live: insulate it.
 * Check the combined coil current against the float contact (the sump minimum and reservoir maximum floats each drive three coils, the others two) and the contact rating of #2 and #3 against the loads they carry, motor inrush included. 230 V belongs behind a 30 mA RCD; keep it away from the 3V3 side.
 * Enable sampling with `components.floats` in `crates/firmware/src/settings.rs` (default `Off`, which keeps the previous behaviour). The pin map is `FLOAT_PINS` in `crates/firmware/src/board.rs`.
+* With `components.floats` running, the web and mobile dashboards show a float switches card: each float as ok or tripped, the level sensors that contradict a float, and the card turns degraded when a float has tripped, the floats lost their 24 V supply or cannot be read. Iron Vox alerts on the same states (see [Notifications](#notifications)).
 
 ### Pin map
 
@@ -540,7 +541,10 @@ Iron Vox sends an alert when telemetry stops arriving and another when it
 returns, by email, SMS, phone push and browser push. With `DEVICE_URL` set it
 reads the controller directly, stores telemetry snapshots in PostgreSQL and
 also alerts on leaks, water temperature, the CO2 pH latch and faults of the
-heaters, water circulation, automation and controller storage. Every alert is kept
+heaters, water circulation, float switches, automation and controller storage.
+A tripped float names the float; all four tripped at once is reported as lost
+float power instead; unreadable floats wait the usual confirmation time; a level
+sensor that contradicts its float names the sensor. Every alert is kept
 in a history that web and mobile can mark as read; the web app also shows a toast
 when a new one appears. Its settings live
 in `docker/.env` and are described in [`docker/README.md`](docker/README.md).
