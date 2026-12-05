@@ -26,6 +26,10 @@ pub enum Notice {
     ReturnHeld,
     LevelSensorsSuspect,
     ExpanderUnavailable,
+    FloatTripped,
+    FloatsPowerSuspect,
+    FloatsUnavailable,
+    FloatSensorMismatch,
     BarrelFault,
     Co2ValveFault,
     StorageFault,
@@ -97,7 +101,11 @@ impl Notice {
             Self::CirculationStarved
             | Self::ReturnHeld
             | Self::LevelSensorsSuspect
-            | Self::ExpanderUnavailable => Topic::Water,
+            | Self::ExpanderUnavailable
+            | Self::FloatTripped
+            | Self::FloatsPowerSuspect
+            | Self::FloatsUnavailable
+            | Self::FloatSensorMismatch => Topic::Water,
             Self::BarrelFault | Self::Co2ValveFault => Topic::Automation,
             Self::StorageFault => Topic::Storage,
             Self::DebugEntered | Self::DebugLeft | Self::DebugReminder => Topic::Debug,
@@ -116,7 +124,10 @@ impl Notice {
 
     pub fn waits_to_be_sure(self) -> bool {
         self.is_heater_fault()
-            || matches!(self, Self::CirculationStarved | Self::ExpanderUnavailable)
+            || matches!(
+                self,
+                Self::CirculationStarved | Self::ExpanderUnavailable | Self::FloatsUnavailable
+            )
     }
 
     pub fn title(self) -> &'static str {
@@ -138,6 +149,10 @@ impl Notice {
             Self::ReturnHeld => "return pump held off",
             Self::LevelSensorsSuspect => "water level sensors implausible",
             Self::ExpanderUnavailable => "level expander not responding",
+            Self::FloatTripped => "float switch tripped",
+            Self::FloatsPowerSuspect => "float switches lost power",
+            Self::FloatsUnavailable => "float switches not readable",
+            Self::FloatSensorMismatch => "level sensor contradicts a float",
             Self::BarrelFault => "barrel fill fault",
             Self::Co2ValveFault => "CO2 valve fault",
             Self::StorageFault => "controller storage fault",
@@ -179,6 +194,16 @@ impl Notice {
                 "Water level readings are implausible, the pumps do not trust them"
             }
             Self::ExpanderUnavailable => "The water level sensor expander is not responding",
+            Self::FloatTripped => return format!("The {} float switch tripped", float_name(name)),
+            Self::FloatsPowerSuspect => {
+                "All four float switches read tripped, their 24 V supply is probably off"
+            }
+            Self::FloatsUnavailable => {
+                "The float switch expander is not responding, water changes are refused"
+            }
+            Self::FloatSensorMismatch => {
+                return format!("Level sensor {name} contradicts its float switch")
+            }
             Self::BarrelFault => return format!("Barrel filling stopped on a fault ({name})"),
             Self::Co2ValveFault => "The CO2 valve output could not be driven",
             Self::StorageFault => {
@@ -196,6 +221,16 @@ impl Notice {
             }
         };
         fixed.to_owned()
+    }
+}
+
+fn float_name(role: &str) -> &str {
+    match role {
+        "sump_min" => "sump minimum",
+        "sump_max" => "sump maximum",
+        "reservoir_min" => "barrel minimum",
+        "reservoir_max" => "barrel maximum",
+        other => other,
     }
 }
 

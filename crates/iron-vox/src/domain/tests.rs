@@ -223,3 +223,16 @@ fn alerts_from_notices_and_faults_are_not_debug() {
     };
     assert!(!Alert::from(fault).debug);
 }
+
+#[test]
+fn float_notices_keep_their_wire_names_and_topic() {
+    for (notice, wire) in [
+        (Notice::FloatTripped, "float_tripped"),
+        (Notice::FloatsPowerSuspect, "floats_power_suspect"),
+        (Notice::FloatsUnavailable, "floats_unavailable"),
+        (Notice::FloatSensorMismatch, "float_sensor_mismatch"),
+    ] {
+        assert_eq!(serde_json::to_value(notice).unwrap(), wire);
+        assert_eq!(notice.topic(), Topic::Water);
+    }
+}

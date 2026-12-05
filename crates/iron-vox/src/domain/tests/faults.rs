@@ -200,3 +200,45 @@ fn the_end_of_a_divergence_is_not_the_all_clear_while_a_heater_is_still_broken()
         ]
     );
 }
+
+#[test]
+fn unreadable_floats_wait_while_a_tripped_float_is_told_at_once() {
+    let tripped = [fault(Notice::FloatTripped, "sump_min")];
+    let unreadable = [fault(Notice::FloatsUnavailable, "")];
+    assert_eq!(
+        replay(&[(0, &tripped), (30, &unreadable), (200, &[])]),
+        [
+            told(0, Notice::FloatTripped, "sump_min"),
+            told(90, Notice::FloatsUnavailable, ""),
+        ]
+    );
+}
+
+#[test]
+fn float_messages_name_the_float_or_the_sensor() {
+    let message = |notice, subject| {
+        Alert {
+            notice,
+            celsius: None,
+            subject: Subject::new(subject),
+            debug: false,
+        }
+        .message()
+    };
+    assert_eq!(
+        message(Notice::FloatTripped, "reservoir_min"),
+        "The barrel minimum float switch tripped."
+    );
+    assert_eq!(
+        message(Notice::FloatsPowerSuspect, ""),
+        "All four float switches read tripped, their 24 V supply is probably off."
+    );
+    assert_eq!(
+        message(Notice::FloatsUnavailable, ""),
+        "The float switch expander is not responding, water changes are refused."
+    );
+    assert_eq!(
+        message(Notice::FloatSensorMismatch, "sump_pump"),
+        "Level sensor sump_pump contradicts its float switch."
+    );
+}
