@@ -178,6 +178,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                     target_celsius: SETTINGS.sensors.target_celsius,
                     ph_nominal_volts_per_ph: SETTINGS.sensors.ph.nominal_volts_per_ph,
                     level_stale: SETTINGS.pumps.timing.level_stale,
+                    run_mode: aquarium_core::domain::metrics::RunMode::Normal,
                 },
             )
             .with_storage_sources(vec![
