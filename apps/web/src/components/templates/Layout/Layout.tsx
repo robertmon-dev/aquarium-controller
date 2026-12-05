@@ -1,10 +1,24 @@
 import { useT } from "@aquarium/i18n/use-locale";
 import { useNotificationInbox } from "@aquarium/api-client";
-import { streamBadge, useTelemetryStream } from "@aquarium/view-model";
-import { Activity, Bell, BookOpen, Gauge, Lightbulb, Settings } from "lucide-react";
+import {
+  streamBadge,
+  useDebugMode,
+  useTelemetryStream,
+} from "@aquarium/view-model";
+import {
+  Activity,
+  Bell,
+  BookOpen,
+  Gauge,
+  Lightbulb,
+  Settings,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { Badge } from "@/components/atoms";
+import { DebugBanner } from "@/components/molecules/DebugBanner/DebugBanner";
 import { LanguageSwitcher } from "@/components/molecules/LanguageSwitcher/LanguageSwitcher";
 import { Sidebar } from "@/components/organisms/SideBar/SideBar";
 import { useDevice } from "@/providers/AppProviders";
@@ -12,13 +26,22 @@ import { navItems } from "./nav-items";
 import { useNotificationToasts } from "./use-notification-toasts";
 import "./Layout.scss";
 
-const ICONS = [Bell, Gauge, Lightbulb, Activity, Settings, BookOpen];
+const ICONS: Record<string, LucideIcon> = {
+  "/notifications": Bell,
+  "/": Gauge,
+  "/lighting": Lightbulb,
+  "/history": Activity,
+  "/settings": Settings,
+  "/debug": Wrench,
+  "/docs": BookOpen,
+};
 
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const { transport } = useDevice();
   const stream = useTelemetryStream(transport);
   const badge = streamBadge(stream.status, t);
+  const debug = useDebugMode(transport);
   const inbox = useNotificationInbox("").data;
   useNotificationToasts(inbox);
   const unread = inbox?.unread ?? 0;
@@ -32,8 +55,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="sidebar__nav layout__nav" aria-label={t("nav.dashboard")}>
-          {navItems(t).map((item, index) => {
-            const Icon = ICONS[index] ?? Gauge;
+          {navItems(t, debug).map((item) => {
+            const Icon = ICONS[item.to] ?? Gauge;
 
             return (
               <NavLink
@@ -61,7 +84,10 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </Sidebar>
 
-      <main className="layout__main">{children}</main>
+      <main className="layout__main">
+        {debug ? <DebugBanner /> : null}
+        {children}
+      </main>
     </div>
   );
 }
