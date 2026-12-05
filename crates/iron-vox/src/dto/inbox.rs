@@ -11,6 +11,30 @@ pub enum NotificationStatus {
     Archived,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunMode {
+    Normal,
+    Debug,
+}
+
+impl RunMode {
+    pub const fn from_debug(debug: bool) -> Self {
+        if debug {
+            Self::Debug
+        } else {
+            Self::Normal
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Debug => "debug",
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct InboxEntryDto {
     pub id: i64,
@@ -18,6 +42,7 @@ pub struct InboxEntryDto {
     pub kind: Notice,
     pub celsius: Option<f32>,
     pub subject: Option<Subject>,
+    pub run_mode: RunMode,
     pub status: NotificationStatus,
 }
 

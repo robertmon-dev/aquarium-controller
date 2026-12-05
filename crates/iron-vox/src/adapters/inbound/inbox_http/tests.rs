@@ -24,6 +24,16 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
                 notice: Notice::TemperatureHigh,
                 celsius: Some(30.5),
                 subject: Subject::new("tank"),
+                debug: false,
+            },
+            SystemTime::now(),
+        )
+        .await?;
+    history
+        .record(
+            Alert {
+                debug: true,
+                ..Notice::LeakDetected.into()
             },
             SystemTime::now(),
         )
@@ -31,11 +41,17 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     let first = history.waiting().await?.context("nothing waiting")?;
     assert_eq!(first.alert.notice, Notice::LeakDetected);
     assert_eq!(first.raised, raised);
+    assert!(!first.alert.debug);
     history.queued(first.id).await?;
     let second = history.waiting().await?.context("nothing waiting")?;
     assert_eq!(second.alert.celsius, Some(30.5));
     assert_eq!(second.alert.subject, Subject::new("tank"));
+    assert!(!second.alert.debug);
     history.queued(second.id).await?;
+    let third = history.waiting().await?.context("nothing waiting")?;
+    assert_eq!(third.alert.notice, Notice::LeakDetected);
+    assert!(third.alert.debug);
+    history.queued(third.id).await?;
     assert!(history.waiting().await?.is_none());
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/iron-vox/notifications", listener.local_addr()?);
@@ -48,12 +64,16 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
     };
 
     let before = list().await?;
-    assert_eq!(before["unread"], 2);
-    assert_eq!(before["items"][0]["kind"], "temperature_high");
-    assert_eq!(before["items"][0]["celsius"], 30.5);
-    assert_eq!(before["items"][0]["subject"], "tank");
-    assert_eq!(before["items"][1]["status"], "unread");
-    assert_eq!(before["items"][1]["created_at_epoch_s"], 1_700_000_000);
+    assert_eq!(before["unread"], 3);
+    assert_eq!(before["items"][0]["kind"], "leak_detected");
+    assert_eq!(before["items"][0]["run_mode"], "debug");
+    assert_eq!(before["items"][1]["kind"], "temperature_high");
+    assert_eq!(before["items"][1]["celsius"], 30.5);
+    assert_eq!(before["items"][1]["subject"], "tank");
+    assert_eq!(before["items"][1]["run_mode"], "normal");
+    assert_eq!(before["items"][2]["status"], "unread");
+    assert_eq!(before["items"][2]["created_at_epoch_s"], 1_700_000_000);
+    assert_eq!(before["items"][2]["run_mode"], "normal");
     let newest = format!("{base}/{}", before["items"][0]["id"]);
     let read = json!({"status": "read"});
     assert_eq!(
@@ -70,6 +90,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
         .json()
         .await?;
     assert_eq!(marked["status"], "read");
+    assert_eq!(marked["run_mode"], "debug");
     for (url, body, expected) in [
         (format!("{base}/999999"), read, StatusCode::NOT_FOUND),
         (
@@ -94,7 +115,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
         .error_for_status()?
         .json()
         .await?;
-    assert_eq!(all["updated"], 1);
+    assert_eq!(all["updated"], 2);
     client
         .patch(&newest)
         .bearer_auth("inbox-test")
@@ -104,7 +125,7 @@ async fn alerts_are_listed_and_move_between_statuses() -> anyhow::Result<()> {
         .error_for_status()?;
     let after = list().await?;
     assert_eq!(after["unread"], 0);
-    assert_eq!(after["items"].as_array().unwrap().len(), 1);
+    assert_eq!(after["items"].as_array().unwrap().len(), 2);
     server.abort();
     Ok(())
 }
