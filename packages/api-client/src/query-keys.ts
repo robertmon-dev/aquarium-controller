@@ -14,6 +14,7 @@ export const queryKeys = {
   probe: (device: DeviceConfig) => ["probe", device.host, device.port] as const,
   calibration: (device: DeviceConfig) =>
     ["calibration", device.host, device.port] as const,
+  debug: (device: DeviceConfig) => ["debug", device.host, device.port] as const,
   co2: (device: DeviceConfig) => ["co2", device.host, device.port] as const,
   co2Settings: (device: DeviceConfig) =>
     ["co2-settings", device.host, device.port] as const,

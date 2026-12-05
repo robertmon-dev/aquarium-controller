@@ -2,6 +2,8 @@ import type { Co2MetricsDto, Transport } from "@aquarium/api-client";
 import { screenStyles, spacing } from "@aquarium/theme";
 import {
   co2OverrideDurations,
+  co2Readings,
+  co2View,
   formatDuration,
   latchMessage,
   useCo2Control,
@@ -12,8 +14,26 @@ import { Alert, Button } from "@/components/atoms";
 import { DurationPicker, MetricCard } from "@/components/molecules";
 import { confirm } from "@/components/utility/confirm";
 import { useT } from "@/i18n/use-locale";
+import { Co2LockedCard } from "./Co2LockedCard";
 
 export const Co2Card = ({
+  transport,
+  metrics,
+  locked = false,
+}: {
+  transport: Transport;
+  metrics: Co2MetricsDto;
+  locked?: boolean;
+}): ReactNode => {
+  const t = useT();
+
+  if (locked)
+    return <Co2LockedCard metrics={co2Readings(co2View(metrics, null), t)} />;
+
+  return <Co2CardContent transport={transport} metrics={metrics} />;
+};
+
+const Co2CardContent = ({
   transport,
   metrics,
 }: {

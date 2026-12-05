@@ -1,5 +1,7 @@
 import { useTelemetry, type Transport } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
+import { isDebugMode } from "@aquarium/view-model";
+import { Alert } from "@/components/atoms";
 import { ScreenMessage } from "@/components/molecules";
 import { LightingControl } from "@/components/organisms/LightingControl/LightingControl";
 import { DeviceGate } from "@/components/utility/DeviceGate";
@@ -22,6 +24,8 @@ function LightingContent({ transport }: { transport: Transport }) {
     return <ScreenMessage loading>{t("lighting.loading")}</ScreenMessage>;
   if (error && !data) return <ErrorPage code={errorCodeFor(error)} />;
   if (!data) return <ScreenMessage>{t("common.noData")}</ScreenMessage>;
+  if (isDebugMode(data))
+    return <Alert variant="info">{t("debug.unavailableHere")}</Alert>;
 
   return (
     <LightingControl

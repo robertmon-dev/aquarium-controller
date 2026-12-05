@@ -10,7 +10,7 @@ use aquarium_core::adapters::inbound::http::openapi;
 
 use common::{document, operations};
 
-const TAGS: [&str; 8] = [
+const TAGS: [&str; 9] = [
     "system",
     "telemetry",
     "calibration",
@@ -19,6 +19,7 @@ const TAGS: [&str; 8] = [
     "pumps",
     "reservoir",
     "co2",
+    "debug",
 ];
 
 fn references<'a>(value: &'a Value, found: &mut Vec<&'a str>) {

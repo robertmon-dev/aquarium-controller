@@ -146,6 +146,17 @@ pub enum SystemMode {
     EmergencyLockout,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub enum RunMode {
+    #[default]
+    Normal,
+    Debug,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
@@ -185,6 +196,9 @@ pub struct TankTelemetryDto {
     )]
     pub flood: crate::domain::flood::FloodStatus,
     pub leak_detected: bool,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<RunMode>"))]
+    pub run_mode: RunMode,
 }
 
 impl TankTelemetryDto {
@@ -240,6 +254,7 @@ impl TankTelemetryDto {
             reservoir: ReservoirTelemetry::UNAVAILABLE,
             flood: Default::default(),
             leak_detected: false,
+            run_mode: RunMode::Normal,
         }
     }
 }

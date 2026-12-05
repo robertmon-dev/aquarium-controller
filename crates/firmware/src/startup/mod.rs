@@ -1,20 +1,16 @@
 mod co2;
 mod control;
+mod debug;
 mod lighting;
 mod monitoring;
 mod network;
 mod sensors;
 
 use anyhow::Context;
-use aquarium_core::adapters::inbound::http::{self, HttpConfig};
-use aquarium_core::adapters::outbound::memory::{
-    InMemoryFloatStore, InMemoryTelemetryStore, InMemoryWaterLevelStore,
-};
+use aquarium_core::adapters::inbound::http;
+use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
-use aquarium_core::application::{
-    FloatFeed, TelemetryCollector, TelemetryConfig, TelemetrySources,
-};
-use esp_idf_svc::nvs::EspDefaultNvsPartition;
+use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::AtomicU32;
@@ -25,12 +21,15 @@ use tracing::info;
 use self::co2::Co2;
 use self::control::{Heaters, Pumps, Reservoir};
 use self::lighting::{Lighting, SumpLight};
-use self::monitoring::{health_watch, nvs_unavailable_alarm, Supervised};
+use self::monitoring::{health_watch, Supervised};
+use self::sensors::SensorBuses;
 use crate::board::Board;
 use crate::SETTINGS;
 use aquarium_controller::adapters::outbound::flood::FloodInputs;
 use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_controller::infrastructure::system_health::EspSystemHealth;
+
+pub(super) use self::debug::run as run_debug;
 
 pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let _reserved_outputs = board.reserved.hold_low()?;
@@ -53,10 +52,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     } else {
         (None, Some(board.pumps))
     };
-    let (nvs_partition, nvs_alarm) = match EspDefaultNvsPartition::take_with(false) {
-        Ok(partition) => (Some(partition), None),
-        Err(error) => (None, Some(nvs_unavailable_alarm(error))),
-    };
+    let (nvs_partition, nvs_alarm) = monitoring::nvs();
     let pump_store = Pumps::open_store(nvs_partition.clone());
     let flood_latched = stored_flood_latch(&pump_store);
     let relays = match pump_pins {
@@ -95,25 +91,15 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let sump_light = SumpLight::new();
     let (sump_light_task, _idle_sump_light) = sump_light.task(board.sump_light)?;
 
-    let needs_i2c = components.ph.is_initialized()
-        || components.tds.is_initialized()
-        || components.floats.is_initialized();
-    let i2c = needs_i2c.then(|| board.i2c.open()).transpose()?;
-    let level_i2c = components
-        .water_level
-        .is_initialized()
-        .then(|| board.level_i2c.open())
-        .transpose()?;
-
-    let levels = Arc::new(InMemoryWaterLevelStore::new());
-    let level_loop = sensors::levels(level_i2c.as_ref(), Arc::clone(&levels));
-    let floats = Arc::new(InMemoryFloatStore::new());
-    let float_loop = sensors::floats(i2c.as_ref(), Arc::clone(&floats));
-    let float_feed = if components.floats.is_running() {
-        FloatFeed::new(floats.subscribe(), SETTINGS.pumps.timing.level_stale)
-    } else {
-        FloatFeed::default()
-    };
+    let SensorBuses {
+        i2c,
+        _level_bus,
+        levels,
+        level_loop,
+        floats,
+        float_loop,
+        float_feed,
+    } = sensors::buses(board.i2c, board.level_i2c)?;
 
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
@@ -178,6 +164,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                     target_celsius: SETTINGS.sensors.target_celsius,
                     ph_nominal_volts_per_ph: SETTINGS.sensors.ph.nominal_volts_per_ph,
                     level_stale: SETTINGS.pumps.timing.level_stale,
+                    run_mode: aquarium_core::domain::metrics::RunMode::Normal,
                 },
             )
             .with_storage_sources(vec![
@@ -237,12 +224,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
             Arc::clone(&reservoir.service),
             Arc::clone(&sump_light.service),
             Arc::clone(&co2.service),
-            HttpConfig {
-                token: SETTINGS.http.token.expose(),
-                max_connections: SETTINGS.http.max_connections,
-                sse_keepalive: SETTINGS.http.sse_keepalive,
-                cors_origin: SETTINGS.http.cors_origin,
-            },
+            network::http_config(),
         )),
         (Some(_), false) => {
             info!("HTTP port bound but not serving");

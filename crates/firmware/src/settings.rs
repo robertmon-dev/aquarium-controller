@@ -57,6 +57,7 @@ pub struct ComponentSettings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunMode {
     Normal,
+    Debug,
     RomDiscovery,
     AdcProbe,
     SsrProbe,
@@ -76,6 +77,7 @@ pub struct Settings {
     pub pumps: PumpControlSettings,
     pub reservoir: ReservoirControlSettings,
     pub lighting: LightingSettings,
+    pub debug: DebugSettings,
     pub co2: Co2ControlSettings,
 }
 
@@ -172,6 +174,13 @@ pub struct FloatSettings {
 pub struct LightingSettings {
     pub pwm_freq_hz: u32,
     pub update_interval: Duration,
+}
+
+#[derive(Debug)]
+pub struct DebugSettings {
+    pub output_limit: Duration,
+    pub heater_limit: Duration,
+    pub interlock_interval: Duration,
 }
 
 impl Settings {
@@ -282,6 +291,11 @@ impl Settings {
             lighting: LightingSettings {
                 pwm_freq_hz: 1_000,
                 update_interval: Duration::from_secs(30),
+            },
+            debug: DebugSettings {
+                output_limit: Duration::from_secs(600),
+                heater_limit: Duration::from_secs(120),
+                interlock_interval: Duration::from_secs(1),
             },
             co2: Co2ControlSettings {
                 contact: Contact::NormallyOpen,

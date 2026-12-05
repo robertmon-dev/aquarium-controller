@@ -1,6 +1,7 @@
 use anyhow::Context;
 use aquarium_controller::adapters::outbound::influx::InfluxWriter;
 use aquarium_controller::infrastructure::wifi::WifiManager;
+use aquarium_core::adapters::inbound::http::HttpConfig;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::{export_loop, MetricsExporter};
 use aquarium_core::domain::pump::OperationEvent;
@@ -93,4 +94,13 @@ pub(super) fn export(
             (_, false) => None,
         },
     )
+}
+
+pub(super) fn http_config() -> HttpConfig {
+    HttpConfig {
+        token: SETTINGS.http.token.expose(),
+        max_connections: SETTINGS.http.max_connections,
+        sse_keepalive: SETTINGS.http.sse_keepalive,
+        cors_origin: SETTINGS.http.cors_origin,
+    }
 }

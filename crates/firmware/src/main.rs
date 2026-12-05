@@ -19,7 +19,7 @@ fn main() -> anyhow::Result<()> {
     link_patches();
 
     let result = boot();
-    if SETTINGS.run_mode == RunMode::Normal {
+    if matches!(SETTINGS.run_mode, RunMode::Normal | RunMode::Debug) {
         restart(result.as_ref().err());
     }
     result
@@ -74,6 +74,7 @@ fn init_logging() {
 async fn run(board: board::Board) -> anyhow::Result<()> {
     match SETTINGS.run_mode {
         RunMode::Normal => startup::run(board).await,
+        RunMode::Debug => startup::run_debug(board).await,
         RunMode::RomDiscovery => diagnostics::discover_roms(&mut board.temperature.open()?).await,
         RunMode::AdcProbe => diagnostics::adc_probe(board.i2c).await,
         RunMode::SsrProbe => diagnostics::ssr_probe(&mut board.heaters.open()?).await,

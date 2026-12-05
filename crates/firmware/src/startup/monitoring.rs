@@ -3,6 +3,7 @@ use aquarium_core::application::{PumpService, ReservoirService};
 use aquarium_core::domain::pump::Supervision;
 use aquarium_core::ports::outbound::{Clock, PumpStore, ReservoirStore};
 use esp_idf_hal::task::watchdog::{TWDTConfig, TWDTDriver, TWDT};
+use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys::{self, EspError};
 use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -25,6 +26,16 @@ const CO2_STALE_CHECK: Duration = {
 const _: () = assert!(
     CO2_STALE_CHECK.as_nanos() < WATCHDOG_CHECK.as_nanos(),
     "the CO2 stale check must beat between two watchdog checks"
+);
+
+const DEBUG_INTERLOCK_INTERVAL: Duration = {
+    const SETTINGS: &Settings = &crate::SETTINGS;
+    SETTINGS.debug.interlock_interval
+};
+
+const _: () = assert!(
+    DEBUG_INTERLOCK_INTERVAL.as_nanos() < WATCHDOG_CHECK.as_nanos(),
+    "the debug interlock loop must beat between two watchdog checks"
 );
 
 fn log_health() {
@@ -51,7 +62,17 @@ pub(super) async fn health_watch() {
     }
 }
 
-pub(super) async fn nvs_unavailable_alarm(error: EspError) {
+pub(super) fn nvs() -> (
+    Option<EspDefaultNvsPartition>,
+    Option<impl Future<Output = ()>>,
+) {
+    match EspDefaultNvsPartition::take_with(false) {
+        Ok(partition) => (Some(partition), None),
+        Err(error) => (None, Some(nvs_unavailable_alarm(error))),
+    }
+}
+
+async fn nvs_unavailable_alarm(error: EspError) {
     let mut ticker = tokio::time::interval(NVS_ALARM_INTERVAL);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 

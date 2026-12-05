@@ -424,6 +424,578 @@
         }
       }
     },
+    "/api/debug": {
+      "get": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Debug outputs and interlocks",
+        "description": "Only in firmware built in Debug mode. Every output in a fixed order (`pumps`, `reservoir`, `heaters`, `rgbw`, `sump_light`, `co2`) with `on`, `duty_percent` (RGBW only), `remaining_s` and `fault`, and the outputs the interlocks currently block, including ones that are off.",
+        "operationId": "get_debug",
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/all-off": {
+      "post": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch every output off",
+        "description": "Only in firmware built in Debug mode. Tries every output, even after one fails.",
+        "operationId": "debug_all_off",
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An output could not be switched off; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/co2": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch the CO2 valve",
+        "description": "Only in firmware built in Debug mode. `duration_s` of 1 up to the output limit; without it the output limit applies. Opening needs a fresh pH reading at or above the stored floor and the return pump running. Closing is never blocked.",
+        "operationId": "set_debug_co2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An interlock blocks opening; the body is the blocker",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugBlocker"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The valve could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/heaters/{id}": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch a heater SSR",
+        "description": "Only in firmware built in Debug mode. `duration_s` of 1 up to the heater limit; without it the heater limit applies. Switching off is never blocked.",
+        "operationId": "set_debug_heater",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Heater",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HeaterId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An interlock blocks switching on; the body is the blocker",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugBlocker"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The SSR could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/interlocks": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Enable or disable the interlocks",
+        "description": "Only in firmware built in Debug mode. Disabled interlocks stay disabled until a restart; enabling them again switches off every output they block. Hardware cut-offs always work.",
+        "operationId": "set_debug_interlocks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugInterlocksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/pumps/{id}": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch a pump relay",
+        "description": "Only in firmware built in Debug mode. `duration_s` of 1 up to the output limit; without it the output limit applies. Switching off is never blocked.",
+        "operationId": "set_debug_pump",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pump",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PumpId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An interlock blocks switching on; the body is the blocker",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugBlocker"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The relay could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/reservoir/{channel}": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch a reservoir relay",
+        "description": "Only in firmware built in Debug mode. `duration_s` of 1 up to the output limit; without it the output limit applies. Switching off is never blocked.",
+        "operationId": "set_debug_reservoir",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "description": "Reservoir channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReservoirChannel"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An interlock blocks switching on; the body is the blocker",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugBlocker"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The relay could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/rgbw/{channel}": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Set an RGBW channel duty",
+        "description": "Only in firmware built in Debug mode. `duty_percent` of 0-100, where 0 switches the channel off. `duration_s` of 1 up to the output limit; without it the output limit applies. Lights are never blocked.",
+        "operationId": "set_debug_rgbw",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "description": "RGBW channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RgbwChannel"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugDutyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A duty over 100 or a zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The PWM channel could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/debug/sump-light": {
+      "put": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Switch the sump light",
+        "description": "Only in firmware built in Debug mode. `duration_s` of 1 up to the output limit; without it the output limit applies. Lights are never blocked.",
+        "operationId": "set_debug_sump_light",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Debug state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A zero or over-limit duration",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The light could not be set; the body is the reason",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -2698,6 +3270,190 @@
           }
         }
       },
+      "DebugBlockedDto": {
+        "type": "object",
+        "required": [
+          "group",
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/DebugGroup"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DebugBlocker"
+          }
+        }
+      },
+      "DebugBlocker": {
+        "type": "string",
+        "enum": [
+          "leak",
+          "sump_low",
+          "return_off",
+          "reservoir_empty",
+          "tank_overflow",
+          "sump_full",
+          "sump_high",
+          "reservoir_full",
+          "ro_valve_closed",
+          "levels_unavailable",
+          "temperature_unavailable",
+          "over_cutoff",
+          "ph_low",
+          "ph_unavailable",
+          "float_sump_min",
+          "float_sump_max",
+          "float_reservoir_min",
+          "float_reservoir_max"
+        ]
+      },
+      "DebugDutyRequest": {
+        "type": "object",
+        "required": [
+          "duty_percent"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duty_percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "DebugGroup": {
+        "type": "string",
+        "enum": [
+          "pumps",
+          "reservoir",
+          "heaters",
+          "rgbw",
+          "sump_light",
+          "co2"
+        ]
+      },
+      "DebugInterlocksDto": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "blocked"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebugBlockedDto"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DebugInterlocksRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DebugOutputDto": {
+        "type": "object",
+        "required": [
+          "group",
+          "id",
+          "on",
+          "duty_percent",
+          "remaining_s",
+          "fault"
+        ],
+        "properties": {
+          "duty_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "fault": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/DebugGroup"
+          },
+          "id": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "remaining_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "DebugStateDto": {
+        "type": "object",
+        "required": [
+          "interlocks",
+          "outputs"
+        ],
+        "properties": {
+          "interlocks": {
+            "$ref": "#/components/schemas/DebugInterlocksDto"
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebugOutputDto"
+            }
+          }
+        }
+      },
+      "DebugSwitchRequest": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
       "ExpanderState": {
         "type": "string",
         "enum": [
@@ -4642,6 +5398,22 @@
           }
         }
       },
+      "RgbwChannel": {
+        "type": "string",
+        "enum": [
+          "red",
+          "green",
+          "blue",
+          "white"
+        ]
+      },
+      "RunMode": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "debug"
+        ]
+      },
       "SetCo2LockRequest": {
         "type": "object",
         "required": [
@@ -4986,6 +5758,9 @@
           "reservoir": {
             "$ref": "#/components/schemas/ReservoirTelemetry"
           },
+          "run_mode": {
+            "$ref": "#/components/schemas/RunMode"
+          },
           "sump_light": {
             "$ref": "#/components/schemas/SumpLightStatus"
           },
@@ -5274,6 +6049,10 @@
     {
       "name": "co2",
       "description": "CO2 valve status, settings, override, manual lock and pH latch"
+    },
+    {
+      "name": "debug",
+      "description": "Manual output control; only in firmware built in Debug mode"
     }
   ]
 }

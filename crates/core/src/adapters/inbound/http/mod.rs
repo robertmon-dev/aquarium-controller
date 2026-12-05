@@ -10,14 +10,16 @@ pub mod sse;
 use std::sync::Arc;
 use std::time::Duration;
 
+use picoserve::routing::PathRouter;
 use picoserve::time::Duration as PicoDuration;
+use picoserve::Router;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tracing::{info, warn};
 
 use crate::ports::inbound::{
-    CalibrationControl, Co2Control, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
-    ReservoirControl, SumpLightControl, TelemetryQuery,
+    CalibrationControl, Co2Control, DebugControl, HeaterControl, LightingControl,
+    ProbeVoltageQuery, PumpControl, ReservoirControl, SumpLightControl, TelemetryQuery,
 };
 
 const HTTP_BUFFER_BYTES: usize = 2048;
@@ -52,7 +54,7 @@ where
     S: SumpLightControl + 'static,
     G: Co2Control + 'static,
 {
-    let router: &'static _ = Box::leak(Box::new(routes::router(
+    let router = routes::router(
         routes::AppState {
             telemetry,
             lighting,
@@ -66,7 +68,43 @@ where
         config.token,
         config.sse_keepalive,
         config.cors_origin,
-    )));
+    );
+
+    serve(listener, router, config.max_connections).await
+}
+
+pub async fn run_debug<Q, C, D>(
+    listener: TcpListener,
+    telemetry: Arc<Q>,
+    calibration: Arc<C>,
+    debug: Arc<D>,
+    config: HttpConfig,
+) -> !
+where
+    Q: TelemetryQuery + ProbeVoltageQuery + 'static,
+    C: CalibrationControl + 'static,
+    D: DebugControl + 'static,
+{
+    let router = routes::debug_router(
+        routes::DebugAppState {
+            telemetry,
+            calibration,
+            debug,
+        },
+        config.token,
+        config.sse_keepalive,
+        config.cors_origin,
+    );
+
+    serve(listener, router, config.max_connections).await
+}
+
+async fn serve<R: PathRouter + 'static>(
+    listener: TcpListener,
+    router: Router<R>,
+    max_connections: usize,
+) -> ! {
+    let router: &'static _ = Box::leak(Box::new(router));
 
     let server_config: &'static _ = Box::leak(Box::new(
         picoserve::Config::new(picoserve::Timeouts {
@@ -78,9 +116,9 @@ where
         .keep_connection_alive(),
     ));
 
-    let slots = Arc::new(Semaphore::new(config.max_connections));
+    let slots = Arc::new(Semaphore::new(max_connections));
 
-    info!(slots = config.max_connections, "HTTP server listening");
+    info!(slots = max_connections, "HTTP server listening");
 
     loop {
         let (stream, peer) = match listener.accept().await {

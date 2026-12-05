@@ -36,7 +36,13 @@ import "./CalibrationPanel.scss";
 
 const nowEpochSeconds = (): number => Math.floor(Date.now() / 1000);
 
-export function CalibrationPanel({ transport }: { transport: Transport }) {
+export function CalibrationPanel({
+  transport,
+  locked = false,
+}: {
+  transport: Transport;
+  locked?: boolean;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [tdsReferenceCalibration, setTdsReferenceCalibration] =
@@ -222,11 +228,20 @@ export function CalibrationPanel({ transport }: { transport: Transport }) {
           <Alert variant="success">{t("calibration.saved")}</Alert>
         ) : null}
 
+        {locked ? (
+          <Alert variant="info">{t("debug.unavailableHere")}</Alert>
+        ) : null}
+
         <div className="calibration__footer">
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
             {t("calibration.collapse")}
           </Button>
-          <Button type="submit" variant="primary" isLoading={save.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            isLoading={save.isPending}
+            disabled={locked}
+          >
             {t("calibration.save")}
           </Button>
         </div>

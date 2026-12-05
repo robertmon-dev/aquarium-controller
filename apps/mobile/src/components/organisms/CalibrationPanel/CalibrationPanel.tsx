@@ -40,8 +40,10 @@ const nowEpochSeconds = (): number => Math.floor(Date.now() / 1000);
 
 export const CalibrationPanel = ({
   transport,
+  locked = false,
 }: {
   transport: Transport;
+  locked?: boolean;
 }): ReactNode => {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -214,10 +216,15 @@ export const CalibrationPanel = ({
           <Alert variant="success">{t("calibration.saved")}</Alert>
         ) : null}
 
+        {locked ? (
+          <Alert variant="info">{t("debug.unavailableHere")}</Alert>
+        ) : null}
+
         <Button
           variant="primary"
           fullWidth
           isLoading={save.isPending}
+          disabled={locked}
           onPress={() => void onSave()}
         >
           {t("calibration.save")}

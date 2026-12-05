@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use crate::domain::calibration::{ActiveCalibration, PhCalibration};
 use crate::domain::floats::FloatsMetricsDto;
-use crate::domain::metrics::{ProbeVoltagesDto, TankTelemetryDto, WaterLevelMetricsDto};
+use crate::domain::metrics::{ProbeVoltagesDto, RunMode, TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::domain::storage::StorageRecordDto;
 use crate::ports::outbound::{
@@ -37,6 +37,7 @@ pub struct TelemetryConfig {
     pub target_celsius: f32,
     pub ph_nominal_volts_per_ph: f32,
     pub level_stale: Duration,
+    pub run_mode: RunMode,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -187,6 +188,7 @@ where
             tds_volts,
         } = readings;
         let mut dto = TankTelemetryDto::empty();
+        dto.run_mode = self.config.run_mode;
 
         dto.timestamp_epoch_s = self.sources.clock.epoch_seconds().unwrap_or(0);
 

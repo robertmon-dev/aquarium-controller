@@ -21,9 +21,19 @@ import { useForm } from "react-hook-form";
 import { View } from "react-native";
 import { Alert, Button, Card, TextDisplay } from "@/components/atoms";
 import { FormField } from "@/components/molecules";
+import { Co2LockedCard } from "@/components/organisms/Co2Card/Co2LockedCard";
 import { useT } from "@/i18n/use-locale";
 
 export const Co2SettingsPanel = ({
+  transport,
+  locked = false,
+}: {
+  transport: Transport;
+  locked?: boolean;
+}): ReactNode =>
+  locked ? <Co2LockedCard /> : <Co2SettingsContent transport={transport} />;
+
+const Co2SettingsContent = ({
   transport,
 }: {
   transport: Transport;

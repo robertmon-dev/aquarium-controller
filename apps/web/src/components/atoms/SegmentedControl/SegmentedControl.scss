@@ -57,6 +57,15 @@
     font-size: 0.85rem;
   }
 
+  &--full {
+    display: flex;
+    width: 100%;
+  }
+
+  &--full &__item {
+    flex: 1;
+  }
+
   &--sm &__item {
     padding: 0.3rem 0.6rem;
     font-size: 0.75rem;

@@ -18,4 +18,13 @@ describe("navItems", () => {
     ]);
     expect(items.at(-1)?.label).toBe("nav.docs");
   });
+
+  it("adds the debug screen before the api docs only in Debug", () => {
+    expect(navItems(t, false).some((item) => item.to === "/debug")).toBe(false);
+
+    const items = navItems(t, true);
+
+    expect(items.map((item) => item.to).slice(-2)).toEqual(["/debug", "/docs"]);
+    expect(items.at(-2)?.label).toBe("nav.debug");
+  });
 });

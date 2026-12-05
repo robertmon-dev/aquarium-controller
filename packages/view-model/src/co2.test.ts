@@ -10,6 +10,7 @@ import {
   CO2_REASONS,
   co2CardData,
   co2CardState,
+  co2Readings,
   co2Failure,
   co2MetricsSignature,
   co2OverrideDurations,
@@ -630,5 +631,37 @@ describe("co2MetricsSignature", () => {
     expect(co2MetricsSignature({ ...metrics, fault: null })).toBe(
       co2MetricsSignature(metrics),
     );
+  });
+});
+
+describe("co2Readings", () => {
+  const metrics: Co2MetricsDto = {
+    solenoid_open: false,
+    current_ph: 6.85,
+    ph_electrode_health: 0.94,
+    available: false,
+  };
+
+  it("keeps the pH and electrode readings while control is not running", () => {
+    expect(co2Readings(co2View(metrics, null), t)).toEqual([
+      { label: "pH", value: "6.85" },
+      { label: "electrode", value: "94%" },
+    ]);
+  });
+
+  it("matches the readings on the full card", () => {
+    const view = co2View({ ...metrics, available: true }, null);
+    const card = co2CardData(view, t).metrics;
+
+    expect(co2Readings(view, t)).toEqual([card[0], card.at(-1)]);
+  });
+
+  it("dashes missing readings", () => {
+    expect(
+      co2Readings(
+        co2View({ ...metrics, current_ph: null, ph_electrode_health: null }, null),
+        t,
+      ).map((reading) => reading.value),
+    ).toEqual([EM_DASH, EM_DASH]);
   });
 });

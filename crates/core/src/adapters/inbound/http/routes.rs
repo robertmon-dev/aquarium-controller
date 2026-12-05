@@ -8,11 +8,12 @@ use picoserve::Router;
 use crate::adapters::inbound::http::api::{ApiLayer, BoxLayer};
 use crate::adapters::inbound::http::handlers;
 use crate::domain::heater::HeaterId;
+use crate::domain::lighting::RgbwChannel;
 use crate::domain::pump::PumpId;
 use crate::domain::reservoir::{OverrideTarget, ReservoirChannel};
 use crate::ports::inbound::{
-    CalibrationControl, Co2Control, HeaterControl, LightingControl, ProbeVoltageQuery, PumpControl,
-    ReservoirControl, SumpLightControl, TelemetryQuery,
+    CalibrationControl, Co2Control, DebugControl, HeaterControl, LightingControl,
+    ProbeVoltageQuery, PumpControl, ReservoirControl, SumpLightControl, TelemetryQuery,
 };
 
 pub struct AppState<Q, L, C, H, P, R, S, G> {
@@ -39,6 +40,14 @@ pub struct ReservoirState<R>(pub Arc<R>);
 pub struct SumpLightState<S>(pub Arc<S>);
 
 pub struct Co2State<G>(pub Arc<G>);
+
+pub struct DebugState<D>(pub Arc<D>);
+
+pub struct DebugAppState<Q, C, D> {
+    pub telemetry: Arc<Q>,
+    pub calibration: Arc<C>,
+    pub debug: Arc<D>,
+}
 
 impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for Arc<Q> {
     fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
@@ -86,6 +95,42 @@ impl<Q, L, C, H, P, R, S, G> FromRef<AppState<Q, L, C, H, P, R, S, G>> for Co2St
     fn from_ref(input: &AppState<Q, L, C, H, P, R, S, G>) -> Self {
         Co2State(Arc::clone(&input.co2))
     }
+}
+
+impl<Q, C, D> FromRef<DebugAppState<Q, C, D>> for Arc<Q> {
+    fn from_ref(input: &DebugAppState<Q, C, D>) -> Self {
+        Arc::clone(&input.telemetry)
+    }
+}
+
+impl<Q, C, D> FromRef<DebugAppState<Q, C, D>> for CalibrationState<C> {
+    fn from_ref(input: &DebugAppState<Q, C, D>) -> Self {
+        CalibrationState(Arc::clone(&input.calibration))
+    }
+}
+
+impl<Q, C, D> FromRef<DebugAppState<Q, C, D>> for DebugState<D> {
+    fn from_ref(input: &DebugAppState<Q, C, D>) -> Self {
+        DebugState(Arc::clone(&input.debug))
+    }
+}
+
+fn read_routes<St, Q>(sse_keepalive: Duration) -> Router<impl PathRouter<St>, St>
+where
+    St: 'static,
+    Q: TelemetryQuery + ProbeVoltageQuery + 'static,
+    Arc<Q>: FromRef<St>,
+{
+    Router::new()
+        .route("/api/telemetry", get(handlers::telemetry::snapshot::<Q>))
+        .route(
+            "/api/events",
+            get(move |state: State<Arc<Q>>| async move {
+                handlers::events::stream(state, sse_keepalive).await
+            }),
+        )
+        .route("/api/health", get(handlers::health::probe::<Q>))
+        .route("/api/probe", get(handlers::probe::voltages::<Q>))
 }
 
 pub fn router<Q, L, C, H, P, R, S, G>(
@@ -191,16 +236,7 @@ where
         .route("/ph-latch", delete(handlers::co2::clear_ph_latch::<G>))
         .layer(BoxLayer);
 
-    Router::new()
-        .route("/api/telemetry", get(handlers::telemetry::snapshot::<Q>))
-        .route(
-            "/api/events",
-            get(move |state: State<Arc<Q>>| async move {
-                handlers::events::stream(state, sse_keepalive).await
-            }),
-        )
-        .route("/api/health", get(handlers::health::probe::<Q>))
-        .route("/api/probe", get(handlers::probe::voltages::<Q>))
+    read_routes::<AppState<Q, L, C, H, P, R, S, G>, Q>(sse_keepalive)
         .route(
             "/api/calibration",
             get(handlers::calibration::current::<C>).patch(handlers::calibration::patch::<C>),
@@ -231,6 +267,48 @@ where
         .nest("/api/pumps", pumps)
         .nest("/api/reservoir", reservoir)
         .nest("/api/co2", co2)
+        .layer(ApiLayer::new(token, cors_origin))
+        .with_state(state)
+}
+
+pub fn debug_router<Q, C, D>(
+    state: DebugAppState<Q, C, D>,
+    token: &'static str,
+    sse_keepalive: Duration,
+    cors_origin: &'static str,
+) -> Router<impl PathRouter>
+where
+    Q: TelemetryQuery + ProbeVoltageQuery + 'static,
+    C: CalibrationControl + 'static,
+    D: DebugControl + 'static,
+{
+    let debug = Router::new()
+        .route(
+            ("/pumps", parse_path_segment::<PumpId>()),
+            put(handlers::debug::set_pump::<D>),
+        )
+        .route(
+            ("/reservoir", parse_path_segment::<ReservoirChannel>()),
+            put(handlers::debug::set_reservoir::<D>),
+        )
+        .route(
+            ("/heaters", parse_path_segment::<HeaterId>()),
+            put(handlers::debug::set_heater::<D>),
+        )
+        .route(
+            ("/rgbw", parse_path_segment::<RgbwChannel>()),
+            put(handlers::debug::set_rgbw::<D>),
+        )
+        .route("/sump-light", put(handlers::debug::set_sump_light::<D>))
+        .route("/co2", put(handlers::debug::set_co2::<D>))
+        .route("/all-off", post(handlers::debug::all_off::<D>))
+        .route("/interlocks", put(handlers::debug::set_interlocks::<D>))
+        .layer(BoxLayer);
+
+    read_routes::<DebugAppState<Q, C, D>, Q>(sse_keepalive)
+        .route("/api/calibration", get(handlers::calibration::current::<C>))
+        .route("/api/debug", get(handlers::debug::state::<D>))
+        .nest("/api/debug", debug)
         .layer(ApiLayer::new(token, cors_origin))
         .with_state(state)
 }

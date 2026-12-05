@@ -1,3 +1,5 @@
+use core::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 use super::metrics::{LightingMetricsDto, LightingProfile, LightingScheduleDto};
@@ -30,6 +32,25 @@ impl ChannelLevels {
         }
     }
 
+    pub const fn get(&self, channel: RgbwChannel) -> u8 {
+        match channel {
+            RgbwChannel::Red => self.red_pct,
+            RgbwChannel::Green => self.green_pct,
+            RgbwChannel::Blue => self.blue_pct,
+            RgbwChannel::White => self.white_pct,
+        }
+    }
+
+    pub const fn with(mut self, channel: RgbwChannel, pct: u8) -> Self {
+        match channel {
+            RgbwChannel::Red => self.red_pct = pct,
+            RgbwChannel::Green => self.green_pct = pct,
+            RgbwChannel::Blue => self.blue_pct = pct,
+            RgbwChannel::White => self.white_pct = pct,
+        }
+        self
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         let channels = [self.red_pct, self.green_pct, self.blue_pct, self.white_pct];
 
@@ -51,6 +72,43 @@ impl ChannelLevels {
             mix(from.blue_pct, to.blue_pct),
             mix(from.white_pct, to.white_pct),
         )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "openapi",
+    derive(utoipa::ToSchema),
+    schema(rename_all = "snake_case")
+)]
+pub enum RgbwChannel {
+    Red,
+    Green,
+    Blue,
+    White,
+}
+
+impl RgbwChannel {
+    pub const ALL: [Self; 4] = [Self::Red, Self::Green, Self::Blue, Self::White];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Red => "red",
+            Self::Green => "green",
+            Self::Blue => "blue",
+            Self::White => "white",
+        }
+    }
+}
+
+impl FromStr for RgbwChannel {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|channel| channel.name() == value)
+            .ok_or(())
     }
 }
 

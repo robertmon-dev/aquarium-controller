@@ -19,12 +19,25 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { Alert, Button, Card, Input } from "@/components/atoms";
+import { Co2LockedCard } from "@/components/organisms/Co2Card/Co2LockedCard";
 import "./Co2SettingsPanel.scss";
 
 const fieldError = (message: string | undefined) =>
   message ? { error: message } : {};
 
-export function Co2SettingsPanel({ transport }: { transport: Transport }) {
+export function Co2SettingsPanel({
+  transport,
+  locked = false,
+}: {
+  transport: Transport;
+  locked?: boolean;
+}) {
+  if (locked) return <Co2LockedCard />;
+
+  return <Co2SettingsContent transport={transport} />;
+}
+
+function Co2SettingsContent({ transport }: { transport: Transport }) {
   const t = useT();
   const settings = useCo2Settings(transport);
   const save = usePatchCo2Settings(transport);

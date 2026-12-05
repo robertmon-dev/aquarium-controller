@@ -109,6 +109,7 @@ export {
   CO2_DEFAULT_OVERRIDE_S,
   CO2_REASONS,
   co2CardData,
+  co2Readings,
   co2CardState,
   co2Failure,
   co2MetricsSignature,
@@ -152,3 +153,25 @@ export type {
 export { useCo2Control } from "./use-co2-control";
 export type { Co2Control } from "./use-co2-control";
 export { notificationTime, notificationTitle } from "./notification-inbox";
+export {
+  blockerLabel,
+  canSwitch,
+  DEBUG_BLOCKERS,
+  DEBUG_GROUPS,
+  debugSections,
+  describeDebugFailure,
+  isDebugMode,
+  rgbwChannel,
+  runModeState,
+  sectionActive,
+  switchTarget,
+} from "./debug";
+export type {
+  DebugControlState,
+  DebugRow,
+  DebugSection,
+  RunModeState,
+} from "./debug";
+export { useDebugMode, useRunMode } from "./use-debug-mode";
+export { useDebugControl } from "./use-debug-control";
+export type { DebugControl } from "./use-debug-control";

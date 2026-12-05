@@ -29,4 +29,9 @@ describe("queryKeys", () => {
     expect(queryKeys.co2(a)).not.toEqual(queryKeys.co2(b));
     expect(queryKeys.co2Settings(a)).not.toEqual(queryKeys.co2Settings(b));
   });
+
+  it("keeps the debug state per device", () => {
+    expect(queryKeys.debug(a)).toEqual(["debug", "10.0.0.2", 80]);
+    expect(queryKeys.debug(a)).not.toEqual(queryKeys.debug(b));
+  });
 });

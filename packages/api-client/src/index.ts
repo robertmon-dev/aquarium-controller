@@ -1,7 +1,17 @@
-export type { ApiPath, DeviceConfig } from "./config";
+export type { ApiPath, DeviceConfig, RgbwId } from "./config";
 export { ApiError } from "./transport";
 export type { ApiErrorKind, FetchImpl, Transport } from "./transport";
 export type { DeviceClient, OverridablePump } from "./client";
+export type { DebugClient, DebugSwitchTarget } from "./debug-client";
+export { createDebugClient, switchPath } from "./debug-client";
+export { assertDebugState } from "./debug-schema";
+export {
+  useDebugAllOff,
+  useDebugState,
+  useSetDebugDuty,
+  useSetDebugInterlocks,
+  useSetDebugSwitch,
+} from "./debug-queries";
 export type { SseEvent } from "./events";
 export type {
   DeviceFormMessages,

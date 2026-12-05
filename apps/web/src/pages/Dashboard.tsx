@@ -1,7 +1,7 @@
 import { useResetFlood, useTelemetry, type Transport } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { Alert, Button } from "@/components/atoms";
-import { canResetFlood } from "@aquarium/view-model";
+import { canResetFlood, isDebugMode } from "@aquarium/view-model";
 import { ScreenMessage } from "@/components/molecules";
 import { Co2Card } from "@/components/organisms/Co2Card/Co2Card";
 import { TelemetryDashboard } from "@/components/organisms/TelemetryDashboard/TelemetryDashboard";
@@ -49,7 +49,11 @@ function DashboardContent({ transport }: { transport: Transport }) {
       ) : null}
       {data ? (
         <TelemetryDashboard snapshot={data}>
-          <Co2Card transport={transport} metrics={data.co2} />
+          <Co2Card
+            transport={transport}
+            metrics={data.co2}
+            locked={isDebugMode(data)}
+          />
         </TelemetryDashboard>
       ) : null}
     </>

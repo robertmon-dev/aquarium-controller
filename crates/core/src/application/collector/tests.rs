@@ -303,6 +303,7 @@ fn config() -> TelemetryConfig {
         target_celsius: 27.0,
         ph_nominal_volts_per_ph: NOMINAL_VOLTS_PER_PH,
         level_stale: LEVEL_STALE,
+        run_mode: crate::domain::metrics::RunMode::Normal,
     }
 }
 
@@ -543,6 +544,7 @@ mod levels;
 mod lighting;
 mod ph_probe;
 mod probe_voltages;
+mod run_mode;
 mod system_health;
 mod tds_probe;
 mod temperature;

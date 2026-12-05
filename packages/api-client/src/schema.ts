@@ -161,6 +161,7 @@ const floatsGuard = z.object({
 const telemetryGuard = z.object({
   timestamp_epoch_s: z.number(),
   system_mode: z.enum(["normal", "maintenance", "emergency_lockout"]),
+  run_mode: z.enum(["normal", "debug"]).optional(),
   system_health: z.object({
     uptime_seconds: z.number(),
     wifi_rssi_dbm: z.number().nullable(),

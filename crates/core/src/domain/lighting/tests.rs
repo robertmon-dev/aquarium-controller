@@ -281,3 +281,34 @@ fn solar_bounds_evaluate_in_a_const_context() {
     const DECEMBER: (u16, u16) = LightingSchedule::solar_bounds(12);
     assert_eq!(DECEMBER, (7 * 60 + 35, 16 * 60));
 }
+
+mod rgbw_channel {
+    use super::super::{ChannelLevels, RgbwChannel};
+
+    #[test]
+    fn parses_every_channel_name() {
+        for channel in RgbwChannel::ALL {
+            assert_eq!(channel.name().parse::<RgbwChannel>(), Ok(channel));
+        }
+    }
+
+    #[test]
+    fn rejects_an_unknown_name() {
+        assert_eq!("amber".parse::<RgbwChannel>(), Err(()));
+    }
+
+    #[test]
+    fn names_follow_the_channel_order() {
+        let names = RgbwChannel::ALL.map(RgbwChannel::name);
+        assert_eq!(names, ["red", "green", "blue", "white"]);
+    }
+
+    #[test]
+    fn with_changes_only_the_given_channel() {
+        let levels = ChannelLevels::new(1, 2, 3, 4).with(RgbwChannel::Blue, 90);
+
+        assert_eq!(levels, ChannelLevels::new(1, 2, 90, 4));
+        assert_eq!(levels.get(RgbwChannel::Blue), 90);
+        assert_eq!(levels.get(RgbwChannel::White), 4);
+    }
+}
