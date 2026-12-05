@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
 use aquarium_core::application::{
-    CalibrationService, FloatSampler, TelemetryCollector, WaterLevelSampler,
+    CalibrationService, FloatFeed, FloatSampler, TelemetryCollector, WaterLevelSampler,
 };
 use aquarium_core::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, FloatPins, FloatSink, HeaterStatusSource,
@@ -27,7 +27,8 @@ use aquarium_controller::adapters::outbound::temperature::TemperatureSource;
 use aquarium_controller::adapters::outbound::xkc_y25::Xkc25Adapter;
 
 use crate::board::{
-    analog_front_end, float_expander, level_expander, TemperaturePin, FLOAT_PINS, LEVEL_SENSOR_PINS,
+    analog_front_end, float_expander, level_expander, I2cBus, LevelBus, TemperaturePin, FLOAT_PINS,
+    LEVEL_SENSOR_PINS,
 };
 use crate::SETTINGS;
 
@@ -81,7 +82,53 @@ pub(super) fn analog(bus: SharedI2c<'static>) -> Option<AnalogFrontEnd<'static>>
     }
 }
 
-pub(super) fn levels(
+pub(super) struct SensorBuses<L, F> {
+    pub i2c: Option<SharedI2c<'static>>,
+    pub _level_bus: Option<SharedI2c<'static>>,
+    pub levels: Arc<InMemoryWaterLevelStore>,
+    pub level_loop: Option<L>,
+    pub floats: Arc<InMemoryFloatStore>,
+    pub float_loop: Option<F>,
+    pub float_feed: FloatFeed,
+}
+
+pub(super) fn buses(
+    i2c: I2cBus,
+    level_bus: LevelBus,
+) -> anyhow::Result<SensorBuses<impl Future<Output = ()>, impl Future<Output = ()>>> {
+    let components = &SETTINGS.components;
+    let needs_i2c = components.ph.is_initialized()
+        || components.tds.is_initialized()
+        || components.floats.is_initialized();
+    let i2c = needs_i2c.then(|| i2c.open()).transpose()?;
+    let level_bus = components
+        .water_level
+        .is_initialized()
+        .then(|| level_bus.open())
+        .transpose()?;
+
+    let level_store = Arc::new(InMemoryWaterLevelStore::new());
+    let level_loop = levels(level_bus.as_ref(), Arc::clone(&level_store));
+    let float_store = Arc::new(InMemoryFloatStore::new());
+    let float_loop = floats(i2c.as_ref(), Arc::clone(&float_store));
+    let float_feed = if components.floats.is_running() {
+        FloatFeed::new(float_store.subscribe(), SETTINGS.pumps.timing.level_stale)
+    } else {
+        FloatFeed::default()
+    };
+
+    Ok(SensorBuses {
+        i2c,
+        _level_bus: level_bus,
+        levels: level_store,
+        level_loop,
+        floats: float_store,
+        float_loop,
+        float_feed,
+    })
+}
+
+fn levels(
     i2c: Option<&SharedI2c<'static>>,
     levels: Arc<InMemoryWaterLevelStore>,
 ) -> Option<impl Future<Output = ()>> {
@@ -105,7 +152,7 @@ pub(super) fn levels(
     }
 }
 
-pub(super) fn floats(
+fn floats(
     i2c: Option<&SharedI2c<'static>>,
     floats: Arc<InMemoryFloatStore>,
 ) -> Option<impl Future<Output = ()>> {

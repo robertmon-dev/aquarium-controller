@@ -3,6 +3,7 @@ use aquarium_core::application::{PumpService, ReservoirService};
 use aquarium_core::domain::pump::Supervision;
 use aquarium_core::ports::outbound::{Clock, PumpStore, ReservoirStore};
 use esp_idf_hal::task::watchdog::{TWDTConfig, TWDTDriver, TWDT};
+use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys::{self, EspError};
 use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -51,7 +52,17 @@ pub(super) async fn health_watch() {
     }
 }
 
-pub(super) async fn nvs_unavailable_alarm(error: EspError) {
+pub(super) fn nvs() -> (
+    Option<EspDefaultNvsPartition>,
+    Option<impl Future<Output = ()>>,
+) {
+    match EspDefaultNvsPartition::take_with(false) {
+        Ok(partition) => (Some(partition), None),
+        Err(error) => (None, Some(nvs_unavailable_alarm(error))),
+    }
+}
+
+async fn nvs_unavailable_alarm(error: EspError) {
     let mut ticker = tokio::time::interval(NVS_ALARM_INTERVAL);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
