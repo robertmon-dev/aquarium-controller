@@ -28,6 +28,16 @@ const _: () = assert!(
     "the CO2 stale check must beat between two watchdog checks"
 );
 
+const DEBUG_INTERLOCK_INTERVAL: Duration = {
+    const SETTINGS: &Settings = &crate::SETTINGS;
+    SETTINGS.debug.interlock_interval
+};
+
+const _: () = assert!(
+    DEBUG_INTERLOCK_INTERVAL.as_nanos() < WATCHDOG_CHECK.as_nanos(),
+    "the debug interlock loop must beat between two watchdog checks"
+);
+
 fn log_health() {
     unsafe {
         let stack_free = sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut());

@@ -1,5 +1,6 @@
 mod co2;
 mod control;
+mod debug;
 mod lighting;
 mod monitoring;
 mod network;
@@ -27,6 +28,8 @@ use crate::SETTINGS;
 use aquarium_controller::adapters::outbound::flood::FloodInputs;
 use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_controller::infrastructure::system_health::EspSystemHealth;
+
+pub(super) use self::debug::run as run_debug;
 
 pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let _reserved_outputs = board.reserved.hold_low()?;
