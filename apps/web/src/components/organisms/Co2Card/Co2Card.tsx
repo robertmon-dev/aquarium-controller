@@ -1,12 +1,35 @@
 import type { Co2MetricsDto, Transport } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
-import { latchMessage, useCo2Control } from "@aquarium/view-model";
+import {
+  co2Readings,
+  co2View,
+  latchMessage,
+  useCo2Control,
+} from "@aquarium/view-model";
 import { Alert, Button } from "@/components/atoms";
 import { ConfirmDialog, MetricCard } from "@/components/molecules";
+import { Co2LockedCard } from "./Co2LockedCard";
 import { Co2Override } from "./Co2Override";
 import "./Co2Card.scss";
 
 export function Co2Card({
+  transport,
+  metrics,
+  locked = false,
+}: {
+  transport: Transport;
+  metrics: Co2MetricsDto;
+  locked?: boolean;
+}) {
+  const t = useT();
+
+  if (locked)
+    return <Co2LockedCard metrics={co2Readings(co2View(metrics, null), t)} />;
+
+  return <Co2CardContent transport={transport} metrics={metrics} />;
+}
+
+function Co2CardContent({
   transport,
   metrics,
 }: {

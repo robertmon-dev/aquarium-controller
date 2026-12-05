@@ -6,7 +6,13 @@ import { DeviceInfo } from "@/components/organisms/DeviceInfo/DeviceInfo";
 import { CalibrationPanel } from "@/components/organisms/CalibrationPanel/CalibrationPanel";
 import { Co2SettingsPanel } from "@/components/organisms/Co2SettingsPanel/Co2SettingsPanel";
 import { useDevice } from "@/providers/AppProviders";
+import {
+  useTelemetry,
+  type DeviceConfig,
+  type Transport,
+} from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
+import { isDebugMode } from "@aquarium/view-model";
 
 export function Settings() {
   const t = useT();
@@ -29,11 +35,28 @@ export function Settings() {
       <NotificationSettings token={device?.token ?? ""} />
 
       {device && transport ? (
-        <>
-          <DeviceInfo device={device} transport={transport} />
-          <CalibrationPanel transport={transport} />
-          <Co2SettingsPanel transport={transport} />
-        </>
+        <DeviceSettings device={device} transport={transport} />
+      ) : null}
+    </>
+  );
+}
+
+function DeviceSettings({
+  device,
+  transport,
+}: {
+  device: DeviceConfig;
+  transport: Transport;
+}) {
+  const telemetry = useTelemetry(transport);
+  const debug = isDebugMode(telemetry.data);
+
+  return (
+    <>
+      <DeviceInfo device={device} transport={transport} />
+      <CalibrationPanel transport={transport} locked={debug} />
+      {telemetry.data ? (
+        <Co2SettingsPanel transport={transport} locked={debug} />
       ) : null}
     </>
   );

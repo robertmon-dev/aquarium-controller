@@ -116,7 +116,7 @@ function neutralInput(): HTMLInputElement {
   return input;
 }
 
-function renderPanel(transport: Transport) {
+function renderPanel(transport: Transport, locked = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -124,7 +124,7 @@ function renderPanel(transport: Transport) {
   return render(
     <QueryClientProvider client={client}>
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
-        <CalibrationPanel transport={transport} />
+        <CalibrationPanel transport={transport} locked={locked} />
       </LocaleProvider>
     </QueryClientProvider>,
   );
@@ -303,5 +303,20 @@ describe("CalibrationPanel", () => {
         tds_factor: 1,
       });
     });
+  });
+
+  it("keeps saving disabled in Debug mode", async () => {
+    const { transport } = transportWith(1.5);
+    renderPanel(transport, true);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "calibrate probes" }),
+    );
+
+    const save = await screen.findByRole("button", { name: "save calibration" });
+    expect(save).toHaveProperty("disabled", true);
+    expect(
+      screen.getByText("unavailable in Debug mode; use the Debug screen"),
+    ).toBeTruthy();
   });
 });
