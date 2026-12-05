@@ -3,6 +3,8 @@ import { useT } from "@aquarium/i18n/use-locale";
 import {
   atoCard,
   filtrationCard,
+  floatsCard,
+  floodCard,
   floodMessage,
   lightingCard,
   pumpsCard,
@@ -34,9 +36,11 @@ export function TelemetryDashboard({
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),
+    floatsCard(snapshot, t),
+    floodCard(snapshot, t),
     lightingCard(snapshot, t),
     systemCard(snapshot, t),
-  ];
+  ].filter((card) => card !== null);
 
   return (
     <>
