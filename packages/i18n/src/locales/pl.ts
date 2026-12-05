@@ -477,6 +477,9 @@ export const pl: DeepString<typeof en> = {
       "nic nie chroni wyjść przed pracą na sucho ani zalaniem; blokady wrócą po restarcie",
     disableInterlocks: "wyłącz blokady",
     enableInterlocks: "włącz blokady",
+    interlocks: "blokady",
+    interlocksEnabled: "blokady włączone",
+    interlocksDisabled: "blokady wyłączone",
     confirmTitle: "Wyłączyć blokady?",
     confirmBody:
       "Wyjścia włączą się mimo zalania, suchego sumpa albo braku czujnika. Blokady wrócą po restarcie.",

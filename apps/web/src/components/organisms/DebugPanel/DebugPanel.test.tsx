@@ -2,7 +2,7 @@ import type { DebugStateDto, Transport } from "@aquarium/api-client";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DebugPanel } from "./DebugPanel";
 
@@ -52,6 +52,11 @@ function renderPanel(body: DebugStateDto = state, reply?: Reply) {
   return fetchImpl;
 }
 
+const segment = async (group: string, option: string) =>
+  within(await screen.findByRole("radiogroup", { name: group })).getByRole("radio", {
+    name: option,
+  });
+
 const callsTo = (fetchImpl: ReturnType<typeof renderPanel>, path: string) =>
   fetchImpl.mock.calls.filter(([url]) => url.endsWith(path));
 
@@ -59,8 +64,7 @@ describe("DebugPanel", () => {
   it("greys out a blocked output and says why", async () => {
     renderPanel();
 
-    const button = await screen.findByRole("button", { name: "return pump" });
-    expect(button).toHaveProperty("disabled", true);
+    expect(await segment("return pump", "on")).toHaveProperty("disabled", true);
     expect(screen.getByText("sump low")).toBeTruthy();
   });
 
@@ -81,7 +85,7 @@ describe("DebugPanel", () => {
   it("switches an output on with a PUT on its own path", async () => {
     const fetchImpl = renderPanel();
 
-    fireEvent.click(await screen.findByRole("button", { name: "UV lamp" }));
+    fireEvent.click(await segment("UV lamp", "on"));
 
     await waitFor(() =>
       expect(callsTo(fetchImpl, "/api/debug/pumps/uv")).toHaveLength(1),
@@ -95,7 +99,7 @@ describe("DebugPanel", () => {
     const fetchImpl = renderPanel();
 
     expect(await screen.findByText("CO2")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "CO2 valve" }));
+    fireEvent.click(await segment("CO2 valve", "on"));
 
     await waitFor(() =>
       expect(callsTo(fetchImpl, "/api/debug/co2")).toHaveLength(1),
@@ -120,9 +124,7 @@ describe("DebugPanel", () => {
   it("asks before disabling the interlocks", async () => {
     const fetchImpl = renderPanel();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "disable interlocks" }),
-    );
+    fireEvent.click(await segment("interlocks", "interlocks off"));
     expect(callsTo(fetchImpl, "/api/debug/interlocks")).toHaveLength(0);
 
     fireEvent.click(await screen.findByRole("button", { name: "disable anyway" }));
@@ -137,9 +139,7 @@ describe("DebugPanel", () => {
   it("sends nothing when the interlock dialog is cancelled", async () => {
     const fetchImpl = renderPanel();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "disable interlocks" }),
-    );
+    fireEvent.click(await segment("interlocks", "interlocks off"));
     fireEvent.click(await screen.findByRole("button", { name: "cancel" }));
 
     await waitFor(() =>
@@ -152,9 +152,9 @@ describe("DebugPanel", () => {
     renderPanel({ ...state, interlocks: { enabled: false, blocked: [] } });
 
     expect(await screen.findByText("interlocks are off")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "enable interlocks" }),
-    ).toBeTruthy();
+    expect((await segment("interlocks", "interlocks off")).getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 
   it("sends an RGBW level once the slider is released", async () => {
@@ -246,8 +246,8 @@ describe("DebugPanel", () => {
   it("links a blocked output to its reason", async () => {
     renderPanel();
 
-    const button = await screen.findByRole("button", { name: "return pump" });
+    const group = await screen.findByRole("radiogroup", { name: "return pump" });
     const reason = screen.getByText("sump low");
-    expect(button.getAttribute("aria-describedby")).toBe(reason.id);
+    expect(group.getAttribute("aria-describedby")).toBe(reason.id);
   });
 });

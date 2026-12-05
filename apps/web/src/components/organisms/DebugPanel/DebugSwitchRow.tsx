@@ -6,7 +6,7 @@ import {
   type DebugRow,
 } from "@aquarium/view-model";
 import { useId } from "react";
-import { Button } from "@/components/atoms";
+import { SegmentedControl } from "@/components/atoms";
 
 export function DebugSwitchRow({
   row,
@@ -37,18 +37,22 @@ export function DebugSwitchRow({
         </span>
       ) : null}
 
-      <Button
-        className="debug-row__switch"
-        size="sm"
-        variant={row.on ? "primary" : "outline"}
-        aria-label={row.label}
-        aria-pressed={row.on}
-        aria-describedby={row.reason ? reasonId : undefined}
-        disabled={disabled || !canSwitch(row)}
-        onClick={onToggle}
-      >
-        {row.on ? t("common.on") : t("common.off")}
-      </Button>
+      <div className="debug-row__switch">
+        <SegmentedControl
+          size="sm"
+          segments={[
+            { value: "off", label: t("common.off") },
+            { value: "on", label: t("common.on"), tone: "success" },
+          ]}
+          selected={row.on ? "on" : "off"}
+          onSelect={(value) => {
+            if ((value === "on") !== row.on) onToggle();
+          }}
+          ariaLabel={row.label}
+          describedBy={row.reason ? reasonId : undefined}
+          disabled={disabled || !canSwitch(row)}
+        />
+      </div>
     </div>
   );
 }

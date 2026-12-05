@@ -473,6 +473,9 @@ export const en = {
       "nothing stops an output from running dry or flooding; interlocks come back after a restart",
     disableInterlocks: "disable interlocks",
     enableInterlocks: "enable interlocks",
+    interlocks: "interlocks",
+    interlocksEnabled: "interlocks on",
+    interlocksDisabled: "interlocks off",
     confirmTitle: "Disable interlocks?",
     confirmBody:
       "Outputs will switch on even with a leak, a dry sump or a missing sensor. Interlocks come back after a restart.",
