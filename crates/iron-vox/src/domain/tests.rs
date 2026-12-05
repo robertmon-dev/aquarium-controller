@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use super::*;
 
 mod alarms;
+mod debug;
 mod faults;
 
 const LIMITS: Thresholds = Thresholds {
@@ -148,4 +149,77 @@ fn a_zero_recovery_period_restores_on_the_first_sample() {
             (30, Notice::TelemetryRestored)
         ]
     );
+}
+
+#[test]
+fn debug_notices_belong_to_the_debug_topic() {
+    for notice in [
+        Notice::DebugEntered,
+        Notice::DebugLeft,
+        Notice::DebugReminder,
+    ] {
+        assert_eq!(notice.topic(), Topic::Debug);
+    }
+    assert_eq!(Topic::Debug.as_str(), "debug");
+    assert!(Topic::ALL.contains(&Topic::Debug));
+}
+
+#[test]
+fn debug_notices_explain_what_is_not_controlled() {
+    assert_eq!(
+        Alert::from(Notice::DebugEntered).message(),
+        "Controller is in Debug mode: circulation, heaters and CO2 are not controlled."
+    );
+    assert_eq!(
+        Alert::from(Notice::DebugLeft).message(),
+        "Controller is back in Normal mode."
+    );
+}
+
+#[test]
+fn a_debug_reminder_tells_how_long_debug_has_lasted() {
+    let alert = Alert {
+        notice: Notice::DebugReminder,
+        celsius: None,
+        subject: Subject::new("135"),
+        debug: true,
+    };
+    assert_eq!(
+        alert.message(),
+        "Controller is still in Debug mode, for 2 h 15 min."
+    );
+    let short = Alert {
+        subject: Subject::new("45"),
+        ..alert
+    };
+    assert_eq!(
+        short.message(),
+        "Controller is still in Debug mode, for 45 min."
+    );
+}
+
+#[test]
+fn notices_keep_their_wire_names() {
+    assert_eq!(
+        serde_json::to_value(Notice::DebugEntered).unwrap(),
+        "debug_entered"
+    );
+    assert_eq!(
+        serde_json::to_value(Notice::DebugLeft).unwrap(),
+        "debug_left"
+    );
+    assert_eq!(
+        serde_json::to_value(Notice::DebugReminder).unwrap(),
+        "debug_reminder"
+    );
+}
+
+#[test]
+fn alerts_from_notices_and_faults_are_not_debug() {
+    assert!(!Alert::from(Notice::LeakDetected).debug);
+    let fault = Fault {
+        notice: Notice::HeaterSensorFault,
+        subject: Subject::new("tank"),
+    };
+    assert!(!Alert::from(fault).debug);
 }

@@ -29,6 +29,7 @@ fn reads_vitals_and_keeps_the_snapshot_as_received() {
             sump_c: None,
             ph_latched: true,
             faults: Vec::new(),
+            debug: false,
         })
     );
     assert_eq!(snapshot.payload, raw);
@@ -121,4 +122,28 @@ fn names_the_heater_and_ignores_a_disabled_one() {
 #[test]
 fn older_controllers_without_those_fields_report_no_faults() {
     assert!(faults_of(payload(false, None)).is_empty());
+}
+
+fn debug_of(payload: &serde_json::Value) -> bool {
+    parse_snapshot(payload.to_string())
+        .unwrap()
+        .reading
+        .vitals
+        .unwrap()
+        .debug
+}
+
+#[test]
+fn a_debug_run_mode_marks_the_vitals() {
+    let mut payload: serde_json::Value = serde_json::from_str(&payload(false, None)).unwrap();
+    payload["run_mode"] = "debug".into();
+    assert!(debug_of(&payload));
+}
+
+#[test]
+fn normal_or_missing_run_mode_is_not_debug() {
+    let mut payload: serde_json::Value = serde_json::from_str(&payload(false, None)).unwrap();
+    assert!(!debug_of(&payload));
+    payload["run_mode"] = "normal".into();
+    assert!(!debug_of(&payload));
 }

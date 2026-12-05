@@ -25,6 +25,8 @@ const DEFAULT_TEMP_MIN_C: f32 = 24.0;
 const DEFAULT_TEMP_MAX_C: f32 = 29.0;
 const MIN_TEMP_SPAN_C: f32 = 1.0;
 const DEFAULT_ALERT_AFTER_S: u64 = 60;
+const DEFAULT_DEBUG_REMIND_AFTER_H: u64 = 2;
+const SECONDS_PER_HOUR: u64 = 3_600;
 const SECONDS_PER_DAY: u64 = 86_400;
 const DEFAULT_OUTAGE_AFTER_S: u64 = 300;
 const DEFAULT_RECOVERY_AFTER_S: u64 = 120;
@@ -283,6 +285,11 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
         Duration::from_secs(self.number(name, default, min))
     }
 
+    fn debug_reminder(&mut self) -> Option<Duration> {
+        let hours = self.number("DEBUG_REMIND_AFTER_H", DEFAULT_DEBUG_REMIND_AFTER_H, 0);
+        (hours > 0).then(|| Duration::from_secs(hours.saturating_mul(SECONDS_PER_HOUR)))
+    }
+
     fn concurrency(&mut self, name: &str) -> usize {
         self.number(name, DEFAULT_CONCURRENCY, 1)
     }
@@ -349,6 +356,7 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
             alert_after: self.seconds("ALERT_AFTER_S", DEFAULT_ALERT_AFTER_S, 0),
             recovery_after: thresholds.recovery_after,
             stall_after: thresholds.stall_after,
+            remind_every: self.debug_reminder(),
         }
     }
 

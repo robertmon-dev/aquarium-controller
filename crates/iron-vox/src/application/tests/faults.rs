@@ -20,6 +20,7 @@ impl TelemetrySource for Sample {
                 sump_c: None,
                 ph_latched: false,
                 faults: Vec::new(),
+                debug: false,
             }),
         })
     }

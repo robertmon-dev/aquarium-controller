@@ -8,6 +8,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
     alert_after: Duration::from_secs(60),
     recovery_after: Duration::from_secs(120),
     stall_after: Duration::from_secs(60),
+    remind_every: None,
 };
 
 const CALM: Vitals = Vitals {
@@ -16,6 +17,7 @@ const CALM: Vitals = Vitals {
     sump_c: Some(26.4),
     ph_latched: false,
     faults: Vec::new(),
+    debug: false,
 };
 
 fn at_tank(tank_c: f32) -> Option<Vitals> {
