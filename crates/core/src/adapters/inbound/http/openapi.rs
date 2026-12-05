@@ -3,6 +3,8 @@ mod calibration;
 #[allow(dead_code)]
 mod co2;
 #[allow(dead_code)]
+mod debug;
+#[allow(dead_code)]
 mod heaters;
 #[allow(dead_code)]
 mod lighting;
@@ -39,7 +41,8 @@ use utoipa::{Modify, OpenApi};
         (name = "heaters", description = "Heater status, thermostat settings and overrides"),
         (name = "pumps", description = "Pump channels, settings, overrides, top-off, water change and the flood lockout"),
         (name = "reservoir", description = "Makeup barrel status, settings, overrides, fill and fault"),
-        (name = "co2", description = "CO2 valve status, settings, override, manual lock and pH latch")
+        (name = "co2", description = "CO2 valve status, settings, override, manual lock and pH latch"),
+        (name = "debug", description = "Manual output control; only in firmware built in Debug mode")
     ),
     paths(
         system::get_health,
@@ -89,10 +92,20 @@ use utoipa::{Modify, OpenApi};
         co2::set_co2_override,
         co2::clear_co2_override,
         co2::set_co2_lock,
-        co2::clear_co2_ph_latch
+        co2::clear_co2_ph_latch,
+        debug::get_debug,
+        debug::set_debug_pump,
+        debug::set_debug_reservoir,
+        debug::set_debug_heater,
+        debug::set_debug_rgbw,
+        debug::set_debug_sump_light,
+        debug::set_debug_co2,
+        debug::debug_all_off,
+        debug::set_debug_interlocks
     ),
     components(schemas(
         crate::domain::heater::HeaterId,
+        crate::domain::lighting::RgbwChannel,
         crate::domain::pump::PumpId,
         pumps::OverridablePump,
         crate::domain::reservoir::OverrideTarget,
