@@ -40,7 +40,6 @@ export const ConfirmDialog = ({
       title={title}
       onClose={onCancel}
       role="alertdialog"
-      size="40vw"
     >
       <div className="confirm-dialog">
         <div className="confirm-dialog__header">{Icon}</div>
