@@ -1,4 +1,6 @@
-import type { HeaterId, PumpId } from "./generated";
+import type { HeaterId, PumpId, ReservoirChannel } from "./generated";
+
+export type RgbwId = "red" | "green" | "blue" | "white";
 
 export interface DeviceConfig {
   host: string;
@@ -31,6 +33,15 @@ export type ApiPath =
   | "/api/co2/override"
   | "/api/co2/lock"
   | "/api/co2/ph-latch"
+  | "/api/debug"
+  | "/api/debug/all-off"
+  | "/api/debug/interlocks"
+  | "/api/debug/sump-light"
+  | "/api/debug/co2"
+  | `/api/debug/pumps/${PumpId}`
+  | `/api/debug/reservoir/${ReservoirChannel}`
+  | `/api/debug/heaters/${HeaterId}`
+  | `/api/debug/rgbw/${RgbwId}`
   | `/api/lighting/schedule/${number}`;
 
 export const EVENTS_PATH = "/api/events";

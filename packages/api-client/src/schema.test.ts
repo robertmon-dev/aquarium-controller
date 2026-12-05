@@ -68,6 +68,19 @@ const valid = {
 };
 
 describe("assertTelemetry", () => {
+  it("accepts a run mode and older firmware without one", () => {
+    expect(assertTelemetry({ ...valid, run_mode: "debug" }).run_mode).toBe(
+      "debug",
+    );
+    expect(assertTelemetry(valid).run_mode).toBeUndefined();
+  });
+
+  it("rejects an unknown run mode", () => {
+    expect(() => assertTelemetry({ ...valid, run_mode: "turbo" })).toThrow(
+      /run_mode/,
+    );
+  });
+
   it("accepts the level expander state and telemetry from firmware without it", () => {
     expect(assertTelemetry(valid).water_level.expander).toBeUndefined();
 
