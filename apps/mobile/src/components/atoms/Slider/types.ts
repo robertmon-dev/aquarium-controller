@@ -6,4 +6,5 @@ export interface SliderProps {
   maximumValue?: number;
   step?: number;
   disabled?: boolean;
+  accessibilityHint?: string;
 }

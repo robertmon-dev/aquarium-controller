@@ -15,6 +15,7 @@ export const Slider = ({
   maximumValue = 100,
   step = 1,
   disabled = false,
+  accessibilityHint,
 }: SliderProps): ReactNode => {
   const [dragging, setDragging] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -39,6 +40,8 @@ export const Slider = ({
         maximumValue={maximumValue}
         step={step}
         disabled={disabled}
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
         minimumTrackTintColor={sliderStyles.minimumTrackTintColor}
         maximumTrackTintColor={sliderStyles.maximumTrackTintColor}
         thumbTintColor={sliderStyles.thumbTintColor}
