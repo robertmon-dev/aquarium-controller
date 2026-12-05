@@ -14,6 +14,8 @@ export interface SegmentedControlProps<T extends string> {
   ariaLabel: string;
   size?: "sm" | "md";
   disabled?: boolean;
+  fullWidth?: boolean;
+  describedBy?: string | undefined;
 }
 
 const ARROWS: Partial<Record<string, number>> = {
@@ -30,6 +32,8 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   size = "md",
   disabled = false,
+  fullWidth = false,
+  describedBy,
 }: SegmentedControlProps<T>) {
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const step = ARROWS[event.key];
@@ -44,7 +48,13 @@ export function SegmentedControl<T extends string>({
   }
 
   return (
-    <div className={`segmented segmented--${size}`} role="radiogroup" aria-label={ariaLabel} onKeyDown={move}>
+    <div
+      className={`segmented segmented--${size}${fullWidth ? " segmented--full" : ""}`}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-describedby={describedBy}
+      onKeyDown={move}
+    >
       {segments.map((segment) => {
         const checked = segment.value === selected;
 
