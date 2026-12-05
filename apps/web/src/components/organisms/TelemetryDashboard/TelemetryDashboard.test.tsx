@@ -1,4 +1,4 @@
-import type { TankTelemetryDto } from "@aquarium/api-client";
+import type { FloatsMetricsDto, TankTelemetryDto } from "@aquarium/api-client";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -159,5 +159,33 @@ describe("TelemetryDashboard", () => {
     );
 
     expect(await screen.findByText("co2 controls")).toBeTruthy();
+  });
+
+  it("shows the float card only when the controller reports floats", async () => {
+    const floats: FloatsMetricsDto = {
+      available: true,
+      sump_min: "tripped",
+      sump_max: "ok",
+      reservoir_min: "ok",
+      reservoir_max: "ok",
+      power_suspect: false,
+      suspect_sensors: [],
+    };
+    const { unmount } = renderDashboard(snapshot({ floats }));
+
+    expect(await screen.findByText("tripped: sump min")).toBeTruthy();
+    unmount();
+
+    renderDashboard(snapshot());
+    await waitFor(() => expect(screen.getByText("26.50")).toBeTruthy());
+    expect(screen.queryByText("float switches")).toBeNull();
+  });
+
+  it("shows the flood probes card when the controller reports them", async () => {
+    renderDashboard(
+      snapshot({ flood: { probes: { reservoir: false, sump: true }, latched: true } }),
+    );
+
+    expect(await screen.findByText("flooded: under sump")).toBeTruthy();
   });
 });

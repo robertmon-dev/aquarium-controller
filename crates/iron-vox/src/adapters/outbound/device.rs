@@ -27,6 +27,8 @@ struct TelemetryDto {
     #[serde(default)]
     reservoir: Option<ReservoirDto>,
     #[serde(default)]
+    floats: Option<FloatsDto>,
+    #[serde(default)]
     run_mode: Option<String>,
 }
 
@@ -64,6 +66,19 @@ struct ExpanderDto {
 #[derive(Deserialize)]
 struct ReservoirDto {
     fault: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FloatsDto {
+    available: bool,
+    sump_min: Option<String>,
+    sump_max: Option<String>,
+    reservoir_min: Option<String>,
+    reservoir_max: Option<String>,
+    #[serde(default)]
+    power_suspect: bool,
+    #[serde(default)]
+    suspect_sensors: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -174,6 +189,27 @@ fn faults(dto: &TelemetryDto) -> Vec<Fault> {
         .and_then(|water| water.expander.as_ref());
     if expander.is_some_and(|expander| expander.state != "ready") {
         report(Notice::ExpanderUnavailable, "");
+    }
+    if let Some(floats) = &dto.floats {
+        if !floats.available {
+            report(Notice::FloatsUnavailable, "");
+        } else if floats.power_suspect {
+            report(Notice::FloatsPowerSuspect, "");
+        } else {
+            for (role, state) in [
+                ("sump_min", &floats.sump_min),
+                ("sump_max", &floats.sump_max),
+                ("reservoir_min", &floats.reservoir_min),
+                ("reservoir_max", &floats.reservoir_max),
+            ] {
+                if state.as_deref() == Some("tripped") {
+                    report(Notice::FloatTripped, role);
+                }
+            }
+            for sensor in &floats.suspect_sensors {
+                report(Notice::FloatSensorMismatch, sensor);
+            }
+        }
     }
     if let Some(fault) = dto
         .reservoir

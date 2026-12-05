@@ -6,6 +6,8 @@ import { MetricCard, WaterLevelGrid } from "@/components/molecules";
 import {
   atoCard,
   filtrationCard,
+  floatsCard,
+  floodCard,
   floodMessage,
   lightingCard,
   pumpsCard,
@@ -35,9 +37,11 @@ export const TelemetryDashboard = ({
     tdsCard(snapshot, t),
     atoCard(snapshot, t),
     pumpsCard(snapshot, t),
+    floatsCard(snapshot, t),
+    floodCard(snapshot, t),
     lightingCard(snapshot, t),
     systemCard(snapshot, t),
-  ];
+  ].filter((card) => card !== null);
 
   return (
     <View style={{ gap: spacing.sm }}>

@@ -43,3 +43,11 @@ it("reads the run mode of an entry and defaults it to normal", async () => {
   expect(inbox.items.map((item) => item.run_mode)).toEqual(["debug", "normal"]);
   expect(inbox.items[0]).toMatchObject({ kind: "debug_reminder", subject: "135" });
 });
+
+it("reads the float notices", async () => {
+  const kinds = ["float_tripped", "floats_power_suspect", "floats_unavailable", "float_sensor_mismatch"];
+  const items = kinds.map((kind, index) => ({ ...entry, id: 20 + index, kind, celsius: null }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 4, items })));
+  const inbox = await readNotificationInbox("", new AbortController().signal);
+  expect(inbox.items.map((item) => item.kind)).toEqual(kinds);
+});

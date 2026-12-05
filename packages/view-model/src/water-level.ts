@@ -1,6 +1,7 @@
 import type {
   WaterLevelEntryDto,
   WaterLevelMetricsDto,
+  WaterLevelRole,
 } from "@aquarium/api-client";
 import type { Translate, TranslationKey } from "@aquarium/i18n";
 import type { ChipVariant, StatusTone } from "./semantics";
@@ -17,16 +18,24 @@ export interface WaterLevelCardData {
   chips: WaterLevelChip[];
 }
 
-const SENSORS: [TranslationKey, keyof WaterLevelMetricsDto][] = [
-  ["water.mainTank", "main_tank"],
-  ["water.mechanical", "sump_mechanical"],
-  ["water.biological", "sump_biological"],
-  ["water.pump", "sump_pump"],
-  ["water.returnChamber", "sump_return_level"],
-  ["water.reserve", "sump_reserve"],
-  ["water.reservoirReady", "reservoir_ready"],
-  ["water.reservoirFull", "reservoir_full"],
-];
+export const SENSOR_NAMES: Record<WaterLevelRole, TranslationKey> = {
+  main_tank: "water.mainTank",
+  sump_mechanical: "water.mechanical",
+  sump_biological: "water.biological",
+  sump_pump: "water.pump",
+  sump_return_level: "water.returnChamber",
+  sump_reserve: "water.reserve",
+  reservoir_ready: "water.reservoirReady",
+  reservoir_full: "water.reservoirFull",
+};
+
+export function isWaterLevelRole(id: string): id is WaterLevelRole {
+  return Object.hasOwn(SENSOR_NAMES, id);
+}
+
+const SENSORS = (Object.entries(SENSOR_NAMES) as [WaterLevelRole, TranslationKey][]).map(
+  ([role, key]): [TranslationKey, WaterLevelRole] => [key, role],
+);
 
 function variantOf(entry: WaterLevelEntryDto): ChipVariant {
   if (entry.faulty) return "faulty";
