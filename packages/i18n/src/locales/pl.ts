@@ -28,6 +28,8 @@ export const pl: DeepString<typeof en> = {
     water: "Obieg wody",
     automation: "Awarie automatyki",
     storage: "Pamięć sterownika",
+    debug: "Tryb Debug",
+    debugTag: "Debug",
     inbox: {
       title: "Historia powiadomień",
       empty: "Nie ma jeszcze powiadomień.",
@@ -63,6 +65,9 @@ export const pl: DeepString<typeof en> = {
       barrel_fault: "Błąd napełniania beczki",
       co2_valve_fault: "Błąd zaworu CO2",
       storage_fault: "Błąd pamięci sterownika",
+      debug_entered: "Sterownik w trybie Debug",
+      debug_left: "Sterownik wrócił do trybu Normal",
+      debug_reminder: "Nadal w trybie Debug",
     },
     subjects: {
       tank: "zbiornik",

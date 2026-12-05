@@ -35,3 +35,11 @@ it("reads a device fault with what it is about", async () => {
   const inbox = await readNotificationInbox("", new AbortController().signal);
   expect(inbox.items[0]).toMatchObject({ kind: "storage_fault", subject: "heat_rec" });
 });
+
+it("reads the run mode of an entry and defaults it to normal", async () => {
+  const debug = { ...entry, id: 8, kind: "debug_reminder", celsius: null, subject: "135", run_mode: "debug" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 2, items: [debug, entry] })));
+  const inbox = await readNotificationInbox("", new AbortController().signal);
+  expect(inbox.items.map((item) => item.run_mode)).toEqual(["debug", "normal"]);
+  expect(inbox.items[0]).toMatchObject({ kind: "debug_reminder", subject: "135" });
+});

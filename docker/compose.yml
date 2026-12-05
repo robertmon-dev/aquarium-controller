@@ -116,6 +116,7 @@ services:
       POLL_INTERVAL_S: ${POLL_INTERVAL_S:-}
       OUTAGE_AFTER_S: ${OUTAGE_AFTER_S:-}
       RECOVERY_AFTER_S: ${RECOVERY_AFTER_S:-}
+      DEBUG_REMIND_AFTER_H: ${DEBUG_REMIND_AFTER_H:-}
 
   iron-guard:
     build: ../crates/iron-guard

@@ -8,6 +8,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
     alert_after: Duration::from_secs(60),
     recovery_after: Duration::from_secs(120),
     stall_after: Duration::from_secs(60),
+    remind_every: None,
 };
 
 fn fault(notice: Notice, subject: &str) -> Fault {
@@ -138,6 +139,7 @@ fn messages_name_what_they_are_about() {
             notice,
             celsius: None,
             subject: Subject::new(subject),
+            debug: false,
         }
         .message()
     };

@@ -82,6 +82,7 @@ impl NotificationDto {
             notice: self.kind,
             celsius: self.celsius,
             subject: self.subject,
+            debug: false,
         }
     }
 }

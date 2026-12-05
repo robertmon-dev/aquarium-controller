@@ -99,9 +99,18 @@ These need `DEVICE_URL`.
 | water circulation | a dry return pump or a silent level expander after `ALERT_AFTER_S`; a return pump held after a drain or implausible level sensors at once | no message |
 | automation | a barrel fill fault or a failed CO2 valve output, at once | no message |
 | controller storage | each unreadable or damaged NVS record, at once | no message |
+| Debug mode | the controller enters Debug (circulation, heaters and CO2 are not controlled), at once; then a reminder with the time spent in Debug every `DEBUG_REMIND_AFTER_H` (2) hours, `0` turns the reminders off | "back in Normal mode", at once |
 
 An alarm without a message can be raised again once it has been gone for
 `RECOVERY_AFTER_S`. A disabled heater (`unavailable`) raises nothing.
+
+While the controller is in Debug, device fault alerts (heaters, water
+circulation, automation, storage) are held: no new alert and no "working again"
+message, and the fault timing starts over when Normal resumes. Leak, water
+temperature and pH latch alerts keep working. Notifications raised in Debug are
+stored with `run_mode: debug`, and the apps add "· Debug" to their titles. After
+an Iron Vox restart in Debug, "entered" is sent again. InfluxDB as a source has
+no run mode, so it always counts as Normal.
 
 A probe that disappears while in alarm holds back the all-clear, not new alarms
 from the other probe. Only answers with a new `uptime_s` count, and the
@@ -160,9 +169,9 @@ volume. Inspect failures with `docker compose logs worker`.
 
 ## Notification settings
 
-Web Settings controls nine topics for each channel: telemetry missing, telemetry
+Web Settings controls ten topics for each channel: telemetry missing, telemetry
 restored, leak, water temperature, CO2 pH latch, heaters, water circulation,
-automation faults and controller storage. The mobile app controls them
+automation faults, controller storage and Debug mode. The mobile app controls them
 for phone push. Email, phone push and browser push start enabled, SMS starts
 disabled. A channel without a worker is shown greyed out; browser push also
 counts as unavailable while `VAPID_PUBLIC_KEY` is empty. Browser push requires
@@ -209,6 +218,8 @@ the environment. A change looks like:
 - Migration `0005` adds the unsent mark. Alerts already in the history count as
   sent.
 - Migration `0006` adds the four device fault topics, enabled except for SMS.
+- Migration `0007` adds the `debug` topic, enabled except for SMS, and the
+  `run_mode` of each notification.
 - A database that already applied an earlier draft of migration `0002` must be
   dropped: remove the `notification-settings` volume. This also discards the
   preferences and push subscriptions.

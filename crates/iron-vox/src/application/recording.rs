@@ -14,7 +14,7 @@ pub struct Retention {
     pub keep: Duration,
 }
 
-type Flags = (bool, bool, Vec<Fault>);
+type Flags = (bool, bool, bool, Vec<Fault>);
 
 #[derive(Default)]
 struct Progress {
@@ -73,7 +73,12 @@ impl<F: DeviceFeed, S: SnapshotStore> RecordedDevice<F, S> {
 }
 
 fn alarm_flags(vitals: &Vitals) -> Flags {
-    (vitals.leak, vitals.ph_latched, vitals.faults.clone())
+    (
+        vitals.leak,
+        vitals.ph_latched,
+        vitals.debug,
+        vitals.faults.clone(),
+    )
 }
 
 impl<F: DeviceFeed, S: SnapshotStore> TelemetrySource for RecordedDevice<F, S> {

@@ -8,11 +8,14 @@ use crate::domain::Telemetry;
 use crate::ports::Snapshot;
 
 #[derive(Clone, Default)]
-struct Feed(Arc<AtomicBool>);
+struct Feed {
+    leak: Arc<AtomicBool>,
+    debug: Arc<AtomicBool>,
+}
 
 impl DeviceFeed for Feed {
     async fn fetch(&self) -> Result<Snapshot> {
-        let leak = self.0.load(Ordering::Relaxed);
+        let leak = self.leak.load(Ordering::Relaxed);
         Ok(Snapshot {
             reading: Reading {
                 telemetry: Telemetry::Fresh { uptime_s: 1 },
@@ -22,6 +25,7 @@ impl DeviceFeed for Feed {
                     sump_c: None,
                     ph_latched: false,
                     faults: Vec::new(),
+                    debug: self.debug.load(Ordering::Relaxed),
                 }),
             },
             payload: format!("leak={leak}"),
@@ -74,7 +78,7 @@ async fn saves_on_the_interval_and_at_once_when_an_alarm_changes() {
     for seconds in [0, 10, 40] {
         after(seconds, &device).await;
     }
-    feed.0.store(true, Ordering::Relaxed);
+    feed.leak.store(true, Ordering::Relaxed);
     after(1, &device).await;
     after(10, &device).await;
     after(60, &device).await;
@@ -82,6 +86,16 @@ async fn saves_on_the_interval_and_at_once_when_an_alarm_changes() {
         *store.saved.lock().unwrap(),
         ["leak=false", "leak=true", "leak=true"]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn entering_debug_saves_at_once() {
+    let (feed, store) = (Feed::default(), Store::default());
+    let device = recorded(feed.clone(), store.clone());
+    after(0, &device).await;
+    feed.debug.store(true, Ordering::Relaxed);
+    after(10, &device).await;
+    assert_eq!(store.saved.lock().unwrap().len(), 2);
 }
 
 #[tokio::test(start_paused = true)]

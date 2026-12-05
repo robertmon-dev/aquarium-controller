@@ -70,6 +70,7 @@ fn observer() -> (Observer, Courier) {
         alert_after: Duration::ZERO,
         recovery_after: Duration::ZERO,
         stall_after: Duration::from_secs(60),
+        remind_every: None,
     };
     Observer::new(thresholds, alarms)
 }

@@ -110,6 +110,7 @@ impl Temperature {
                 notice,
                 celsius,
                 subject: None,
+                debug: false,
             });
         }
         let all_normal = self.probes.iter().all(|probe| probe.band == Band::Normal);
@@ -118,6 +119,7 @@ impl Temperature {
                 notice: Notice::TemperatureNormal,
                 celsius: readings.into_iter().flatten().reduce(f32::max),
                 subject: None,
+                debug: false,
             });
         }
         alerts

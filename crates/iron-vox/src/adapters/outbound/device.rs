@@ -26,6 +26,8 @@ struct TelemetryDto {
     water_level: Option<WaterLevelDto>,
     #[serde(default)]
     reservoir: Option<ReservoirDto>,
+    #[serde(default)]
+    run_mode: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +129,7 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
             sump_c: dto.temperature.sump_celsius,
             ph_latched: dto.co2.ph_latched,
             faults,
+            debug: dto.run_mode.as_deref() == Some("debug"),
         }),
     };
     Ok(Snapshot { reading, payload })

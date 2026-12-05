@@ -435,7 +435,7 @@ The panel refuses to capture a point while the reading is still moving. That gat
 * **Enforcement:** every `debug.interlock_interval` (1 s) the loop switches off any output a rule has started to block. Switching an output off is never blocked, and its dependents go first: UV and CO2 before the return pump, the booster before the RO valve.
 * `PUT /api/debug/interlocks` with `{"enabled":false}` disables the interlocks until the next reboot; leak and float states are then only reported. Auto-off keeps working.
 * **Watchdog and restart:** the task watchdog follows the debug loop, so a stalled loop restarts the board with every output off. A failed start or an ended task restarts the board, like in `Normal`.
-* **Apps:** a Debug banner on every screen and a Debug screen and tab appear only while `run_mode` is `debug`. The lighting page, the calibration save button and the CO2 card and settings panel are locked, since Debug firmware has no routes for them.
+* **Apps:** a Debug banner on every screen and a Debug screen and tab appear only while `run_mode` is `debug`. The lighting page, the calibration save button and the CO2 card and settings panel are locked, since Debug firmware has no routes for them. Iron Vox announces entering and leaving Debug mode on the `debug` topic, reminds every `DEBUG_REMIND_AFTER_H` hours (default 2) while it lasts, holds device-fault alerts in Debug and marks notifications raised in Debug in the history.
 
 | Method | Path | Body | Purpose |
 |---|---|---|---|

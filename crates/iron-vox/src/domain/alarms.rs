@@ -2,9 +2,11 @@ use std::time::{Duration, Instant};
 
 use super::{Alert, Notice, Vitals};
 
+mod debug;
 mod faults;
 mod temperature;
 
+use debug::DebugWatch;
 use faults::Faults;
 use temperature::Temperature;
 
@@ -15,6 +17,7 @@ pub struct AlarmLimits {
     pub alert_after: Duration,
     pub recovery_after: Duration,
     pub stall_after: Duration,
+    pub remind_every: Option<Duration>,
 }
 
 #[derive(Clone, Default)]
@@ -25,6 +28,7 @@ pub struct Alarms {
     temperature: Temperature,
     ph_latched: bool,
     faults: Faults,
+    debug: DebugWatch,
 }
 
 impl Alarms {
@@ -46,6 +50,8 @@ impl Alarms {
             }
         }
         self.sample = Some((sample, now));
+        let was_debug = self.debug.active();
+        let mode = self.debug.observe(vitals.debug, now, limits.remind_every);
         let mut alerts = Vec::new();
         alerts.extend(
             self.water_on_floor(vitals.leak, now, limits)
@@ -56,8 +62,16 @@ impl Alarms {
             alerts.push(Notice::PhLatched.into());
         }
         self.ph_latched = vitals.ph_latched;
-        alerts.extend(self.faults.observe(&vitals.faults, lapsed, now, limits));
-        (self, alerts)
+        if !vitals.debug {
+            alerts.extend(
+                self.faults
+                    .observe(&vitals.faults, lapsed || was_debug, now, limits),
+            );
+        }
+        for alert in &mut alerts {
+            alert.debug = vitals.debug;
+        }
+        (self, mode.into_iter().chain(alerts).collect())
     }
 
     fn water_on_floor(&mut self, wet: bool, now: Instant, limits: AlarmLimits) -> Option<Notice> {

@@ -27,9 +27,13 @@ const entry = z.object({
     "barrel_fault",
     "co2_valve_fault",
     "storage_fault",
+    "debug_entered",
+    "debug_left",
+    "debug_reminder",
   ]),
   celsius: z.number().nullable(),
   subject: z.string().nullable().default(null),
+  run_mode: z.enum(["normal", "debug"]).default("normal"),
   status,
 });
 const inbox = z.object({ unread: z.number(), items: entry.array() });

@@ -29,6 +29,9 @@ pub enum Notice {
     BarrelFault,
     Co2ValveFault,
     StorageFault,
+    DebugEntered,
+    DebugLeft,
+    DebugReminder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,10 +46,11 @@ pub enum Topic {
     Water,
     Automation,
     Storage,
+    Debug,
 }
 
 impl Topic {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::TelemetryMissing,
         Self::TelemetryRestored,
         Self::Leak,
@@ -56,6 +60,7 @@ impl Topic {
         Self::Water,
         Self::Automation,
         Self::Storage,
+        Self::Debug,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -69,6 +74,7 @@ impl Topic {
             Self::Water => "water",
             Self::Automation => "automation",
             Self::Storage => "storage",
+            Self::Debug => "debug",
         }
     }
 }
@@ -94,6 +100,7 @@ impl Notice {
             | Self::ExpanderUnavailable => Topic::Water,
             Self::BarrelFault | Self::Co2ValveFault => Topic::Automation,
             Self::StorageFault => Topic::Storage,
+            Self::DebugEntered | Self::DebugLeft | Self::DebugReminder => Topic::Debug,
         }
     }
 
@@ -134,6 +141,9 @@ impl Notice {
             Self::BarrelFault => "barrel fill fault",
             Self::Co2ValveFault => "CO2 valve fault",
             Self::StorageFault => "controller storage fault",
+            Self::DebugEntered => "controller in Debug mode",
+            Self::DebugLeft => "controller back in Normal mode",
+            Self::DebugReminder => "controller still in Debug mode",
         }
     }
 
@@ -174,8 +184,26 @@ impl Notice {
             Self::StorageFault => {
                 return format!("Controller storage record {name} cannot be used")
             }
+            Self::DebugEntered => {
+                "Controller is in Debug mode: circulation, heaters and CO2 are not controlled"
+            }
+            Self::DebugLeft => "Controller is back in Normal mode",
+            Self::DebugReminder => {
+                return format!(
+                    "Controller is still in Debug mode, for {}",
+                    lasted(name.parse().unwrap_or(0))
+                )
+            }
         };
         fixed.to_owned()
+    }
+}
+
+fn lasted(minutes: u64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
     }
 }
 
@@ -184,6 +212,7 @@ pub struct Alert {
     pub notice: Notice,
     pub celsius: Option<f32>,
     pub subject: Option<Subject>,
+    pub debug: bool,
 }
 
 impl Alert {
@@ -214,6 +243,7 @@ impl From<Notice> for Alert {
             notice,
             celsius: None,
             subject: None,
+            debug: false,
         }
     }
 }
@@ -224,6 +254,7 @@ impl From<Fault> for Alert {
             notice: fault.notice,
             celsius: None,
             subject: fault.subject,
+            debug: false,
         }
     }
 }

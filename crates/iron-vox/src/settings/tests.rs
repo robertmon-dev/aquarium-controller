@@ -212,3 +212,27 @@ fn a_device_source_needs_its_token_and_a_sensible_temperature_range() {
     }
     assert!(!error.contains("INFLUX"));
 }
+
+fn debug_reminder(hours: Option<&str>) -> Result<Option<Duration>> {
+    let mut pairs = OBSERVER.to_vec();
+    pairs.extend(hours.map(|hours| ("DEBUG_REMIND_AFTER_H", hours)));
+    ObserverSettings::from_vars(vars(&pairs)).map(|settings| settings.monitor.alarms.remind_every)
+}
+
+#[test]
+fn debug_reminders_come_every_two_hours_by_default_and_can_be_switched_off() {
+    assert_eq!(
+        debug_reminder(None).unwrap(),
+        Some(Duration::from_secs(7200))
+    );
+    assert_eq!(debug_reminder(Some("0")).unwrap(), None);
+    assert_eq!(
+        debug_reminder(Some("6")).unwrap(),
+        Some(Duration::from_secs(21_600))
+    );
+    let error = debug_reminder(Some("abc")).unwrap_err().to_string();
+    assert!(
+        error.contains("DEBUG_REMIND_AFTER_H must be a number of at least 0"),
+        "{error}"
+    );
+}

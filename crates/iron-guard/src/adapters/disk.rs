@@ -66,7 +66,11 @@ impl Workspace for Scratch {
     async fn close(&self) -> Result<()> {
         let held = self.held.lock().unwrap_or_else(|e| e.into_inner()).take();
         match held {
-            Some((_lock, directory)) => clear(&directory).await,
+            Some((lock, directory)) => {
+                let cleared = clear(&directory).await;
+                let released = lock.unlock().context("releasing the lock file");
+                cleared.and(released)
+            }
             None => Ok(()),
         }
     }
@@ -143,6 +147,30 @@ mod tests {
         assert!(!directory.exists());
         second.open("current").await.unwrap();
         second.close().await.unwrap();
+        fs::remove_dir_all(&first.root).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn closing_releases_the_lock_while_a_child_still_holds_a_copy() {
+        let first = scratch("inherited");
+        let second = Scratch::new(
+            first.root.clone(),
+            Runner {
+                secrets: Vec::new(),
+            },
+        );
+        first.open("current").await.unwrap();
+        let inherited = first
+            .held
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|(lock, _)| lock.try_clone().unwrap())
+            .unwrap();
+        first.close().await.unwrap();
+        second.open("current").await.unwrap();
+        second.close().await.unwrap();
+        drop(inherited);
         fs::remove_dir_all(&first.root).await.unwrap();
     }
 }

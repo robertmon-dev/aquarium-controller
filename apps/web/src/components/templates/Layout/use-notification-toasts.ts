@@ -25,6 +25,9 @@ const TONES: Record<NotificationEntry["kind"], TypeOptions> = {
   barrel_fault: "warning",
   co2_valve_fault: "error",
   storage_fault: "warning",
+  debug_entered: "warning",
+  debug_left: "info",
+  debug_reminder: "warning",
 };
 
 export function useNotificationToasts(inbox: NotificationInboxDto | undefined) {

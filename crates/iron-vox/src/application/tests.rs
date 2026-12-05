@@ -30,6 +30,7 @@ impl TelemetrySource for Wet {
                 sump_c: None,
                 ph_latched: false,
                 faults: Vec::new(),
+                debug: false,
             }),
         })
     }
@@ -107,6 +108,7 @@ fn observer_recovering_after(recovery_after: Duration) -> Station {
         alert_after: Duration::from_secs(60),
         recovery_after,
         stall_after: Duration::from_secs(60),
+        remind_every: None,
     };
     let (observer, courier) = Observer::new(thresholds, alarms);
     Station { observer, courier }

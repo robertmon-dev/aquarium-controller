@@ -27,6 +27,7 @@ pub struct Vitals {
     pub sump_c: Option<f32>,
     pub ph_latched: bool,
     pub faults: Vec<Fault>,
+    pub debug: bool,
 }
 
 #[derive(Clone)]

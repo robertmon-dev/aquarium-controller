@@ -25,6 +25,8 @@ export const en = {
     water: "Water circulation",
     automation: "Automation faults",
     storage: "Controller storage",
+    debug: "Debug mode",
+    debugTag: "Debug",
     inbox: {
       title: "Notification history",
       empty: "No notifications yet.",
@@ -60,6 +62,9 @@ export const en = {
       barrel_fault: "Barrel fill fault",
       co2_valve_fault: "CO2 valve fault",
       storage_fault: "Controller storage fault",
+      debug_entered: "Controller in Debug mode",
+      debug_left: "Controller back in Normal mode",
+      debug_reminder: "Still in Debug mode",
     },
     subjects: {
       tank: "tank",
