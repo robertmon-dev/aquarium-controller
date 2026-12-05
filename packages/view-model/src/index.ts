@@ -109,6 +109,7 @@ export {
   CO2_DEFAULT_OVERRIDE_S,
   CO2_REASONS,
   co2CardData,
+  co2Readings,
   co2CardState,
   co2Failure,
   co2MetricsSignature,

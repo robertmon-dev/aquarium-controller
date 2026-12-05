@@ -12,7 +12,7 @@ import type { Translate } from "@aquarium/i18n";
 import type { CardData } from "./cards";
 import { EM_DASH, formatPercent, formatPh } from "./format";
 import type { DurationChoice } from "./lighting-request";
-import type { StatusTone } from "./semantics";
+import type { Metric, StatusTone } from "./semantics";
 
 export const MAX_CO2_OVERRIDE_S = 14_400;
 export const CO2_DEFAULT_OVERRIDE_S = 3_600;
@@ -230,7 +230,7 @@ export function co2CardData(view: Co2View, t: Translate): CardData {
     status: TONES[state],
     statusLabel: t(`co2.states.${state}`),
     metrics: [
-      { label: t("co2.ph"), value: formatPh(view.ph) },
+      phMetric(view, t),
       {
         label: t("co2.valve"),
         value: known
@@ -248,15 +248,27 @@ export function co2CardData(view: Co2View, t: Translate): CardData {
         label: t("co2.window"),
         value: known ? formatCo2Window(view.window) : EM_DASH,
       },
-      {
-        label: t("co2.electrode"),
-        value:
-          view.electrodeHealth === null
-            ? EM_DASH
-            : formatPercent(Math.round(view.electrodeHealth * 100)),
-      },
+      electrodeMetric(view, t),
     ],
   };
+}
+
+function phMetric(view: Co2View, t: Translate): Metric {
+  return { label: t("co2.ph"), value: formatPh(view.ph) };
+}
+
+function electrodeMetric(view: Co2View, t: Translate): Metric {
+  return {
+    label: t("co2.electrode"),
+    value:
+      view.electrodeHealth === null
+        ? EM_DASH
+        : formatPercent(Math.round(view.electrodeHealth * 100)),
+  };
+}
+
+export function co2Readings(view: Co2View, t: Translate): Metric[] {
+  return [phMetric(view, t), electrodeMetric(view, t)];
 }
 
 export function co2Permissions(view: Co2View, busy: boolean): Co2Permissions {
