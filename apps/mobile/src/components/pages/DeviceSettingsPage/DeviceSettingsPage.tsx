@@ -1,3 +1,8 @@
+import {
+  useTelemetry,
+  type DeviceConfig,
+  type Transport,
+} from "@aquarium/api-client";
 import { router } from "expo-router";
 import { ScrollView } from "react-native";
 import { LanguageSwitcher } from "@/components/molecules";
@@ -11,6 +16,7 @@ import {
 } from "@/components/organisms";
 import { stack } from "@/components/organisms/MobilePush/registration";
 import { screenStyles, spacing } from "@aquarium/theme";
+import { isDebugMode } from "@aquarium/view-model";
 import { useDevice } from "@/components/utility/app-providers";
 import type { ReactNode } from "react";
 
@@ -34,13 +40,32 @@ export const DeviceSettingsPage = (): ReactNode => {
         <>
           <MobilePush bearer={device.token} />
           {stack ? <NotificationInbox base={stack} bearer={device.token} /> : null}
-          <DeviceInfo device={device} transport={transport} />
-          <CalibrationPanel transport={transport} />
-          <Co2SettingsPanel transport={transport} />
+          <DeviceSettings device={device} transport={transport} />
         </>
       ) : null}
 
       <LanguageSwitcher />
     </ScrollView>
+  );
+};
+
+const DeviceSettings = ({
+  device,
+  transport,
+}: {
+  device: DeviceConfig;
+  transport: Transport;
+}): ReactNode => {
+  const telemetry = useTelemetry(transport);
+  const debug = isDebugMode(telemetry.data);
+
+  return (
+    <>
+      <DeviceInfo device={device} transport={transport} />
+      <CalibrationPanel transport={transport} locked={debug} />
+      {telemetry.data ? (
+        <Co2SettingsPanel transport={transport} locked={debug} />
+      ) : null}
+    </>
   );
 };

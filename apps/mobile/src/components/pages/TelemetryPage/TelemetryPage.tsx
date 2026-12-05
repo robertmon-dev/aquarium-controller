@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView } from "react-native";
 import { Alert, Button } from "@/components/atoms";
-import { canResetFlood } from "@aquarium/view-model";
+import { canResetFlood, isDebugMode } from "@aquarium/view-model";
 import { ScreenMessage } from "@/components/molecules";
 import { Co2Card, TelemetryDashboard } from "@/components/organisms";
 import { DeviceGate } from "@/components/utility/DeviceGate";
@@ -66,7 +66,11 @@ const TelemetryContent = ({
       ) : null}
       {data ? (
         <TelemetryDashboard snapshot={data}>
-          <Co2Card transport={transport} metrics={data.co2} />
+          <Co2Card
+            transport={transport}
+            metrics={data.co2}
+            locked={isDebugMode(data)}
+          />
         </TelemetryDashboard>
       ) : null}
     </ScrollView>
