@@ -1,9 +1,12 @@
 #![allow(dead_code)]
 
 mod co2;
+mod debug;
 mod reservoir;
 
 pub use co2::*;
+#[allow(unused_imports)]
+pub use debug::*;
 pub use reservoir::*;
 
 #[cfg(feature = "openapi")]
