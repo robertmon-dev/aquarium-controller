@@ -880,3 +880,7 @@ Two workflows, split by toolchain and by path:
 The firmware logs through `tracing` to the serial console (`make monitor`). With the `health` component set to `Running`, it reports stack high-water mark, free internal heap and the minimum free heap every 30 seconds, and raises an error-level log once stack headroom drops below 16 KiB. `CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK` is enabled on purpose — it turns a stack overrun into an immediate, legible abort instead of corruption elsewhere.
 
 For a flashed board on the network, `make smoke IP=...` exercises authentication, telemetry, the SSE stream and the full lighting-override lifecycle and the sump light in one run.
+
+### Known issues
+
+* **Firefox exhausts the HTTP slots.** The controller serves at most four connections at once (`http.max_connections`) and closes any further one at once (`connection rejected: all slots busy`). Firefox opens spare connections ahead of time and holds them idle, which can fill every slot next to the event stream and the polling of the Debug screen. Requests then fail with `NetworkError when attempting to fetch resource` and the Debug screen reports `the device refused that`. Other browsers are not affected. Raising the slot count is not an option: the internal heap runs low already.
