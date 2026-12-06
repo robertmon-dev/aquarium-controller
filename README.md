@@ -787,7 +787,7 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │       │   ├── diagnostics.rs   # ROM discovery, ADC, SSR and relay probe modes
 │       │   ├── settings.rs      # compile-time configuration
 │       │   └── main.rs          # entry point, run-mode dispatch
-│       ├── partitions.csv       # 8 MiB layout (3 MiB factory app + SPIFFS)
+│       ├── partitions.csv       # 8 MiB layout (5 MiB factory app + SPIFFS)
 │       └── sdkconfig.defaults   # CPU/PSRAM/stack/socket tuning
 ├── packages/
 │   ├── api-client/              # typed HTTP + SSE client, generated from the Rust DTOs
