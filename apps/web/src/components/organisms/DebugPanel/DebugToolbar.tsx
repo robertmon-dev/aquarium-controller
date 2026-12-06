@@ -26,7 +26,6 @@ export function DebugToolbar({ control }: { control: DebugControl }) {
         onSelect={select}
         ariaLabel={t("debug.interlocks")}
         disabled={control.busy}
-        fullWidth
       />
 
       <Button
@@ -34,7 +33,6 @@ export function DebugToolbar({ control }: { control: DebugControl }) {
         leftIcon={<Power size={16} />}
         disabled={control.busy}
         onClick={control.allOff}
-        fullWidth
       >
         {t("debug.allOff")}
       </Button>
