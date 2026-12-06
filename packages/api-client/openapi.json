@@ -1087,7 +1087,7 @@
           "system"
         ],
         "summary": "Device health",
-        "description": "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap, the lowest free stack of the main task since boot and the current unreadable or damaged NVS records.",
+        "description": "The `system_health` block of the telemetry snapshot. Includes uptime, WiFi RSSI, free heap, the lowest free stack of the main task since boot and the current unreadable or damaged NVS records, why the controller last restarted (with the stalled loop after a watchdog reset) and the watchdog state with each supervised loop's silence, longest silence and budget.",
         "operationId": "get_health",
         "responses": {
           "200": {
@@ -4009,6 +4009,38 @@
           }
         }
       },
+      "LastResetDto": {
+        "type": "object",
+        "required": [
+          "reason",
+          "unexpected",
+          "stalled_loop",
+          "boot_id"
+        ],
+        "properties": {
+          "boot_id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ResetReason"
+          },
+          "stalled_loop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LoopName"
+              }
+            ]
+          },
+          "unexpected": {
+            "type": "boolean"
+          }
+        }
+      },
       "LightingMetricsDto": {
         "type": "object",
         "required": [
@@ -4209,6 +4241,52 @@
               }
             }
           }
+        ]
+      },
+      "LoopHealthDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "silent_ms",
+          "max_silent_ms",
+          "budget_ms"
+        ],
+        "properties": {
+          "budget_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_silent_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/components/schemas/LoopName"
+          },
+          "silent_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LoopName": {
+        "type": "string",
+        "enum": [
+          "flood",
+          "heaters",
+          "co2",
+          "pumps",
+          "reservoir",
+          "levels",
+          "floats",
+          "telemetry",
+          "lighting",
+          "sump_light",
+          "debug",
+          "main"
         ]
       },
       "OperationKind": {
@@ -5398,6 +5476,21 @@
           }
         }
       },
+      "ResetReason": {
+        "type": "string",
+        "enum": [
+          "power_on",
+          "software",
+          "external",
+          "panic",
+          "task_watchdog",
+          "interrupt_watchdog",
+          "other_watchdog",
+          "brownout",
+          "deep_sleep",
+          "unknown"
+        ]
+      },
       "RgbwChannel": {
         "type": "string",
         "enum": [
@@ -5674,6 +5767,16 @@
             "format": "int32",
             "minimum": 0
           },
+          "last_reset": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastResetDto"
+              }
+            ]
+          },
           "min_free_stack_kb": {
             "type": [
               "integer",
@@ -5692,6 +5795,16 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "watchdog": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WatchdogDto"
+              }
+            ]
           },
           "wifi_rssi_dbm": {
             "type": [
@@ -5855,6 +5968,32 @@
             "minimum": 0
           }
         }
+      },
+      "WatchdogDto": {
+        "type": "object",
+        "required": [
+          "state",
+          "loops"
+        ],
+        "properties": {
+          "loops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoopHealthDto"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/WatchdogState"
+          }
+        }
+      },
+      "WatchdogState": {
+        "type": "string",
+        "enum": [
+          "armed",
+          "stalled",
+          "unavailable"
+        ]
       },
       "WaterChangePlan": {
         "type": "object",

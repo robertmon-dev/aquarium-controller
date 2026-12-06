@@ -258,3 +258,76 @@ fn a_resumed_outage_is_not_told_again_and_ends_on_steady_telemetry() {
     }
     assert_eq!(notices, [(150, Notice::TelemetryRestored)]);
 }
+
+#[test]
+fn restarts_have_their_own_topic() {
+    assert_eq!(Notice::ControllerRestarted.topic(), Topic::Restarts);
+    assert_eq!(Topic::Restarts.as_str(), "restarts");
+    assert!(Topic::ALL.contains(&Topic::Restarts));
+}
+
+#[test]
+fn restart_sentences_name_the_cause() {
+    let message = |cause: &str| {
+        Alert {
+            notice: Notice::ControllerRestarted,
+            celsius: None,
+            subject: Subject::new(cause),
+            debug: false,
+        }
+        .message()
+    };
+    assert_eq!(
+        message("task_watchdog:sump_light"),
+        "The controller restarted: the sump light loop stopped responding."
+    );
+    assert_eq!(
+        message("task_watchdog:co2"),
+        "The controller restarted: the CO2 loop stopped responding."
+    );
+    assert_eq!(
+        message("task_watchdog:levels"),
+        "The controller restarted: the water level loop stopped responding."
+    );
+    assert_eq!(
+        message("task_watchdog:main"),
+        "The controller restarted: the main task stopped responding."
+    );
+    assert_eq!(
+        message("task_watchdog"),
+        "The controller restarted: the watchdog thread stopped responding."
+    );
+    assert_eq!(
+        message("interrupt_watchdog"),
+        "The controller restarted: a hardware watchdog fired."
+    );
+    assert_eq!(
+        message("other_watchdog"),
+        "The controller restarted: a hardware watchdog fired."
+    );
+    assert_eq!(
+        message("panic"),
+        "The controller restarted after a firmware panic."
+    );
+    assert_eq!(
+        message("brownout"),
+        "The controller restarted after a supply voltage drop."
+    );
+}
+
+#[test]
+fn only_unexpected_boots_raise_an_alert() {
+    let boot = |unexpected| Boot {
+        id: 1,
+        unexpected,
+        cause: Subject::new("panic"),
+        debug: true,
+    };
+    let alert = boot(true).alert().unwrap();
+    assert_eq!(alert.notice, Notice::ControllerRestarted);
+    assert_eq!(alert.subject, Subject::new("panic"));
+    assert!(alert.debug);
+    assert_eq!(boot(false).alert(), None);
+    assert_eq!(Occurrence::Booted(boot(true)).raised(), Some(alert));
+    assert_eq!(Occurrence::Booted(boot(false)).raised(), None);
+}

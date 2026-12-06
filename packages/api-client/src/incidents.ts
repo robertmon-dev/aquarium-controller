@@ -25,6 +25,7 @@ const kind = z.enum([
   "barrel_fault",
   "co2_valve_fault",
   "storage_fault",
+  "controller_restarted",
   "debug",
 ]);
 const severity = z.enum(["critical", "warning", "info"]);

@@ -5,7 +5,9 @@ use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::adapters::outbound::postgres::{isolated, PostgresPreferences};
-use crate::domain::{Alert, IncidentKey, IncidentKind, LastReading, Notice, Occurrence, Subject};
+use crate::domain::{
+    Alert, Boot, IncidentKey, IncidentKind, LastReading, Notice, Occurrence, Subject,
+};
 use crate::ports::History;
 
 const T: i64 = 1_700_000_000;
@@ -369,5 +371,84 @@ async fn recorded_occurrences_wait_in_the_outbox_in_order() -> anyhow::Result<()
     history.queued(third.id).await?;
 
     assert!(history.waiting().await?.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires a dedicated PostgreSQL database at IRON_VOX_TEST_DATABASE_URL"]
+async fn a_boot_raises_one_closed_incident_however_often_it_is_recorded() -> anyhow::Result<()> {
+    let history = PostgresPreferences::connect(isolated("device_boots").await?).await?;
+    let boot = |id, unexpected, cause, debug| Boot {
+        id,
+        unexpected,
+        cause: Subject::new(cause),
+        debug,
+    };
+    let restart = boot(77, true, "task_watchdog:lighting", true);
+
+    sqlx::query(
+        "ALTER TABLE notifications ADD CONSTRAINT no_restarts CHECK (kind <> 'controller_restarted')",
+    )
+    .execute(&history.0)
+    .await?;
+    assert!(history
+        .record(Occurrence::Booted(restart), at(0))
+        .await
+        .is_err());
+    let (boots,): (i64,) = sqlx::query_as("SELECT count(*) FROM device_boots")
+        .fetch_one(&history.0)
+        .await?;
+    let (incidents,): (i64,) = sqlx::query_as("SELECT count(*) FROM incidents")
+        .fetch_one(&history.0)
+        .await?;
+    assert_eq!((boots, incidents), (0, 0));
+    sqlx::query("ALTER TABLE notifications DROP CONSTRAINT no_restarts")
+        .execute(&history.0)
+        .await?;
+
+    history.record(Occurrence::Booted(restart), at(0)).await?;
+    history.record(Occurrence::Booted(restart), at(5)).await?;
+    history
+        .record(
+            Occurrence::Booted(boot(78, false, "power_on", false)),
+            at(10),
+        )
+        .await?;
+
+    let (incidents, open): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE ended_at IS NULL) FROM incidents
+         WHERE kind = 'controller_restarted'",
+    )
+    .fetch_one(&history.0)
+    .await?;
+    let (notifications,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM notifications WHERE kind = 'controller_restarted'")
+            .fetch_one(&history.0)
+            .await?;
+    let (boots,): (i64,) = sqlx::query_as("SELECT count(*) FROM device_boots")
+        .fetch_one(&history.0)
+        .await?;
+    assert_eq!((incidents, open, notifications, boots), (1, 0, 1, 2));
+
+    let (incident_mode,): (String,) =
+        sqlx::query_as("SELECT run_mode FROM incidents WHERE kind = 'controller_restarted'")
+            .fetch_one(&history.0)
+            .await?;
+    let (notification_mode,): (String,) =
+        sqlx::query_as("SELECT run_mode FROM notifications WHERE kind = 'controller_restarted'")
+            .fetch_one(&history.0)
+            .await?;
+    assert_eq!(
+        (incident_mode.as_str(), notification_mode.as_str()),
+        ("debug", "debug")
+    );
+
+    let waiting = history.waiting().await?.expect("the restart alert");
+    assert_eq!(waiting.alert.notice, Notice::ControllerRestarted);
+    assert_eq!(
+        waiting.alert.subject,
+        Subject::new("task_watchdog:lighting")
+    );
+    assert!(waiting.alert.debug);
     Ok(())
 }

@@ -58,6 +58,21 @@ describe("incidents", () => {
     expect(
       incidentTitle(incident({ kind: "temperature_probe_lost" }), t),
     ).toBe("Brak odczytu sond temperatury");
+    expect(
+      incidentTitle(
+        incident({
+          kind: "controller_restarted",
+          subject: "task_watchdog:lighting",
+        }),
+        t,
+      ),
+    ).toBe("Restart sterownika · watchdog · oświetlenie");
+    expect(
+      incidentTitle(
+        incident({ kind: "controller_restarted", subject: "panic" }),
+        t,
+      ),
+    ).toBe("Restart sterownika · panika");
   });
 
   it("translates known subjects and keeps unknown ones as they are", () => {
@@ -186,6 +201,7 @@ describe("incidents", () => {
     expect(diagnosticsTarget("temperature_probe_lost")).toBe("history");
     expect(diagnosticsTarget("float_tripped")).toBe("dashboard");
     expect(diagnosticsTarget("debug")).toBe("debug");
+    expect(diagnosticsTarget("controller_restarted")).toBe("dashboard");
     expect(diagnosticsTarget("leak")).toBe("dashboard");
     expect(diagnosticsTarget("ph_latched")).toBe("dashboard");
   });

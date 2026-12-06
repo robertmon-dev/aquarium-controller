@@ -555,9 +555,27 @@ fn incident_kind_names_match_their_serialised_form() {
         IncidentKind::StorageFault,
         IncidentKind::TemperatureProbeLost,
         IncidentKind::Debug,
+        IncidentKind::ControllerRestarted,
     ];
-    assert_eq!(kinds.len(), 22);
+    assert_eq!(kinds.len(), 23);
     for kind in kinds {
         assert_eq!(serde_json::to_value(kind).unwrap(), kind.as_str());
     }
+}
+
+#[test]
+fn a_restart_is_a_momentary_incident() {
+    assert_eq!(
+        Notice::ControllerRestarted.effect(Subject::new("panic")),
+        Effect::Momentary(key(IncidentKind::ControllerRestarted, "panic"))
+    );
+    assert_eq!(
+        IncidentKind::ControllerRestarted.severity(),
+        Severity::Warning
+    );
+    assert_eq!(
+        IncidentKind::ControllerRestarted.as_str(),
+        "controller_restarted"
+    );
+    assert_eq!(IncidentKind::ControllerRestarted.fault_notice(), None);
 }

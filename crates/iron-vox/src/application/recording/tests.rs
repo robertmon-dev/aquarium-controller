@@ -27,6 +27,7 @@ impl DeviceFeed for Feed {
                     faults: Vec::new(),
                     debug: self.debug.load(Ordering::Relaxed),
                 }),
+                boot: None,
             },
             payload: format!("leak={leak}"),
         })

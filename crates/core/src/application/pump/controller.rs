@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,6 +9,7 @@ use super::service::PumpService;
 use super::state::{Activity, LevelInput};
 use super::watches::{CirculationWatch, ReturnLockout};
 use crate::application::floats::FloatFeed;
+use crate::application::supervision::Heartbeat;
 use crate::domain::floats::{FloatConditions, FloatWatch, SumpMinHold};
 use crate::domain::pump::{decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, PumpId};
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
@@ -279,7 +279,7 @@ pub async fn pump_loop<O, S, C>(
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
     timing: PumpTiming,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: Heartbeat,
 ) where
     O: PumpOutputs,
     S: PumpStore,
@@ -291,7 +291,7 @@ pub async fn pump_loop<O, S, C>(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
-        heartbeat.fetch_add(1, Ordering::Relaxed);
+        heartbeat.beat();
 
         let api_wake = tokio::select! {
             received = levels.changed(), if !closed => {

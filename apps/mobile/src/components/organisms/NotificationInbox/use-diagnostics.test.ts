@@ -28,6 +28,7 @@ const KINDS: readonly IncidentKind[] = [
   "barrel_fault",
   "co2_valve_fault",
   "storage_fault",
+  "controller_restarted",
   "debug",
 ];
 
@@ -35,7 +36,7 @@ describe("diagnostics routing", () => {
   beforeEach(() => navigate.mockClear());
 
   it("resolves every incident kind to a known route or none", () => {
-    expect(KINDS).toHaveLength(22);
+    expect(KINDS).toHaveLength(23);
     for (const kind of KINDS) {
       expect(["/", "/debug", null]).toContain(diagnosticsRoute(kind));
     }

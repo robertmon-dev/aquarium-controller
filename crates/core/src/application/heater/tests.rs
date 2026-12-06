@@ -1,13 +1,14 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::*;
 use crate::adapters::outbound::memory::VolatileHeaterStore;
 use crate::application::floats::FloatFeed;
+use crate::application::supervision::BeatProbe;
 use crate::domain::floats::{FloatRole, FloatSnapshot};
 use crate::domain::heater::{HeaterFault, HeaterMode, HeaterSettingsPatch, ZoneSettings};
 use crate::domain::storage::{RecordFault, StorageFault};
+use crate::domain::supervision::LoopName;
 use crate::ports::inbound::{HeaterControl, HeaterSettingsError};
 use crate::ports::outbound::FloatSample;
 use crate::ports::outbound::HeaterOutputs;
@@ -598,7 +599,7 @@ struct Loop {
     outputs: FakeOutputs,
     service: Arc<TestService>,
     republish: Arc<Notify>,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: BeatProbe,
     handle: tokio::task::JoinHandle<()>,
 }
 
@@ -608,7 +609,7 @@ fn spawn_loop() -> Loop {
     let outputs = FakeOutputs::default();
     let service = shared_service();
     let republish = Arc::new(Notify::new());
-    let heartbeat = Arc::new(AtomicU32::new(0));
+    let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Heaters);
 
     let handle = tokio::spawn(heater_loop(
         HeaterController::new(outputs.clone(), Arc::clone(&service)),
@@ -623,7 +624,7 @@ fn spawn_loop() -> Loop {
         service.change_signal(),
         Arc::clone(&republish),
         WATCHDOG,
-        Arc::clone(&heartbeat),
+        heartbeat,
     ));
 
     Loop {
@@ -632,7 +633,7 @@ fn spawn_loop() -> Loop {
         outputs,
         service,
         republish,
-        heartbeat,
+        heartbeat: probe,
         handle,
     }
 }
@@ -667,11 +668,11 @@ async fn an_uncertain_heater_retries_off_without_new_samples() {
 async fn the_heater_loop_beats_without_samples() {
     let subject = spawn_loop();
     tokio::task::yield_now().await;
-    let first = subject.heartbeat.load(Ordering::Relaxed);
+    let first = subject.heartbeat.count();
 
     tokio::time::sleep(WATCHDOG * 3).await;
 
-    assert!(subject.heartbeat.load(Ordering::Relaxed) >= first + 15);
+    assert!(subject.heartbeat.count() >= first + 15);
 }
 
 async fn expect_republish(republish: &Notify) {

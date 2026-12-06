@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,12 +9,14 @@ use tokio::time::Instant;
 
 use super::{output, snapshot, FakeHardware, LIMITS};
 use crate::application::debug::{debug_loop, DebugOutputs, DebugSources, DebugTiming};
+use crate::application::supervision::BeatProbe;
 use crate::application::FloatFeed;
 use crate::domain::debug::{DebugBlocker, DebugOutput, FULL_LEVEL};
 use crate::domain::floats::{FloatRole, FloatSnapshot};
 use crate::domain::flood::FloodProbes;
 use crate::domain::heater::HeaterId;
 use crate::domain::pump::PumpId;
+use crate::domain::supervision::LoopName;
 use crate::domain::water::WaterLevelRole;
 use crate::ports::inbound::DebugControl;
 use crate::ports::outbound::{
@@ -81,7 +82,7 @@ async fn the_loop_feeds_fresh_readings_and_counts_heartbeats() {
             let levels = Levels(Rc::new(Cell::new(Some(Instant::now()))));
             let (_temperature_tx, temperature) = watch::channel(temperature_at(Instant::now()));
             let (_ph_tx, ph) = watch::channel(ph_at(7.0, Instant::now()));
-            let heartbeat = Arc::new(AtomicU32::new(0));
+            let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Debug);
 
             tokio::task::spawn_local(debug_loop(
                 Arc::clone(&service),
@@ -95,7 +96,7 @@ async fn the_loop_feeds_fresh_readings_and_counts_heartbeats() {
                     ph_floor: PH_FLOOR,
                 },
                 TIMING,
-                Arc::clone(&heartbeat),
+                heartbeat,
             ));
             settle().await;
 
@@ -106,7 +107,8 @@ async fn the_loop_feeds_fresh_readings_and_counts_heartbeats() {
                 .set(DebugOutput::Heater(HeaterId::Tank), FULL_LEVEL, None)
                 .is_ok());
             assert!(service.set(DebugOutput::Co2, FULL_LEVEL, None).is_ok());
-            assert!(heartbeat.load(Ordering::Relaxed) >= 1);
+            tokio::time::sleep(TIMING.interval.mul_f32(3.5)).await;
+            assert!(probe.count() >= 4, "beats: {}", probe.count());
         })
         .await;
 }
@@ -132,7 +134,7 @@ async fn stale_levels_and_temperatures_count_as_unavailable() {
                     ph_floor: PH_FLOOR,
                 },
                 TIMING,
-                Arc::new(AtomicU32::new(0)),
+                BeatProbe::heartbeat(LoopName::Debug).0,
             ));
 
             tokio::time::sleep(Duration::from_secs(11)).await;
@@ -175,7 +177,7 @@ async fn a_leak_seen_by_the_loop_switches_the_return_pump_off() {
                     ph_floor: PH_FLOOR,
                 },
                 TIMING,
-                Arc::new(AtomicU32::new(0)),
+                BeatProbe::heartbeat(LoopName::Debug).0,
             ));
             settle().await;
             service
@@ -215,7 +217,7 @@ async fn a_low_ph_seen_by_the_loop_closes_the_co2_valve() {
                     ph_floor: PH_FLOOR,
                 },
                 TIMING,
-                Arc::new(AtomicU32::new(0)),
+                BeatProbe::heartbeat(LoopName::Debug).0,
             ));
             settle().await;
             service
@@ -264,7 +266,7 @@ async fn a_float_tripped_mid_run_switches_the_return_pump_off() {
                     ph_floor: PH_FLOOR,
                 },
                 TIMING,
-                Arc::new(AtomicU32::new(0)),
+                BeatProbe::heartbeat(LoopName::Debug).0,
             ));
             settle().await;
             service

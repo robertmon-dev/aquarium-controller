@@ -6,6 +6,7 @@ use tokio::time::MissedTickBehavior;
 
 use super::super::sleep_until_some;
 use super::LightingService;
+use crate::application::supervision::Heartbeat;
 use crate::domain::lighting::{resolve, ChannelLevels, LightingSchedule};
 use crate::domain::metrics::{LightingMetricsDto, LightingProfile};
 use crate::ports::inbound::LightingControl;
@@ -17,6 +18,7 @@ pub async fn lighting_loop<C, O, P>(
     mut outputs: O,
     republish: Arc<Notify>,
     interval: Duration,
+    heartbeat: Heartbeat,
 ) where
     C: Clock,
     O: LightingOutputs,
@@ -29,6 +31,7 @@ pub async fn lighting_loop<C, O, P>(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
+        heartbeat.beat();
         let palette = service.palette();
         let scheduled = match (clock.local_minute_of_day(), clock.local_month()) {
             (Some(minute), Some(month)) => schedule.evaluate(minute, month, &palette),

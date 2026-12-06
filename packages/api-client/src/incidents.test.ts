@@ -74,6 +74,7 @@ const kinds = [
   "barrel_fault",
   "co2_valve_fault",
   "storage_fault",
+  "controller_restarted",
   "debug",
 ] as const;
 
@@ -81,7 +82,7 @@ it("parses every incident kind", async () => {
   const history = kinds.map((kind, id) => ({ ...incident, id, kind }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 0, active: [], history })));
   const read = await readIncidents("", new AbortController().signal);
-  expect(kinds).toHaveLength(22);
+  expect(kinds).toHaveLength(23);
   expect(read.history.map((entry) => entry.kind)).toEqual([...kinds]);
 });
 

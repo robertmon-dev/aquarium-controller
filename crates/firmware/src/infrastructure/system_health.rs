@@ -1,9 +1,25 @@
+use std::sync::PoisonError;
+
+use aquarium_core::application::supervision::WatchdogSlot;
+use aquarium_core::domain::supervision::{LastReset, WatchdogDto};
 use aquarium_core::ports::outbound::SystemHealthProvider;
 use esp_idf_svc::sys::{
     esp_get_free_heap_size, esp_wifi_sta_get_rssi, uxTaskGetStackHighWaterMark, ESP_OK,
 };
 
-pub struct EspSystemHealth;
+pub struct EspSystemHealth {
+    last_reset: LastReset,
+    watchdog: WatchdogSlot,
+}
+
+impl EspSystemHealth {
+    pub fn new(last_reset: LastReset, watchdog: WatchdogSlot) -> Self {
+        Self {
+            last_reset,
+            watchdog,
+        }
+    }
+}
 
 impl SystemHealthProvider for EspSystemHealth {
     fn wifi_rssi_dbm(&self) -> Option<i8> {
@@ -20,5 +36,18 @@ impl SystemHealthProvider for EspSystemHealth {
 
     fn min_free_stack_kb(&self) -> u32 {
         (unsafe { uxTaskGetStackHighWaterMark(core::ptr::null_mut()) }) / 1024
+    }
+
+    fn last_reset(&self) -> Option<LastReset> {
+        Some(self.last_reset)
+    }
+
+    fn watchdog(&self) -> Option<WatchdogDto> {
+        Some(
+            self.watchdog
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+        )
     }
 }

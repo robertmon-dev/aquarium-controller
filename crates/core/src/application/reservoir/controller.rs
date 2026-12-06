@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,6 +8,7 @@ use super::observe::Observation;
 use super::service::ReservoirService;
 use super::timing::ReservoirTiming;
 use crate::application::floats::FloatFeed;
+use crate::application::supervision::Heartbeat;
 use crate::domain::floats::FloatConditions;
 use crate::domain::reservoir::{
     decide, ChannelDecision, ReservoirBlocker, ReservoirChannel, ReservoirConditions,
@@ -199,7 +199,7 @@ pub async fn reservoir_loop<O, S, C, L, W>(
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
     timing: ReservoirTiming,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: Heartbeat,
 ) where
     O: ReservoirOutputs,
     S: ReservoirStore,
@@ -215,7 +215,7 @@ pub async fn reservoir_loop<O, S, C, L, W>(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
-        heartbeat.fetch_add(1, Ordering::Relaxed);
+        heartbeat.beat();
 
         let expiry = controller.service.next_override_expiry();
         let api_wake = tokio::select! {

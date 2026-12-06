@@ -4,6 +4,7 @@ use std::sync::Arc;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::co2::{co2_loop, Co2Controller, Co2Service, Co2Timing};
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::ports::inbound::TelemetryQuery;
 use tracing::{info, warn};
 
@@ -33,6 +34,7 @@ impl Co2 {
         valve: SolenoidRelayOutput<'static>,
         store: &InMemoryTelemetryStore,
         clock: Arc<SystemClock>,
+        heartbeat: Heartbeat,
     ) -> (
         Option<impl Future<Output = ()>>,
         Option<SolenoidRelayOutput<'static>>,
@@ -52,7 +54,7 @@ impl Co2 {
                     },
                     self.service.change_signal(),
                     Arc::clone(&self.republish),
-                    Arc::clone(&self.heartbeat),
+                    heartbeat,
                 )),
                 None,
             )

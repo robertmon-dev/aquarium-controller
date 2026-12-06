@@ -1,4 +1,3 @@
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -12,23 +11,29 @@ use aquarium_core::application::{
 };
 use aquarium_core::domain::debug::DebugLimits;
 use aquarium_core::domain::metrics::RunMode;
+use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::inbound::{DebugControl, HeaterControl};
 use std::net::TcpListener;
 use tokio::sync::Notify;
 use tracing::warn;
 
 use super::control::Heaters;
-use super::monitoring::{self, health_watch, watchdog};
+use super::monitoring::{self, health_watch};
 use super::sensors::SensorBuses;
+use super::supervision::{log_last_reset, Heartbeats};
 use super::{network, optional, sensors};
 use crate::board::Board;
 use crate::SETTINGS;
 use aquarium_controller::adapters::outbound::flood::FloodInputs;
 use aquarium_controller::adapters::outbound::nvs_co2::NvsCo2Store;
 use aquarium_controller::infrastructure::clock::SystemClock;
+use aquarium_controller::infrastructure::reset;
 use aquarium_controller::infrastructure::system_health::EspSystemHealth;
 
 pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
+    let last_reset = reset::last_reset();
+    log_last_reset(&last_reset);
+    let heartbeats = Heartbeats::new();
     let _reserved_outputs = board.reserved.hold_low()?;
     let components = &SETTINGS.components;
     warn!("Debug mode: control loops are off, every output is driven from /api/debug");
@@ -85,7 +90,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
         floats,
         float_loop,
         float_feed,
-    } = sensors::buses(board.i2c, board.level_i2c)?;
+    } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
     let calibration = sensors::calibration(nvs_partition)?;
     let analog = i2c.and_then(sensors::analog);
 
@@ -93,7 +98,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
         TelemetrySources {
             temperature,
             clock,
-            health: EspSystemHealth,
+            health: EspSystemHealth::new(last_reset, heartbeats.slot()),
             lighting: Arc::clone(&service),
             levels: Arc::clone(&levels),
             analog,
@@ -121,6 +126,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     let idle = Arc::new(Notify::new());
     let telemetry_loop = sensors::sensor_task(
         collector,
+        heartbeats.heartbeat(LoopName::Telemetry),
         Arc::clone(&idle),
         Arc::clone(&idle),
         Arc::clone(&idle),
@@ -129,8 +135,6 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
         Arc::clone(&idle),
     );
 
-    let heartbeat = Arc::new(AtomicU32::new(0));
-    let watchdog_task = watchdog(board.twdt, vec![Arc::clone(&heartbeat)], Vec::new());
     let control_loop = debug_loop(
         Arc::clone(&service),
         DebugSources {
@@ -148,7 +152,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
             temperature_stale: SETTINGS.heaters.watchdog,
             ph_stale: SETTINGS.co2.ph_stale,
         },
-        heartbeat,
+        heartbeats.heartbeat(LoopName::Debug),
     );
 
     let listener = TcpListener::bind(("0.0.0.0", SETTINGS.http.port))
@@ -164,13 +168,13 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     })?;
     let health_loop = components.health.is_running().then(|| health_watch("main"));
 
+    heartbeats.spawn(board.twdt, Vec::new());
     tokio::join!(
         optional(Some(control_loop)),
         optional(Some(telemetry_loop)),
         optional(level_loop),
         optional(float_loop),
         optional(wifi_loop),
-        optional(watchdog_task),
         optional(health_loop),
         optional(nvs_alarm),
     );

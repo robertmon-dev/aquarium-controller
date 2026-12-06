@@ -1,4 +1,3 @@
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,9 +7,11 @@ use tokio::time::Instant;
 use super::fixtures::{running, service_on, FakeValve, TestService, NOON_IN_JUNE};
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::{co2_loop, Co2Controller, Co2Timing};
+use crate::application::supervision::BeatProbe;
 use crate::domain::co2::LocalTime;
 use crate::domain::cron::CivilTime;
 use crate::domain::metrics::TankTelemetryDto;
+use crate::domain::supervision::LoopName;
 use crate::ports::outbound::{Clock, PhSample};
 
 pub(super) const TIMING: Co2Timing = Co2Timing {
@@ -52,7 +53,7 @@ pub(super) struct Loop {
     pub(super) service: Arc<TestService>,
     pub(super) store: VolatileCo2Store,
     pub(super) republish: Arc<Notify>,
-    pub(super) heartbeat: Arc<AtomicU32>,
+    pub(super) heartbeat: BeatProbe,
 }
 
 impl Loop {
@@ -109,7 +110,7 @@ fn spawn(time: LocalTime, initial_ph: Option<PhSample>) -> Loop {
     let store = VolatileCo2Store::default();
     let service = service_on(&store);
     let republish = Arc::new(Notify::new());
-    let heartbeat = Arc::new(AtomicU32::new(0));
+    let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Co2);
 
     tokio::spawn(co2_loop(
         Co2Controller::new(valve.clone(), Arc::clone(&service)),
@@ -119,7 +120,7 @@ fn spawn(time: LocalTime, initial_ph: Option<PhSample>) -> Loop {
         TIMING,
         service.change_signal(),
         Arc::clone(&republish),
-        Arc::clone(&heartbeat),
+        heartbeat,
     ));
 
     Loop {
@@ -129,7 +130,7 @@ fn spawn(time: LocalTime, initial_ph: Option<PhSample>) -> Loop {
         service,
         store,
         republish,
-        heartbeat,
+        heartbeat: probe,
     }
 }
 

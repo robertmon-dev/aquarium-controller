@@ -6,7 +6,8 @@ mod floats;
 pub use floats::{FloatFault, FloatRig, SimFloatPins};
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -18,11 +19,13 @@ use tokio::time::Instant;
 use aquarium_core::adapters::outbound::memory::{
     InMemoryFloatStore, InMemoryWaterLevelStore, VolatilePumpStore,
 };
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
     pump_loop, FloatFeed, FloatSampler, PumpController, PumpService, PumpTiming, WaterLevelSampler,
 };
 use aquarium_core::domain::cron::CivilTime;
 use aquarium_core::domain::pump::{Checkpoint, PumpId, PumpSettings, PumpsStatus};
+use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::domain::water::{
     WaterLevelReading, WaterLevelRole, WaterLevelSnapshot, WaterLevelState,
 };
@@ -1284,7 +1287,7 @@ async fn boot(
         service.change_signal(),
         Arc::new(Notify::new()),
         options.timing,
-        Arc::new(AtomicU32::new(0)),
+        Heartbeat::new(LoopName::Pumps, sync_channel(1).0),
     ));
 
     let (addr, server) = if options.http {

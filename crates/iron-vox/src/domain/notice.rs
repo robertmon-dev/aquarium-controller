@@ -37,6 +37,7 @@ pub enum Notice {
     DebugEntered,
     DebugLeft,
     DebugReminder,
+    ControllerRestarted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,10 +53,11 @@ pub enum Topic {
     Automation,
     Storage,
     Debug,
+    Restarts,
 }
 
 impl Topic {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::TelemetryMissing,
         Self::TelemetryRestored,
         Self::Leak,
@@ -66,6 +68,7 @@ impl Topic {
         Self::Automation,
         Self::Storage,
         Self::Debug,
+        Self::Restarts,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -80,6 +83,7 @@ impl Topic {
             Self::Automation => "automation",
             Self::Storage => "storage",
             Self::Debug => "debug",
+            Self::Restarts => "restarts",
         }
     }
 }
@@ -111,6 +115,7 @@ impl Notice {
             Self::BarrelFault | Self::Co2ValveFault => Topic::Automation,
             Self::StorageFault => Topic::Storage,
             Self::DebugEntered | Self::DebugLeft | Self::DebugReminder => Topic::Debug,
+            Self::ControllerRestarted => Topic::Restarts,
         }
     }
 
@@ -165,6 +170,7 @@ impl Notice {
             Self::DebugEntered => "controller in Debug mode",
             Self::DebugLeft => "controller back in Normal mode",
             Self::DebugReminder => "controller still in Debug mode",
+            Self::ControllerRestarted => "controller restarted",
         }
     }
 
@@ -226,6 +232,7 @@ impl Notice {
                 "Controller is in Debug mode: circulation, heaters and CO2 are not controlled"
             }
             Self::DebugLeft => "Controller is back in Normal mode",
+            Self::ControllerRestarted => return restart_sentence(name),
             Self::DebugReminder => {
                 return format!(
                     "Controller is still in Debug mode, for {}",
@@ -234,6 +241,40 @@ impl Notice {
             }
         };
         fixed.to_owned()
+    }
+}
+
+fn restart_sentence(cause: &str) -> String {
+    let (reason, stalled) = match cause.split_once(':') {
+        Some((reason, stalled)) => (reason, Some(stalled)),
+        None => (cause, None),
+    };
+    match (reason, stalled) {
+        ("task_watchdog", Some("main")) => {
+            "The controller restarted: the main task stopped responding".to_owned()
+        }
+        ("task_watchdog", Some(stalled)) => format!(
+            "The controller restarted: the {} loop stopped responding",
+            loop_name(stalled)
+        ),
+        ("task_watchdog", None) => {
+            "The controller restarted: the watchdog thread stopped responding".to_owned()
+        }
+        ("interrupt_watchdog" | "other_watchdog", _) => {
+            "The controller restarted: a hardware watchdog fired".to_owned()
+        }
+        ("panic", _) => "The controller restarted after a firmware panic".to_owned(),
+        ("brownout", _) => "The controller restarted after a supply voltage drop".to_owned(),
+        _ => "The controller restarted unexpectedly".to_owned(),
+    }
+}
+
+fn loop_name(stalled: &str) -> String {
+    match stalled {
+        "co2" => "CO2".to_owned(),
+        "reservoir" => "barrel".to_owned(),
+        "levels" => "water level".to_owned(),
+        other => other.replace('_', " "),
     }
 }
 

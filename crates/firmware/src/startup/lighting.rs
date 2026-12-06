@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
     lighting_loop, sump_light_loop, LightingService, SumpLightService,
 };
@@ -41,6 +42,7 @@ impl Lighting {
         &self,
         pins: RgbwPins,
         clock: Arc<SystemClock>,
+        heartbeat: Heartbeat,
     ) -> anyhow::Result<(
         Option<impl Future<Output = ()>>,
         Option<RgbwOutputs<'static>>,
@@ -61,6 +63,7 @@ impl Lighting {
                         outputs,
                         Arc::clone(&self.republish),
                         SETTINGS.lighting.update_interval,
+                        heartbeat,
                     )),
                     None,
                 )
@@ -90,6 +93,7 @@ impl SumpLight {
     pub fn task(
         &self,
         pin: SumpLightPin,
+        heartbeat: Heartbeat,
     ) -> anyhow::Result<(
         Option<impl Future<Output = ()>>,
         Option<SumpLightOutput<'static>>,
@@ -105,6 +109,8 @@ impl SumpLight {
                         Arc::clone(&self.service),
                         output,
                         Arc::clone(&self.republish),
+                        heartbeat,
+                        SETTINGS.watchdog.sump_light_beat,
                     )),
                     None,
                 )

@@ -177,6 +177,27 @@ const telemetryGuard = z.object({
         }),
       )
       .optional(),
+    last_reset: z
+      .object({
+        reason: z.string(),
+        unexpected: z.boolean(),
+        stalled_loop: z.string().nullable(),
+        boot_id: z.number(),
+      })
+      .nullish(),
+    watchdog: z
+      .object({
+        state: z.string(),
+        loops: z.array(
+          z.object({
+            name: z.string(),
+            silent_ms: z.number(),
+            max_silent_ms: z.number(),
+            budget_ms: z.number(),
+          }),
+        ),
+      })
+      .nullish(),
   }),
   temperature: z.object({
     tank_celsius: z.number().nullable(),

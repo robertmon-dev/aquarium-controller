@@ -19,6 +19,7 @@ pub mod pwm;
 pub mod relay;
 pub mod reservoir_storage;
 pub mod ssr;
+pub mod stall_record;
 pub mod sump_light;
 pub mod temperature;
 pub mod xkc_y25;

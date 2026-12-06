@@ -13,6 +13,7 @@ pub mod record;
 pub mod reservoir;
 pub mod storage;
 pub mod sump_light;
+pub mod supervision;
 pub mod system_health;
 pub mod tds;
 pub mod telemetry;
@@ -37,6 +38,7 @@ pub use reservoir::{
 };
 pub use storage::StorageFaultSource;
 pub use sump_light::{SumpLightOutputs, SumpLightStatusSource};
+pub use supervision::{StallRecord, Supervised, WatchdogFeed};
 pub use system_health::SystemHealthProvider;
 pub use tds::TdsReader;
 pub use telemetry::{

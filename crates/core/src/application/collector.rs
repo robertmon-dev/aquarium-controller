@@ -8,6 +8,7 @@ use crate::domain::floats::FloatsMetricsDto;
 use crate::domain::metrics::{ProbeVoltagesDto, RunMode, TankTelemetryDto, WaterLevelMetricsDto};
 use crate::domain::pump::{LevelConditions, OperationKind};
 use crate::domain::storage::StorageRecordDto;
+use crate::domain::supervision::LastResetDto;
 use crate::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, FloatSource, HeaterStatusSource,
     LightingStatusSource, PhReader, PhSample, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
@@ -202,6 +203,8 @@ where
             .flat_map(|source| source.storage_faults())
             .map(StorageRecordDto::from)
             .collect();
+        dto.system_health.last_reset = self.sources.health.last_reset().map(LastResetDto::from);
+        dto.system_health.watchdog = self.sources.health.watchdog();
 
         dto.temperature.tank_celsius = tank;
         dto.temperature.sump_celsius = sump;

@@ -189,6 +189,20 @@ describe("TelemetryDashboard", () => {
     expect(await screen.findByText("flooded: under sump")).toBeTruthy();
   });
 
+  it("shows the supervision card and names a stalled loop", async () => {
+    const dto = snapshot();
+    dto.system_health.watchdog = {
+      state: "stalled",
+      loops: [
+        { name: "pumps", silent_ms: 3000, max_silent_ms: 3000, budget_ms: 2000 },
+      ],
+    };
+    renderDashboard(dto);
+
+    expect(await screen.findByText("stalled: pumps")).toBeTruthy();
+    expect(screen.getByText("supervision")).toBeTruthy();
+  });
+
   it("shows tile statuses as dots with the label in a tooltip and a legend next to the temperature", async () => {
     const { container } = renderDashboard(
       snapshot({ flood: { probes: { reservoir: true, sump: false }, latched: true } }),

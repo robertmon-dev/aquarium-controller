@@ -1,5 +1,8 @@
 use super::*;
 use crate::domain::storage::{RecordFault, StorageFault, StorageRecordDto};
+use crate::domain::supervision::{
+    LastReset, LoopHealthDto, LoopName, ResetReason, WatchdogDto, WatchdogState,
+};
 use crate::ports::outbound::StorageFaultSource;
 use std::sync::Arc;
 
@@ -27,6 +30,8 @@ async fn carries_system_health_and_timestamp() {
     assert_eq!(s.system_health.uptime_seconds, 3600);
     assert_eq!(s.system_health.wifi_rssi_dbm, Some(-57));
     assert!(s.system_health.storage_records.is_empty());
+    assert_eq!(s.system_health.last_reset, None);
+    assert_eq!(s.system_health.watchdog, None);
 }
 
 #[tokio::test]
@@ -108,4 +113,85 @@ async fn unsynced_clock_reports_zero_timestamp() {
     let s = sink.last();
     assert_eq!(s.timestamp_epoch_s, 0, "0 is a sentinel, not a faked date");
     assert_eq!(s.system_health.uptime_seconds, 12, "uptime is always known");
+}
+
+struct SupervisedHealth;
+
+impl SystemHealthProvider for SupervisedHealth {
+    fn wifi_rssi_dbm(&self) -> Option<i8> {
+        Some(-60)
+    }
+
+    fn free_heap_kb(&self) -> u32 {
+        180
+    }
+
+    fn min_free_stack_kb(&self) -> u32 {
+        24
+    }
+
+    fn last_reset(&self) -> Option<LastReset> {
+        Some(LastReset {
+            reason: ResetReason::TaskWatchdog,
+            stalled_loop: Some(LoopName::Lighting),
+            boot_id: 42,
+        })
+    }
+
+    fn watchdog(&self) -> Option<WatchdogDto> {
+        Some(WatchdogDto {
+            state: WatchdogState::Armed,
+            loops: vec![LoopHealthDto {
+                name: LoopName::Flood,
+                silent_ms: 100,
+                max_silent_ms: 300,
+                budget_ms: 2000,
+            }],
+        })
+    }
+}
+
+#[tokio::test]
+async fn reports_the_last_reset_and_the_watchdog() {
+    let sink = RecordingSink::default();
+
+    TelemetryCollector::new(
+        TelemetrySources {
+            temperature: FakeReader::healthy(),
+            clock: FakeClock::synced_at_noon_in_june(),
+            health: SupervisedHealth,
+            lighting: FakeLighting::unavailable(),
+            levels: FakeLevels::all_dry(),
+            analog: FakeAnalog::nothing_attached(),
+            calibration: FakeCalibration::standard(),
+            heaters: FakeHeaters(HeatersStatus::UNAVAILABLE),
+            pumps: FakePumps(PumpsTelemetry::UNAVAILABLE, None),
+            reservoir: NoReservoir,
+            sump_light: FakeSumpLight(SumpLightStatus::UNAVAILABLE),
+            co2: FakeCo2(None),
+        },
+        &sink,
+        config(),
+    )
+    .sample()
+    .await;
+
+    let health = sink.last().system_health;
+    let reset = health.last_reset.unwrap();
+    assert_eq!(reset.reason, ResetReason::TaskWatchdog);
+    assert!(reset.unexpected);
+    assert_eq!(reset.stalled_loop, Some(LoopName::Lighting));
+    assert_eq!(reset.boot_id, 42);
+    assert_eq!(
+        health.watchdog,
+        Some(WatchdogDto {
+            state: WatchdogState::Armed,
+            loops: vec![LoopHealthDto {
+                name: LoopName::Flood,
+                silent_ms: 100,
+                max_silent_ms: 300,
+                budget_ms: 2000,
+            }],
+        })
+    );
 }

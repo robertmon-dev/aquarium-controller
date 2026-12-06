@@ -1,17 +1,17 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::conditions::{DebugSources, DebugTiming};
 use super::DebugOutputs;
+use crate::application::supervision::Heartbeat;
 use crate::ports::outbound::{DebugHardware, FloodProbeSource, WaterLevelSource};
 
 pub async fn debug_loop<W, F, L>(
     service: Arc<DebugOutputs<W>>,
     sources: DebugSources<F, L>,
     timing: DebugTiming,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: Heartbeat,
 ) where
     W: DebugHardware,
     F: FloodProbeSource,
@@ -25,6 +25,6 @@ pub async fn debug_loop<W, F, L>(
         let now = Instant::now();
         service.observe(sources.read(now, &timing));
         service.tick(now);
-        heartbeat.fetch_add(1, Ordering::Relaxed);
+        heartbeat.beat();
     }
 }

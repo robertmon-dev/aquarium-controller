@@ -334,3 +334,58 @@ fn floats_from_a_controller_without_suspect_fields_still_report_trips() {
     })));
     assert_eq!(found, [(Notice::FloatTripped, "sump_min".to_owned())]);
 }
+
+fn restarted(last_reset: serde_json::Value, run_mode: Option<&str>) -> Option<Boot> {
+    let mut body: serde_json::Value = serde_json::from_str(&payload(false, None)).unwrap();
+    body["system_health"]["last_reset"] = last_reset;
+    if let Some(mode) = run_mode {
+        body["run_mode"] = json!(mode);
+    }
+    parse_snapshot(body.to_string()).unwrap().reading.boot
+}
+
+#[test]
+fn a_watchdog_restart_names_the_stalled_loop() {
+    let boot = restarted(
+        json!({"reason": "task_watchdog", "unexpected": true, "stalled_loop": "lighting", "boot_id": 7}),
+        None,
+    );
+    assert_eq!(
+        boot,
+        Some(Boot {
+            id: 7,
+            unexpected: true,
+            cause: Subject::new("task_watchdog:lighting"),
+            debug: false,
+        })
+    );
+}
+
+#[test]
+fn an_expected_restart_is_reported_without_a_stalled_loop() {
+    let boot = restarted(
+        json!({"reason": "power_on", "unexpected": false, "stalled_loop": null, "boot_id": 9}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(boot.cause, Subject::new("power_on"));
+    assert!(!boot.unexpected);
+}
+
+#[test]
+fn a_restart_in_debug_mode_is_marked_as_debug() {
+    let boot = restarted(
+        json!({"reason": "panic", "unexpected": true, "stalled_loop": null, "boot_id": 3}),
+        Some("debug"),
+    )
+    .unwrap();
+    assert!(boot.debug);
+}
+
+#[test]
+fn older_firmware_reports_no_restart() {
+    assert_eq!(
+        parse_snapshot(payload(false, None)).unwrap().reading.boot,
+        None
+    );
+}

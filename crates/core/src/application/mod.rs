@@ -10,6 +10,7 @@ pub mod pump;
 pub mod reservoir;
 pub(crate) mod stored_record;
 pub mod sump_light;
+pub mod supervision;
 pub mod water_level;
 
 pub use calibration::CalibrationService;

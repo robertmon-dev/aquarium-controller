@@ -98,6 +98,32 @@ describe("assertTelemetry", () => {
     ).toThrow();
   });
 
+  it("accepts the last restart and the watchdog block, and frames without them", () => {
+    const system_health = {
+      ...valid.system_health,
+      last_reset: {
+        reason: "task_watchdog",
+        unexpected: true,
+        stalled_loop: "future_loop",
+        boot_id: 3,
+      },
+      watchdog: {
+        state: "armed",
+        loops: [{ name: "flood", silent_ms: 100, max_silent_ms: 300, budget_ms: 2000 }],
+      },
+    };
+    const parsed = assertTelemetry({ ...valid, system_health });
+    expect(parsed.system_health.last_reset?.stalled_loop).toBe("future_loop");
+    expect(parsed.system_health.watchdog?.loops).toHaveLength(1);
+    expect(assertTelemetry(valid).system_health.watchdog).toBeUndefined();
+    expect(
+      assertTelemetry({
+        ...valid,
+        system_health: { ...valid.system_health, last_reset: null, watchdog: null },
+      }).system_health.watchdog,
+    ).toBeNull();
+  });
+
   it("preserves both flood inputs and rejects partial readings", () => {
     const flood = { latched: true, probes: { reservoir: true, sump: false } };
     expect(assertTelemetry({ ...valid, flood }).flood).toEqual(flood);

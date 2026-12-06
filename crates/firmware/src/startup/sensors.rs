@@ -4,9 +4,11 @@ use std::sync::Arc;
 use anyhow::Context;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
     CalibrationService, FloatFeed, FloatSampler, TelemetryCollector, WaterLevelSampler,
 };
+use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::outbound::{
     CalibrationSource, Clock, Co2StatusSource, FloatPins, FloatSink, HeaterStatusSource,
     LightingStatusSource, PhReader, PhSampleSink, ProbeVoltageSink, PumpStatusSource,
@@ -26,6 +28,7 @@ use aquarium_controller::adapters::outbound::nvs_calibration::NvsCalibration;
 use aquarium_controller::adapters::outbound::temperature::TemperatureSource;
 use aquarium_controller::adapters::outbound::xkc_y25::Xkc25Adapter;
 
+use super::supervision::Heartbeats;
 use crate::board::{
     analog_front_end, float_expander, level_expander, I2cBus, LevelBus, TemperaturePin, FLOAT_PINS,
     LEVEL_SENSOR_PINS,
@@ -95,6 +98,7 @@ pub(super) struct SensorBuses<L, F> {
 pub(super) fn buses(
     i2c: I2cBus,
     level_bus: LevelBus,
+    heartbeats: &Heartbeats,
 ) -> anyhow::Result<SensorBuses<impl Future<Output = ()>, impl Future<Output = ()>>> {
     let components = &SETTINGS.components;
     let needs_i2c = components.ph.is_initialized()
@@ -108,9 +112,17 @@ pub(super) fn buses(
         .transpose()?;
 
     let level_store = Arc::new(InMemoryWaterLevelStore::new());
-    let level_loop = levels(level_bus.as_ref(), Arc::clone(&level_store));
+    let level_loop = levels(
+        level_bus.as_ref(),
+        Arc::clone(&level_store),
+        heartbeats.heartbeat(LoopName::Levels),
+    );
     let float_store = Arc::new(InMemoryFloatStore::new());
-    let float_loop = floats(i2c.as_ref(), Arc::clone(&float_store));
+    let float_loop = floats(
+        i2c.as_ref(),
+        Arc::clone(&float_store),
+        heartbeats.heartbeat(LoopName::Floats),
+    );
     let float_feed = if components.floats.is_running() {
         FloatFeed::new(float_store.subscribe(), SETTINGS.pumps.timing.level_stale)
     } else {
@@ -131,6 +143,7 @@ pub(super) fn buses(
 fn levels(
     i2c: Option<&SharedI2c<'static>>,
     levels: Arc<InMemoryWaterLevelStore>,
+    heartbeat: Heartbeat,
 ) -> Option<impl Future<Output = ()>> {
     let components = &SETTINGS.components;
     let bus = i2c.filter(|_| components.water_level.is_initialized())?;
@@ -144,7 +157,7 @@ fn levels(
 
     if components.water_level.is_running() {
         info!("Water level sensors ready");
-        Some(level_task(sampler))
+        Some(level_task(sampler, heartbeat))
     } else {
         sampler.tick();
         info!("Water level inputs initialized but not sampling");
@@ -155,6 +168,7 @@ fn levels(
 fn floats(
     i2c: Option<&SharedI2c<'static>>,
     floats: Arc<InMemoryFloatStore>,
+    heartbeat: Heartbeat,
 ) -> Option<impl Future<Output = ()>> {
     let components = &SETTINGS.components;
     let bus = i2c.filter(|_| components.floats.is_initialized())?;
@@ -169,7 +183,7 @@ fn floats(
 
     if components.floats.is_running() {
         info!("Float switches ready");
-        Some(float_task(sampler))
+        Some(float_task(sampler, heartbeat))
     } else {
         sampler.tick();
         info!("Float inputs initialized but not sampling");
@@ -177,12 +191,16 @@ fn floats(
     }
 }
 
-async fn float_task<P: FloatPins, S: FloatSink>(mut sampler: FloatSampler<P, S>) {
+async fn float_task<P: FloatPins, S: FloatSink>(
+    mut sampler: FloatSampler<P, S>,
+    heartbeat: Heartbeat,
+) {
     let mut ticker = tokio::time::interval(SETTINGS.sensors.floats.poll_interval);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
         ticker.tick().await;
+        heartbeat.beat();
         sampler.tick();
     }
 }
@@ -207,7 +225,7 @@ pub(super) fn calibration(
     Ok(calibration)
 }
 
-async fn level_task<P, S>(mut sampler: WaterLevelSampler<P, S>)
+async fn level_task<P, S>(mut sampler: WaterLevelSampler<P, S>, heartbeat: Heartbeat)
 where
     P: WaterLevelPins,
     S: WaterLevelSink,
@@ -217,13 +235,15 @@ where
 
     loop {
         ticker.tick().await;
+        heartbeat.beat();
         sampler.tick();
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
     mut collector: TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G>,
+    heartbeat: Heartbeat,
     lighting_changed: Arc<Notify>,
     sump_light_changed: Arc<Notify>,
     heaters_changed: Arc<Notify>,
@@ -258,5 +278,6 @@ pub(super) async fn sensor_task<R, C, H, S, O, W, A, K, T, P, V, U, G>(
             _ = reservoir_changed.notified() => collector.republish(),
             _ = co2_changed.notified() => collector.republish(),
         }
+        heartbeat.beat();
     }
 }

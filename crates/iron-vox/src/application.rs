@@ -51,6 +51,7 @@ pub struct Observer {
     alarm_limits: AlarmLimits,
     resumed: bool,
     last_fresh: Option<(u64, LastReading)>,
+    last_boot: Option<u32>,
     unrecorded: VecDeque<Pending>,
     recorded: watch::Sender<()>,
 }
@@ -65,6 +66,7 @@ impl Observer {
             alarm_limits,
             resumed: false,
             last_fresh: None,
+            last_boot: None,
             unrecorded: VecDeque::new(),
             recorded,
         };
@@ -101,6 +103,7 @@ impl Observer {
         if let Ok(Reading {
             telemetry: Telemetry::Fresh { uptime_s },
             vitals,
+            ..
         }) = &reading
         {
             self.remember(*uptime_s, vitals.as_ref());
@@ -110,6 +113,16 @@ impl Observer {
                 self.alarms = next;
                 self.unrecorded
                     .extend(occurrences.into_iter().map(Pending::now));
+            }
+        }
+        if let Ok(Reading {
+            boot: Some(boot), ..
+        }) = &reading
+        {
+            if self.last_boot != Some(boot.id) {
+                self.last_boot = Some(boot.id);
+                self.unrecorded
+                    .push_back(Pending::now(Occurrence::Booted(*boot)));
             }
         }
         if let Err(error) = self.record(notifications).await {

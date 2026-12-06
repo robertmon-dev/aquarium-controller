@@ -2,7 +2,7 @@ use anyhow::{ensure, Context, Result};
 use reqwest::{Client, StatusCode, Url};
 use serde::Deserialize;
 
-use crate::domain::{Fault, Notice, Reading, Subject, Telemetry, Vitals};
+use crate::domain::{Boot, Fault, Notice, Reading, Subject, Telemetry, Vitals};
 use crate::ports::{DeviceFeed, Snapshot};
 
 pub struct Device {
@@ -91,6 +91,17 @@ struct HealthDto {
     uptime_seconds: u64,
     #[serde(default)]
     storage_records: Vec<RecordDto>,
+    #[serde(default)]
+    last_reset: Option<LastResetDto>,
+}
+
+#[derive(Deserialize)]
+struct LastResetDto {
+    reason: String,
+    unexpected: bool,
+    #[serde(default)]
+    stalled_loop: Option<String>,
+    boot_id: u32,
 }
 
 #[derive(Deserialize)]
@@ -140,6 +151,7 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
     let dto: TelemetryDto =
         serde_json::from_str(&payload).context("unreadable controller telemetry")?;
     let faults = faults(&dto);
+    let debug = dto.run_mode.as_deref() == Some("debug");
     let reading = Reading {
         telemetry: Telemetry::Fresh {
             uptime_s: dto.system_health.uptime_seconds,
@@ -150,7 +162,16 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
             sump_c: dto.temperature.sump_celsius,
             ph_latched: dto.co2.ph_latched,
             faults,
-            debug: dto.run_mode.as_deref() == Some("debug"),
+            debug,
+        }),
+        boot: dto.system_health.last_reset.as_ref().map(|reset| Boot {
+            id: reset.boot_id,
+            unexpected: reset.unexpected,
+            cause: Subject::new(&match &reset.stalled_loop {
+                Some(stalled) => format!("{}:{stalled}", reset.reason),
+                None => reset.reason.clone(),
+            }),
+            debug,
         }),
     };
     Ok(Snapshot { reading, payload })

@@ -13,6 +13,7 @@ import {
   tdsCard,
   temperatureCard,
   waterLevelCard,
+  watchdogCard,
 } from "@aquarium/view-model";
 import { Alert } from "@/components/atoms";
 import {
@@ -47,6 +48,7 @@ export function TelemetryDashboard({
     floodCard(snapshot, t),
     lightingCard(snapshot, t),
     systemCard(snapshot, t),
+    watchdogCard(snapshot, t),
   ].filter((card) => card !== null);
 
   return (
