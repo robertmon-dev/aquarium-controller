@@ -183,15 +183,21 @@ subscriptions live on the `notification-settings` volume, and SQL migrations
 are applied on startup.
 
 Every alert is also written to the `notifications` table, whether or not a
-channel delivers it. Each row has a `status` of the PostgreSQL enum
-`notification_status`: `unread`, `read` or `archived`. `created_at` is when the
-alert was raised. The web page
-Notifications and the mobile device screen list them and mark them as read;
-archived rows are hidden but kept.
+channel delivers it, and is linked to the incident it opens, closes or belongs to, when there is one, in the `incidents` table. An
+incident has a `kind`, a `severity` (`critical`, `warning` or `info`),
+`started_at` and, once the condition ends, `ended_at`; temperature incidents
+keep their peak. The `status` of the PostgreSQL enum `notification_status`
+(`unread`, `read` or `archived`) belongs to the incident. The web page
+Notifications and the mobile device screen list active and closed incidents and
+mark them as read; archived incidents are hidden from the history but kept.
+After a restart Iron Vox resumes the open incidents instead of alerting again.
+The first start after the upgrade may send a genuine "resolved" notice for an
+incident whose condition ended while Iron Vox was not running.
 
-`GET /iron-vox/notifications?limit=50` returns `unread` and `items`.
-`PATCH /iron-vox/notifications/<id>` with `{"status":"read"}` and
-`POST /iron-vox/notifications/read-all` require the device bearer token.
+`GET /iron-vox/incidents?limit=50` returns `unread`, `active` (every open
+incident) and `history` (closed, not archived; `limit` defaults to 100, at most
+200). `PATCH /iron-vox/incidents/<id>` with `{"status":"read"}` and
+`POST /iron-vox/incidents/read-all` require the device bearer token.
 
 Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
 `GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.

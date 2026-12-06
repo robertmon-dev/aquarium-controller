@@ -436,7 +436,7 @@ The panel refuses to capture a point while the reading is still moving. That gat
 * **Enforcement:** every `debug.interlock_interval` (1 s) the loop switches off any output a rule has started to block. Switching an output off is never blocked, and its dependents go first: UV and CO2 before the return pump, the booster before the RO valve.
 * `PUT /api/debug/interlocks` with `{"enabled":false}` disables the interlocks until the next reboot; leak and float states are then only reported. Auto-off keeps working.
 * **Watchdog and restart:** the task watchdog follows the debug loop, so a stalled loop restarts the board with every output off. A failed start or an ended task restarts the board, like in `Normal`.
-* **Apps:** a Debug banner on every screen and a Debug screen and tab appear only while `run_mode` is `debug`. The lighting page, the calibration save button and the CO2 card and settings panel are locked, since Debug firmware has no routes for them. Iron Vox announces entering and leaving Debug mode on the `debug` topic, reminds every `DEBUG_REMIND_AFTER_H` hours (default 2) while it lasts, holds device-fault alerts in Debug and marks notifications raised in Debug in the history.
+* **Apps:** a Debug banner on every screen and a Debug screen and tab appear only while `run_mode` is `debug`. The lighting page, the calibration save button and the CO2 card and settings panel are locked, since Debug firmware has no routes for them. Iron Vox announces entering and leaving Debug mode on the `debug` topic, reminds every `DEBUG_REMIND_AFTER_H` hours (default 2) while it lasts, holds device-fault alerts in Debug and marks incidents raised in Debug in the history; a Debug session is an information incident and its reminders belong to it.
 
 | Method | Path | Body | Purpose |
 |---|---|---|---|
@@ -544,10 +544,21 @@ also alerts on leaks, water temperature, the CO2 pH latch and faults of the
 heaters, water circulation, float switches, automation and controller storage.
 A tripped float names the float; all four tripped at once is reported as lost
 float power instead; unreadable floats wait the usual confirmation time; a level
-sensor that contradicts its float names the sensor. Every alert is kept
-in a history that web and mobile can mark as read; the web app also shows a toast
-when a new one appears. Its settings live
-in `docker/.env` and are described in [`docker/README.md`](docker/README.md).
+sensor that contradicts its float names the sensor. Alerts are grouped into incidents: a problem opens one, its end closes it, and
+the history shows when it started and ended, how severe it was (critical,
+warning or information) and, for water temperature, its peak. Web and mobile
+list active incidents with how long they have lasted and a link to the screen
+that helps diagnose them, and the closed ones by day with a severity filter;
+both can mark incidents as read or archive them. The web app shows a toast when
+an incident opens and when it resolves. After a restart Iron Vox picks up the
+open incidents instead of alerting about them again. The first start after
+upgrading from the flat notification history may send a genuine "resolved"
+notice for an incident whose condition ended while Iron Vox was not running.
+Fault incidents carried over by the migration stay under Active until the
+controller reports its faults again, for example while it is in Debug mode or
+telemetry is missing.
+Its settings live in `docker/.env` and are described in
+[`docker/README.md`](docker/README.md).
 
 The mobile app needs two variables at bundle time:
 `EXPO_PUBLIC_IRON_VOX_URL=http://<stack-host>:8080` and, unless `app.json`
