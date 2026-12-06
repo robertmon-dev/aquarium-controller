@@ -5,6 +5,7 @@ mod lighting;
 mod monitoring;
 mod network;
 mod sensors;
+mod supervision;
 
 use anyhow::Context;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
@@ -12,27 +13,33 @@ use aquarium_core::adapters::inbound::http;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
+use aquarium_core::domain::supervision::LoopName;
+use aquarium_core::ports::outbound::Supervised;
 use std::future::Future;
 use std::net::TcpListener;
 use std::pin::Pin;
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use tracing::info;
 
 use self::co2::Co2;
 use self::control::{Heaters, Pumps, Reservoir};
 use self::lighting::{Lighting, SumpLight};
-use self::monitoring::{health_watch, Supervised};
+use self::monitoring::health_watch;
 use self::sensors::SensorBuses;
+use self::supervision::{log_last_reset, Heartbeats};
 use crate::board::Board;
 use crate::SETTINGS;
 use aquarium_controller::adapters::outbound::flood::FloodInputs;
 use aquarium_controller::infrastructure::clock::SystemClock;
+use aquarium_controller::infrastructure::reset;
 use aquarium_controller::infrastructure::system_health::EspSystemHealth;
 
 pub(super) use self::debug::run as run_debug;
 
 pub(super) async fn run(board: Board) -> anyhow::Result<()> {
+    let last_reset = reset::last_reset();
+    log_last_reset(&last_reset);
+    let heartbeats = Heartbeats::new();
     let _reserved_outputs = board.reserved.hold_low()?;
     let components = &SETTINGS.components;
     let flood_inputs = components
@@ -89,9 +96,14 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let store = Arc::new(InMemoryTelemetryStore::new());
 
     let lighting = Lighting::load(nvs_partition.clone())?;
-    let (lighting_task, _idle_rgbw) = lighting.task(board.rgbw, Arc::clone(&clock))?;
+    let (lighting_task, _idle_rgbw) = lighting.task(
+        board.rgbw,
+        Arc::clone(&clock),
+        heartbeats.heartbeat(LoopName::Lighting),
+    )?;
     let sump_light = SumpLight::new();
-    let (sump_light_task, _idle_sump_light) = sump_light.task(board.sump_light)?;
+    let (sump_light_task, _idle_sump_light) =
+        sump_light.task(board.sump_light, heartbeats.heartbeat(LoopName::SumpLight))?;
 
     let SensorBuses {
         i2c,
@@ -101,47 +113,54 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         floats,
         float_loop,
         float_feed,
-    } = sensors::buses(board.i2c, board.level_i2c)?;
+    } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
 
     let calibration = sensors::calibration(nvs_partition.clone())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
-    let (heater_task, _idle_ssr) = heaters.task(board.heaters, &store, float_feed.clone())?;
+    let (heater_task, _idle_ssr) = heaters.task(
+        board.heaters,
+        &store,
+        float_feed.clone(),
+        heartbeats.heartbeat(LoopName::Heaters),
+    )?;
     let co2 = Co2::load(nvs_partition.clone());
-    let (co2_task, _idle_co2_valve) = co2.task(board.co2, &store, Arc::clone(&clock));
+    let (co2_task, _idle_co2_valve) = co2.task(
+        board.co2,
+        &store,
+        Arc::clone(&clock),
+        heartbeats.heartbeat(LoopName::Co2),
+    );
 
     let (fill_events, fill_events_rx) = network::export_events();
     let reservoir = Reservoir::load(nvs_partition, Arc::clone(&clock), fill_events);
 
-    let flood_heartbeat = Arc::new(AtomicU32::new(0));
-    let mut supervised: Vec<Arc<dyn Supervised>> = Vec::new();
-    let mut heartbeats = Vec::new();
-    if components.flood.is_running() {
-        heartbeats.push(Arc::clone(&flood_heartbeat));
-    }
-    if heater_task.is_some() {
-        heartbeats.push(Arc::clone(&heaters.heartbeat));
-    }
-    if co2_task.is_some() {
-        heartbeats.push(Arc::clone(&co2.heartbeat));
-    }
+    let mut supervised: Vec<Arc<dyn Supervised + Send + Sync>> = Vec::new();
     if pumps.automated && relays.is_some() {
-        heartbeats.push(Arc::clone(&pumps.heartbeat));
         supervised.push(pumps.service.clone());
     }
     if reservoir.automated {
-        heartbeats.push(Arc::clone(&reservoir.heartbeat));
         supervised.push(reservoir.service.clone());
     }
-    let watchdog_task = monitoring::watchdog(board.twdt, heartbeats, supervised);
 
-    let (pump_task, idle_relays) = pumps.task(relays, &levels, float_feed.clone());
-    let (reservoir_task, _idle_barrel_relays) =
-        reservoir.task(barrel_relays, &levels, &store, &pumps, float_feed);
+    let (pump_task, idle_relays) = pumps.task(
+        relays,
+        &levels,
+        float_feed.clone(),
+        heartbeats.heartbeat(LoopName::Pumps),
+    );
+    let (reservoir_task, _idle_barrel_relays) = reservoir.task(
+        barrel_relays,
+        &levels,
+        &store,
+        &pumps,
+        float_feed,
+        heartbeats.heartbeat(LoopName::Reservoir),
+    );
     let flood_task = pumps.watch_flood(
         flood_inputs,
         idle_relays,
         reservoir.service.change_signal(),
-        flood_heartbeat,
+        heartbeats.heartbeat(LoopName::Flood),
     );
     let analog = i2c.and_then(sensors::analog);
     let collector = if components.telemetry.is_initialized() {
@@ -150,7 +169,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                 TelemetrySources {
                     temperature,
                     clock: Arc::clone(&clock),
-                    health: EspSystemHealth,
+                    health: EspSystemHealth::new(last_reset, heartbeats.slot()),
                     lighting: Arc::clone(&lighting.service),
                     levels: Arc::clone(&levels),
                     analog,
@@ -191,6 +210,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let telemetry_loop = match (collector, components.telemetry.is_running()) {
         (Some(collector), true) => Some(sensors::sensor_task(
             collector,
+            heartbeats.heartbeat(LoopName::Telemetry),
             Arc::clone(&lighting.republish),
             Arc::clone(&sump_light.republish),
             Arc::clone(&heaters.republish),
@@ -238,10 +258,10 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
 
     let health_loop = components.health.is_running().then(|| health_watch("main"));
 
+    heartbeats.spawn(board.twdt, supervised);
     tokio::join!(
         optional(lighting_task),
         optional(sump_light_task),
-        optional(watchdog_task),
         optional(telemetry_loop),
         optional(level_loop),
         optional(float_loop),

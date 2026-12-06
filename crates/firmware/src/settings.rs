@@ -78,6 +78,7 @@ pub struct Settings {
     pub reservoir: ReservoirControlSettings,
     pub lighting: LightingSettings,
     pub debug: DebugSettings,
+    pub watchdog: WatchdogSettings,
     pub co2: Co2ControlSettings,
 }
 
@@ -181,6 +182,16 @@ pub struct DebugSettings {
     pub output_limit: Duration,
     pub heater_limit: Duration,
     pub interlock_interval: Duration,
+}
+
+#[derive(Debug)]
+pub struct WatchdogSettings {
+    pub check: Duration,
+    pub timeout: Duration,
+    pub fast_budget: Duration,
+    pub telemetry_budget: Duration,
+    pub sump_light_beat: Duration,
+    pub stack_size: usize,
 }
 
 impl Settings {
@@ -296,6 +307,14 @@ impl Settings {
                 output_limit: Duration::from_secs(600),
                 heater_limit: Duration::from_secs(120),
                 interlock_interval: Duration::from_secs(1),
+            },
+            watchdog: WatchdogSettings {
+                check: Duration::from_secs(2),
+                timeout: Duration::from_secs(10),
+                fast_budget: Duration::from_secs(2),
+                telemetry_budget: Duration::from_secs(10),
+                sump_light_beat: Duration::from_secs(10),
+                stack_size: 16 * 1024,
             },
             co2: Co2ControlSettings {
                 contact: Contact::NormallyOpen,

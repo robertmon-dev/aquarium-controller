@@ -1,5 +1,4 @@
 use std::future::Future;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +18,7 @@ use aquarium_controller::infrastructure::clock::SystemClock;
 use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemoryWaterLevelStore};
 use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
 use aquarium_core::application::heater::HeaterInputs;
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::FloatFeed;
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
@@ -36,11 +36,12 @@ use tracing::{error, info};
 use crate::board::HeaterPins;
 use crate::SETTINGS;
 
+pub(super) const FLOOD_POLL: Duration = Duration::from_millis(100);
+
 pub(super) struct Control<S> {
     pub service: Arc<S>,
     pub automated: bool,
     pub republish: Arc<Notify>,
-    pub heartbeat: Arc<AtomicU32>,
 }
 
 impl<S> Control<S> {
@@ -49,7 +50,6 @@ impl<S> Control<S> {
             service: Arc::new(service),
             automated,
             republish: Arc::new(Notify::new()),
-            heartbeat: Arc::new(AtomicU32::new(0)),
         }
     }
 }
@@ -73,6 +73,7 @@ impl Heaters {
         pins: HeaterPins,
         store: &InMemoryTelemetryStore,
         floats: FloatFeed,
+        heartbeat: Heartbeat,
     ) -> anyhow::Result<(
         Option<impl Future<Output = ()>>,
         Option<SsrOutputs<'static>>,
@@ -98,7 +99,7 @@ impl Heaters {
                         self.service.change_signal(),
                         Arc::clone(&self.republish),
                         SETTINGS.heaters.watchdog,
-                        Arc::clone(&self.heartbeat),
+                        heartbeat,
                     )),
                     None,
                 )
@@ -157,6 +158,7 @@ impl Pumps {
         relays: Option<RelayOutputs<'static>>,
         levels: &InMemoryWaterLevelStore,
         floats: FloatFeed,
+        heartbeat: Heartbeat,
     ) -> (
         Option<impl Future<Output = ()>>,
         Option<RelayOutputs<'static>>,
@@ -176,7 +178,7 @@ impl Pumps {
                         self.service.change_signal(),
                         Arc::clone(&self.republish),
                         SETTINGS.pumps.timing,
-                        Arc::clone(&self.heartbeat),
+                        heartbeat,
                     )),
                     None,
                 )
@@ -194,7 +196,7 @@ impl Pumps {
         flood_inputs: Option<FloodInputs<'_>>,
         idle_relays: Option<RelayOutputs<'_>>,
         reservoir_changed: Arc<Notify>,
-        flood_heartbeat: Arc<AtomicU32>,
+        heartbeat: Heartbeat,
     ) {
         let components = &SETTINGS.components;
         let pumps = &self.service;
@@ -205,7 +207,7 @@ impl Pumps {
         }
         let mut previous = None;
         loop {
-            flood_heartbeat.fetch_add(1, Ordering::Relaxed);
+            heartbeat.beat();
             if let Some(inputs) = flood_inputs
                 .as_ref()
                 .filter(|_| components.flood.is_running())
@@ -228,7 +230,7 @@ impl Pumps {
                 reservoir_changed.notify_one();
                 previous = Some(status);
             }
-            sleep(Duration::from_millis(100)).await;
+            sleep(FLOOD_POLL).await;
         }
     }
 }
@@ -270,6 +272,7 @@ impl Reservoir {
         store: &InMemoryTelemetryStore,
         pumps: &Pumps,
         floats: FloatFeed,
+        heartbeat: Heartbeat,
     ) -> (
         Option<impl Future<Output = ()>>,
         Option<ReservoirRelayOutputs<'static>>,
@@ -292,7 +295,7 @@ impl Reservoir {
                         self.service.change_signal(),
                         Arc::clone(&self.republish),
                         SETTINGS.reservoir.timing,
-                        Arc::clone(&self.heartbeat),
+                        heartbeat,
                     )),
                     None,
                 )
