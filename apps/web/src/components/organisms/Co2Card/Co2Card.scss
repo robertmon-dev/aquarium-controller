@@ -4,6 +4,10 @@
   gap: 1rem;
   margin-top: 0.75rem;
 
+  &__notice {
+    margin-top: 0.75rem;
+  }
+
   &__group {
     display: flex;
     flex-direction: column;

@@ -24,7 +24,12 @@ export function Co2Card({
   const t = useT();
 
   if (locked)
-    return <Co2LockedCard metrics={co2Readings(co2View(metrics, null), t)} />;
+    return (
+      <Co2LockedCard
+        metrics={co2Readings(co2View(metrics, null), t)}
+        dotOnly
+      />
+    );
 
   return <Co2CardContent transport={transport} metrics={metrics} />;
 }

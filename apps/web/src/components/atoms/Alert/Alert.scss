@@ -74,6 +74,16 @@
     }
   }
 
+  &--compact {
+    gap: $spacing-sm;
+    padding: $spacing-xs $spacing-sm;
+    min-height: 0;
+
+    .alert__body {
+      padding: 0;
+    }
+  }
+
   &--info {
     background-color: color.change($tn-blue, $alpha: 0.1);
     border-color: color.change($tn-blue, $alpha: 0.2);

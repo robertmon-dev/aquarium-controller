@@ -15,6 +15,7 @@
 
   &__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 0.4rem;
     margin: 0.75rem 0 1rem;
@@ -31,5 +32,10 @@
   &__unit {
     font-size: 1.1rem;
     color: $text-muted;
+  }
+
+  &__aside {
+    margin-left: auto;
+    align-self: center;
   }
 }

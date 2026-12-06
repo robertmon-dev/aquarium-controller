@@ -188,4 +188,19 @@ describe("TelemetryDashboard", () => {
 
     expect(await screen.findByText("flooded: under sump")).toBeTruthy();
   });
+
+  it("shows tile statuses as dots with the label in a tooltip and a legend next to the temperature", async () => {
+    const { container } = renderDashboard(
+      snapshot({ flood: { probes: { reservoir: true, sump: false }, latched: true } }),
+    );
+
+    const label = await screen.findByText("flooded: under barrel");
+    const dot = label.closest(".status--dot-only");
+    expect(dot?.getAttribute("data-tooltip")).toBe("flooded: under barrel");
+    expect(dot?.getAttribute("tabindex")).toBe("0");
+    expect(container.querySelector(".metric-grid .status-label")).toBeNull();
+
+    const legend = screen.getByRole("list", { name: "status legend" });
+    expect(legend.textContent).toBe("workingneeds attentionoff or no data");
+  });
 });

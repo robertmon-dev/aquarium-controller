@@ -1,4 +1,9 @@
-import { useResetFlood, useTelemetry, type Transport } from "@aquarium/api-client";
+import {
+  useResetFlood,
+  useTelemetry,
+  type TankTelemetryDto,
+  type Transport,
+} from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { Alert, Button } from "@/components/atoms";
 import { canResetFlood, isDebugMode } from "@aquarium/view-model";
@@ -47,15 +52,29 @@ function DashboardContent({ transport }: { transport: Transport }) {
           ) : null}
         </>
       ) : null}
-      {data ? (
-        <TelemetryDashboard snapshot={data}>
-          <Co2Card
-            transport={transport}
-            metrics={data.co2}
-            locked={isDebugMode(data)}
-          />
-        </TelemetryDashboard>
-      ) : null}
+      {data ? <Telemetry transport={transport} snapshot={data} /> : null}
     </>
+  );
+}
+
+function Telemetry({
+  transport,
+  snapshot,
+}: {
+  transport: Transport;
+  snapshot: TankTelemetryDto;
+}) {
+  if (isDebugMode(snapshot))
+    return (
+      <TelemetryDashboard
+        snapshot={snapshot}
+        tiles={<Co2Card transport={transport} metrics={snapshot.co2} locked />}
+      />
+    );
+
+  return (
+    <TelemetryDashboard snapshot={snapshot}>
+      <Co2Card transport={transport} metrics={snapshot.co2} />
+    </TelemetryDashboard>
   );
 }

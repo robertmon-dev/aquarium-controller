@@ -15,16 +15,23 @@ import {
   waterLevelCard,
 } from "@aquarium/view-model";
 import { Alert } from "@/components/atoms";
-import { MetricCard, MetricGrid, WaterLevelGrid } from "@/components/molecules";
+import {
+  MetricCard,
+  MetricGrid,
+  StatusLegend,
+  WaterLevelGrid,
+} from "@/components/molecules";
 import type { ReactNode } from "react";
 import { HeroCard } from "./HeroCard";
 import "./TelemetryDashboard.scss";
 
 export function TelemetryDashboard({
   snapshot,
+  tiles,
   children,
 }: {
   snapshot: TankTelemetryDto;
+  tiles?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -63,13 +70,14 @@ export function TelemetryDashboard({
         </Alert>
       )}
 
-      <HeroCard card={temperatureCard(snapshot, t)} />
+      <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
       <MetricGrid>
         <MetricCard
           title={levels.title}
           status={levels.status}
           statusLabel={levels.statusLabel}
+          dotOnly
         >
           <WaterLevelGrid chips={levels.chips} />
         </MetricCard>
@@ -81,8 +89,11 @@ export function TelemetryDashboard({
             status={card.status}
             statusLabel={card.statusLabel}
             metrics={card.metrics}
+            dotOnly
           />
         ))}
+
+        {tiles}
       </MetricGrid>
 
       {children ? (
