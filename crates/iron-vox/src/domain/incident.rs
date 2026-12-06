@@ -27,6 +27,7 @@ pub enum IncidentKind {
     BarrelFault,
     Co2ValveFault,
     StorageFault,
+    TemperatureProbeLost,
     Debug,
 }
 
@@ -71,6 +72,7 @@ impl IncidentKind {
             Self::BarrelFault => "barrel_fault",
             Self::Co2ValveFault => "co2_valve_fault",
             Self::StorageFault => "storage_fault",
+            Self::TemperatureProbeLost => "temperature_probe_lost",
             Self::Debug => "debug",
         }
     }
@@ -97,6 +99,7 @@ impl IncidentKind {
             Notice::BarrelFault => Some(Self::BarrelFault),
             Notice::Co2ValveFault => Some(Self::Co2ValveFault),
             Notice::StorageFault => Some(Self::StorageFault),
+            Notice::TemperatureProbeLost => Some(Self::TemperatureProbeLost),
             Notice::DebugEntered => Some(Self::Debug),
             Notice::TelemetryRestored
             | Notice::LeakCleared
@@ -124,6 +127,7 @@ impl IncidentKind {
             Self::BarrelFault => Some(Notice::BarrelFault),
             Self::Co2ValveFault => Some(Notice::Co2ValveFault),
             Self::StorageFault => Some(Notice::StorageFault),
+            Self::TemperatureProbeLost => Some(Notice::TemperatureProbeLost),
             Self::TelemetryMissing
             | Self::Leak
             | Self::TemperatureHigh
@@ -154,7 +158,8 @@ impl IncidentKind {
             | Self::FloatsUnavailable
             | Self::FloatSensorMismatch
             | Self::BarrelFault
-            | Self::StorageFault => Severity::Warning,
+            | Self::StorageFault
+            | Self::TemperatureProbeLost => Severity::Warning,
             Self::Debug => Severity::Info,
         }
     }
@@ -225,6 +230,7 @@ impl Notice {
             | Self::BarrelFault
             | Self::Co2ValveFault
             | Self::StorageFault
+            | Self::TemperatureProbeLost
             | Self::DebugEntered => IncidentKind::opened_by(self).map_or(Effect::None, |kind| {
                 Effect::Open(IncidentKey { kind, subject })
             }),

@@ -157,6 +157,18 @@ fn messages_name_what_they_are_about() {
         "Heaters are working again."
     );
     assert_eq!(
+        message(Notice::TemperatureProbeLost, "tank"),
+        "The tank temperature probe is not responding."
+    );
+    assert_eq!(
+        message(Notice::TemperatureProbeLost, "sump"),
+        "The sump temperature probe is not responding."
+    );
+    assert_eq!(
+        message(Notice::TemperatureProbeLost, ""),
+        "Neither temperature probe is responding (1-Wire bus)."
+    );
+    assert_eq!(
         message(Notice::StorageFault, "heat_rec"),
         "Controller storage record heat_rec cannot be used."
     );

@@ -67,7 +67,29 @@ fn severity_follows_the_toast_tones() {
         IncidentKind::HeaterSensorFault.severity(),
         Severity::Warning
     );
+    assert_eq!(
+        IncidentKind::TemperatureProbeLost.severity(),
+        Severity::Warning
+    );
     assert_eq!(IncidentKind::Debug.severity(), Severity::Info);
+}
+
+#[test]
+fn a_lost_temperature_probe_opens_its_own_incident() {
+    assert_eq!(
+        Notice::TemperatureProbeLost.effect(Subject::new("tank")),
+        Effect::Open(key(IncidentKind::TemperatureProbeLost, "tank"))
+    );
+    assert_eq!(
+        IncidentKind::TemperatureProbeLost.as_str(),
+        "temperature_probe_lost"
+    );
+    assert_eq!(Notice::TemperatureProbeLost.topic(), Topic::Temperature);
+    assert!(Notice::TemperatureProbeLost.waits_to_be_sure());
+    assert_eq!(
+        Notice::TemperatureProbeLost.title(),
+        "temperature probe not responding"
+    );
 }
 
 #[test]
@@ -107,6 +129,7 @@ fn every_fault_kind_round_trips_through_its_notice() {
         IncidentKind::BarrelFault,
         IncidentKind::Co2ValveFault,
         IncidentKind::StorageFault,
+        IncidentKind::TemperatureProbeLost,
     ];
     for kind in kinds {
         let notice = kind.fault_notice().unwrap();
@@ -530,9 +553,10 @@ fn incident_kind_names_match_their_serialised_form() {
         IncidentKind::BarrelFault,
         IncidentKind::Co2ValveFault,
         IncidentKind::StorageFault,
+        IncidentKind::TemperatureProbeLost,
         IncidentKind::Debug,
     ];
-    assert_eq!(kinds.len(), 21);
+    assert_eq!(kinds.len(), 22);
     for kind in kinds {
         assert_eq!(serde_json::to_value(kind).unwrap(), kind.as_str());
     }

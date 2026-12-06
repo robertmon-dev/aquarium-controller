@@ -6,7 +6,7 @@ use crate::domain::{Notice, Topic};
 fn payload(leak: bool, flood_latched: Option<bool>) -> String {
     let mut body = json!({
         "system_health": {"uptime_seconds": 42, "free_heap_kb": 100},
-        "temperature": {"tank_celsius": 26.5, "sump_celsius": null, "sensors_healthy": true},
+        "temperature": {"tank_celsius": 26.5, "sump_celsius": null, "sensors_healthy": false, "available": false},
         "co2": {"solenoid_open": false, "ph_latched": true},
         "leak_detected": leak,
     });
@@ -121,7 +121,118 @@ fn names_the_heater_and_ignores_a_disabled_one() {
 
 #[test]
 fn older_controllers_without_those_fields_report_no_faults() {
-    assert!(faults_of(payload(false, None)).is_empty());
+    let raw = json!({
+        "system_health": {"uptime_seconds": 42},
+        "temperature": {"tank_celsius": 26.5, "sump_celsius": 26.4, "sensors_healthy": true},
+        "co2": {"ph_latched": false},
+        "leak_detected": false,
+    })
+    .to_string();
+    assert!(faults_of(raw).is_empty());
+}
+
+fn probes(tank: Option<f64>, sump: Option<f64>, available: Option<bool>) -> serde_json::Value {
+    let mut temperature = json!({"tank_celsius": tank, "sump_celsius": sump});
+    if let Some(available) = available {
+        temperature["available"] = json!(available);
+    }
+    json!({
+        "system_health": {"uptime_seconds": 42},
+        "temperature": temperature,
+        "heaters": {
+            "tank": {"fault": "sensor_fault"},
+            "sump": {"fault": "sensor_fault"},
+        },
+        "co2": {"ph_latched": false},
+        "leak_detected": false,
+    })
+}
+
+fn probe_faults(body: serde_json::Value) -> Vec<(Notice, String)> {
+    faults_of(body.to_string())
+        .into_iter()
+        .filter(|(notice, _)| *notice == Notice::TemperatureProbeLost)
+        .collect()
+}
+
+fn lost(subject: &str) -> Vec<(Notice, String)> {
+    vec![(Notice::TemperatureProbeLost, subject.to_owned())]
+}
+
+#[test]
+fn a_probe_without_a_reading_is_named() {
+    assert_eq!(
+        probe_faults(probes(None, Some(26.4), Some(true))),
+        lost("tank")
+    );
+    assert_eq!(
+        probe_faults(probes(Some(26.5), None, Some(true))),
+        lost("sump")
+    );
+}
+
+#[test]
+fn both_probes_missing_is_the_bus() {
+    assert_eq!(probe_faults(probes(None, None, Some(true))), lost(""));
+}
+
+#[test]
+fn disabled_probes_report_nothing() {
+    assert!(probe_faults(probes(None, None, Some(false))).is_empty());
+    assert!(probe_faults(probes(Some(26.5), Some(26.4), Some(true))).is_empty());
+}
+
+#[test]
+fn telemetry_without_the_available_field_assumes_probes_are_enabled() {
+    assert_eq!(probe_faults(probes(None, None, None)), lost(""));
+}
+
+#[test]
+fn a_lost_probe_hides_the_heater_sensor_fault_of_its_zone() {
+    let heater_faults = |body| -> Vec<(Notice, String)> {
+        faults_of(body)
+            .into_iter()
+            .filter(|(notice, _)| *notice == Notice::HeaterSensorFault)
+            .collect()
+    };
+    let sensor = |subject: &str| vec![(Notice::HeaterSensorFault, subject.to_owned())];
+    assert_eq!(
+        heater_faults(probes(None, Some(26.4), Some(true)).to_string()),
+        sensor("sump")
+    );
+    assert_eq!(
+        heater_faults(probes(Some(26.5), None, Some(true)).to_string()),
+        sensor("tank")
+    );
+    assert!(heater_faults(probes(None, None, Some(true)).to_string()).is_empty());
+    assert_eq!(
+        heater_faults(probes(Some(26.5), Some(26.4), Some(true)).to_string()),
+        [sensor("tank"), sensor("sump")].concat()
+    );
+}
+
+#[test]
+fn disabled_probes_still_report_the_heater_sensor_fault() {
+    let heater_faults: Vec<_> = faults_of(probes(None, None, Some(false)).to_string())
+        .into_iter()
+        .filter(|(notice, _)| *notice == Notice::HeaterSensorFault)
+        .collect();
+    assert_eq!(
+        heater_faults,
+        [
+            (Notice::HeaterSensorFault, "tank".to_owned()),
+            (Notice::HeaterSensorFault, "sump".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_lost_probe_does_not_hide_the_probe_divergence() {
+    let mut body = probes(None, Some(26.4), Some(true));
+    body["heaters"]["tank"]["fault"] = json!("probe_divergence");
+    let faults = faults_of(body.to_string());
+    assert!(faults.contains(&(Notice::HeaterProbeDivergence, String::new())));
+    assert!(faults.contains(&(Notice::TemperatureProbeLost, "tank".to_owned())));
 }
 
 fn debug_of(payload: &serde_json::Value) -> bool {

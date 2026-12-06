@@ -60,7 +60,8 @@ impl Alarms {
                 | IncidentKind::FloatSensorMismatch
                 | IncidentKind::BarrelFault
                 | IncidentKind::Co2ValveFault
-                | IncidentKind::StorageFault => {
+                | IncidentKind::StorageFault
+                | IncidentKind::TemperatureProbeLost => {
                     if let Some(notice) = kind.fault_notice() {
                         self.faults.resume(Fault {
                             notice,
