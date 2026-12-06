@@ -217,6 +217,7 @@ impl TankTelemetryDto {
                 tank_celsius: None,
                 sump_celsius: None,
                 sensors_healthy: false,
+                available: true,
             },
             filtration: FiltrationMetricsDto {
                 flow_rate_lph: None,
@@ -269,6 +270,10 @@ pub struct TemperatureMetricsDto {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub sump_celsius: Option<f32>,
     pub sensors_healthy: bool,
+
+    #[serde(default = "assumed_available")]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
