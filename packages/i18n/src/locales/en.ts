@@ -554,6 +554,12 @@ export const en = {
   },
 
   cards: {
+    legend: {
+      title: "status legend",
+      ok: "working",
+      degraded: "needs attention",
+      off: "off or no data",
+    },
     temperature: {
       title: "temperature",
       target: "target",

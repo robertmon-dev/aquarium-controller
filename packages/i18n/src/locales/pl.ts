@@ -558,6 +558,12 @@ export const pl: DeepString<typeof en> = {
   },
 
   cards: {
+    legend: {
+      title: "legenda statusów",
+      ok: "sprawne",
+      degraded: "wymaga uwagi",
+      off: "wyłączone lub brak danych",
+    },
     temperature: {
       title: "temperatura",
       target: "docelowa",
