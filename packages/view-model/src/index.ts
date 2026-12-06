@@ -153,7 +153,18 @@ export type {
 } from "./co2-settings-form";
 export { useCo2Control } from "./use-co2-control";
 export type { Co2Control } from "./use-co2-control";
-export { notificationTime, notificationTitle } from "./notification-inbox";
+export {
+  activeDetail,
+  diagnosticsTarget,
+  filterBySeverity,
+  groupByDay,
+  historyDetail,
+  incidentTitle,
+  lastingSince,
+  type DiagnosticsTarget,
+  type SeverityFilter,
+} from "./incidents";
+export { useNowS } from "./use-now";
 export {
   blockerLabel,
   canSwitch,
