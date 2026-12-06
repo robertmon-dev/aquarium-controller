@@ -16,6 +16,7 @@ import {
   tdsCard,
   temperatureCard,
   waterLevelCard,
+  watchdogCard,
 } from "@aquarium/view-model";
 import { useT } from "@/i18n/use-locale";
 import { HeroCard } from "./HeroCard";
@@ -41,6 +42,7 @@ export const TelemetryDashboard = ({
     floodCard(snapshot, t),
     lightingCard(snapshot, t),
     systemCard(snapshot, t),
+    watchdogCard(snapshot, t),
   ].filter((card) => card !== null);
 
   return (
