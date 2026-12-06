@@ -22,7 +22,7 @@ pub use hw::InfluxWriter;
 mod hw {
     use std::time::Duration;
 
-    use esp_idf_hal::task::thread::ThreadSpawnConfiguration;
+    use esp_idf_hal::task::thread::{MallocCap, ThreadSpawnConfiguration};
     use esp_idf_svc::http::client::{Configuration, EspHttpConnection};
     use esp_idf_svc::http::Method;
     use esp_idf_svc::sys::esp_crt_bundle_attach;
@@ -62,12 +62,14 @@ mod hw {
 
             ThreadSpawnConfiguration {
                 name: Some(c"influx"),
-                stack_size: settings.worker_stack_size,
+                stack_alloc_caps: MallocCap::Spiram | MallocCap::Cap8bit,
                 ..Default::default()
             }
             .set()?;
 
-            std::thread::Builder::new().spawn(move || worker(config, rx))?;
+            std::thread::Builder::new()
+                .stack_size(settings.worker_stack_size)
+                .spawn(move || worker(config, rx))?;
 
             ThreadSpawnConfiguration::default().set()?;
 
