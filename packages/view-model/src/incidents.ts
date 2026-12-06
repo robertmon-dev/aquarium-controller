@@ -149,6 +149,7 @@ const DIAGNOSTICS: Record<IncidentKind, DiagnosticsTarget> = {
   debug: "debug",
   temperature_high: "history",
   temperature_low: "history",
+  temperature_probe_lost: "history",
   heater_probe_divergence: "history",
   heater_sensor_fault: "history",
   heater_over_temperature: "history",

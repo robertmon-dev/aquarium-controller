@@ -49,6 +49,15 @@ describe("incidents", () => {
     expect(
       incidentTitle(incident({ kind: "debug", run_mode: "debug" }), t),
     ).toBe("Tryb Debug");
+    expect(
+      incidentTitle(
+        incident({ kind: "temperature_probe_lost", subject: "tank" }),
+        t,
+      ),
+    ).toBe("Brak odczytu sond temperatury · zbiornik");
+    expect(
+      incidentTitle(incident({ kind: "temperature_probe_lost" }), t),
+    ).toBe("Brak odczytu sond temperatury");
   });
 
   it("translates known subjects and keeps unknown ones as they are", () => {
@@ -174,6 +183,7 @@ describe("incidents", () => {
     expect(diagnosticsTarget("telemetry_missing")).toBe("settings");
     expect(diagnosticsTarget("temperature_high")).toBe("history");
     expect(diagnosticsTarget("heater_sensor_fault")).toBe("history");
+    expect(diagnosticsTarget("temperature_probe_lost")).toBe("history");
     expect(diagnosticsTarget("float_tripped")).toBe("dashboard");
     expect(diagnosticsTarget("debug")).toBe("debug");
     expect(diagnosticsTarget("leak")).toBe("dashboard");
