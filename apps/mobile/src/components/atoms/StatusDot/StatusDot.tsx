@@ -9,7 +9,11 @@ export const StatusDot = ({ tone, label }: StatusDotProps): ReactNode => {
   return (
     <View style={cardStyles.status}>
       <View style={statusDotStyle(tone)} />
-      {label ? <Text style={statusLabelStyle(tone)}>{label}</Text> : null}
+      {label ? (
+        <Text numberOfLines={1} style={statusLabelStyle(tone)}>
+          {label}
+        </Text>
+      ) : null}
     </View>
   );
 };
