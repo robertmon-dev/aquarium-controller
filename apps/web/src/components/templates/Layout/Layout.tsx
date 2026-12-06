@@ -1,5 +1,5 @@
 import { useT } from "@aquarium/i18n/use-locale";
-import { useNotificationInbox } from "@aquarium/api-client";
+import { useIncidents } from "@aquarium/api-client";
 import {
   streamBadge,
   useDebugMode,
@@ -23,7 +23,7 @@ import { LanguageSwitcher } from "@/components/molecules/LanguageSwitcher/Langua
 import { Sidebar } from "@/components/organisms/SideBar/SideBar";
 import { useDevice } from "@/providers/AppProviders";
 import { navItems } from "./nav-items";
-import { useNotificationToasts } from "./use-notification-toasts";
+import { useIncidentToasts } from "./use-incident-toasts";
 import "./Layout.scss";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -42,9 +42,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const stream = useTelemetryStream(transport);
   const badge = streamBadge(stream.status, t);
   const debug = useDebugMode(transport);
-  const inbox = useNotificationInbox("").data;
-  useNotificationToasts(inbox);
-  const unread = inbox?.unread ?? 0;
+  const incidents = useIncidents("").data;
+  useIncidentToasts(incidents);
+  const unread = incidents?.unread ?? 0;
 
   return (
     <div className="layout">
