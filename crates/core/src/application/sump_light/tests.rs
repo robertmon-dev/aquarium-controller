@@ -5,6 +5,8 @@ use tokio::sync::Notify;
 use tokio::task::LocalSet;
 
 use super::{sump_light_loop, SumpLightService};
+use crate::application::supervision::BeatProbe;
+use crate::domain::supervision::LoopName;
 use crate::ports::inbound::SumpLightControl;
 use crate::ports::outbound::SumpLightOutputs;
 
@@ -45,7 +47,29 @@ fn spawn(service: &Arc<SumpLightService>, pin: &Pin, republish: &Arc<Notify>) {
         Arc::clone(service),
         pin.clone(),
         Arc::clone(republish),
+        BeatProbe::heartbeat(LoopName::SumpLight).0,
+        Duration::from_secs(10),
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_loop_beats_without_any_change() {
+    LocalSet::new()
+        .run_until(async {
+            let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::SumpLight);
+            tokio::task::spawn_local(sump_light_loop(
+                Arc::new(SumpLightService::new()),
+                Pin::default(),
+                Arc::new(Notify::new()),
+                heartbeat,
+                Duration::from_secs(10),
+            ));
+
+            tokio::time::sleep(Duration::from_secs(35)).await;
+
+            assert!(probe.count() >= 4, "beats: {}", probe.count());
+        })
+        .await;
 }
 
 #[test]

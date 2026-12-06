@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,6 +6,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 
 use super::{Co2Controller, Co2Observation};
 use crate::application::sleep_until_some;
+use crate::application::supervision::Heartbeat;
 use crate::domain::co2::{plausible_ph, Co2Conditions, LocalTime};
 use crate::domain::metrics::TankTelemetryDto;
 use crate::ports::outbound::{Clock, Co2Persistence, Co2Valve, PhSample};
@@ -27,7 +27,7 @@ pub async fn co2_loop<V, P, C>(
     timing: Co2Timing,
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: Heartbeat,
 ) where
     V: Co2Valve,
     P: Co2Persistence,
@@ -44,7 +44,7 @@ pub async fn co2_loop<V, P, C>(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
-        heartbeat.fetch_add(1, Ordering::Relaxed);
+        heartbeat.beat();
 
         let now = Instant::now();
         let snapshot_valid_until = received_at.map(|at| at + timing.snapshot_stale);

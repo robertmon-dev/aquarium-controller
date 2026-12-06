@@ -6,13 +6,13 @@ use divergence::DivergenceWatch;
 use super::floats::FloatFeed;
 use super::sleep_until_some;
 use super::stored_record::StoredRecord;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::{watch, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 
+use crate::application::supervision::Heartbeat;
 use crate::domain::floats::{FloatConditions, SumpMinHold};
 use crate::domain::heater::{
     decide, validate_override, Decision, HeaterFault, HeaterId, HeaterMode, HeaterSettings,
@@ -462,7 +462,7 @@ pub async fn probe_heaters(outputs: &mut impl HeaterOutputs, period: Duration) -
     }
 }
 
-const OUTPUT_RETRY: Duration = Duration::from_secs(1);
+pub const OUTPUT_RETRY: Duration = Duration::from_secs(1);
 
 pub struct HeaterInputs {
     pub temperatures: watch::Receiver<Option<TemperatureSample>>,
@@ -476,7 +476,7 @@ pub async fn heater_loop<O, P>(
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
     watchdog: Duration,
-    heartbeat: Arc<AtomicU32>,
+    heartbeat: Heartbeat,
 ) where
     O: HeaterOutputs,
     P: HeaterPersistence,
@@ -488,7 +488,7 @@ pub async fn heater_loop<O, P>(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
-        heartbeat.fetch_add(1, Ordering::Relaxed);
+        heartbeat.beat();
 
         let announce_at = [stale_at, controller.service.next_override_expiry()]
             .into_iter()

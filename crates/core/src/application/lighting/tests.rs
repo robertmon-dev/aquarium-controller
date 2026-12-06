@@ -7,12 +7,14 @@ use tokio::time::timeout;
 
 use super::{lighting_loop, LightingService};
 use crate::adapters::outbound::memory::VolatileLightingStore;
+use crate::application::supervision::{BeatProbe, Heartbeat};
 use crate::domain::cron::CivilTime;
 use crate::domain::lighting::{
     ChannelLevels, LightingPalette, LightingPalettePatch, LightingTarget,
 };
 use crate::domain::metrics::LightingProfile;
 use crate::domain::storage::{RecordFault, StorageFault};
+use crate::domain::supervision::LoopName;
 use crate::ports::inbound::{LightingControl, LightingOverrideError, LightingPaletteError};
 use crate::ports::outbound::{
     Clock, LightingOutputs, LightingPersistence, LightingStatusSource, RecordError,
@@ -235,13 +237,47 @@ fn spawn(
     outputs: &RecordingOutputs,
     republish: &Arc<Notify>,
 ) {
+    spawn_beating(
+        service,
+        outputs,
+        republish,
+        BeatProbe::heartbeat(LoopName::Lighting).0,
+    );
+}
+
+fn spawn_beating(
+    service: &Arc<LightingService<VolatileLightingStore>>,
+    outputs: &RecordingOutputs,
+    republish: &Arc<Notify>,
+    heartbeat: Heartbeat,
+) {
     tokio::task::spawn_local(lighting_loop(
         NoonInJune,
         Arc::clone(service),
         outputs.clone(),
         Arc::clone(republish),
         Duration::from_secs(30),
+        heartbeat,
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_loop_beats_every_pass() {
+    LocalSet::new()
+        .run_until(async {
+            let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Lighting);
+            spawn_beating(
+                &service(),
+                &RecordingOutputs::default(),
+                &Arc::new(Notify::new()),
+                heartbeat,
+            );
+
+            tokio::time::sleep(Duration::from_secs(95)).await;
+
+            assert!(probe.count() >= 4, "beats: {}", probe.count());
+        })
+        .await;
 }
 
 #[tokio::test(start_paused = true)]

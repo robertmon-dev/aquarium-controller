@@ -1,4 +1,3 @@
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,10 +10,12 @@ use crate::application::reservoir::fixtures::*;
 use crate::application::reservoir::{
     reservoir_loop, ReservoirController, ReservoirService, ReservoirTiming,
 };
+use crate::application::supervision::{BeatProbe, Heartbeat};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{
     FillPhase, FillResult, OverrideTarget, ReservoirBlocker, ReservoirChannel, ReservoirSettings,
 };
+use crate::domain::supervision::LoopName;
 use crate::ports::inbound::ReservoirControl;
 use crate::ports::outbound::{LevelSample, TdsSample, WaterChangeActivity};
 
@@ -40,6 +41,18 @@ struct Loop {
 }
 
 fn spawn(settings: ReservoirSettings, timing: ReservoirTiming) -> Loop {
+    spawn_beating(
+        settings,
+        timing,
+        BeatProbe::heartbeat(LoopName::Reservoir).0,
+    )
+}
+
+fn spawn_beating(
+    settings: ReservoirSettings,
+    timing: ReservoirTiming,
+    heartbeat: Heartbeat,
+) -> Loop {
     let service = Arc::new(ReservoirService::new(
         settings,
         Arc::<FlakyStore>::default(),
@@ -62,7 +75,7 @@ fn spawn(settings: ReservoirSettings, timing: ReservoirTiming) -> Loop {
         service.change_signal(),
         Arc::clone(&republish),
         timing,
-        Arc::new(AtomicU32::new(0)),
+        heartbeat,
     ));
 
     Loop {
@@ -94,6 +107,20 @@ async fn mixer_on(service: &Service, relays: &Relays) {
         .expect("mixer on");
     tokio::time::sleep(Duration::from_millis(10)).await;
     assert!(relays.pin(ReservoirChannel::Mixer));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_loop_beats_every_tick() {
+    LocalSet::new()
+        .run_until(async {
+            let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Reservoir);
+            let _rig = spawn_beating(RO_ONLY, TIMING, heartbeat);
+
+            tokio::time::sleep(Duration::from_millis(3500)).await;
+
+            assert!(probe.count() >= 4, "beats: {}", probe.count());
+        })
+        .await;
 }
 
 #[tokio::test(start_paused = true)]

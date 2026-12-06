@@ -1,7 +1,8 @@
 mod model;
 pub use model::{Barrel, BarrelLayout};
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use tokio::time::Instant;
 use aquarium_core::adapters::outbound::memory::{
     InMemoryTelemetryStore, InMemoryWaterLevelStore, VolatileReservoirStore,
 };
+use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
     reservoir_loop, ReservoirController, ReservoirService, ReservoirTiming,
 };
@@ -21,6 +23,7 @@ use aquarium_core::domain::reservoir::{
     FillRecord, ReservoirChannel, ReservoirSettings, ReservoirStatus,
 };
 
+use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::inbound::ReservoirControl;
 use aquarium_core::ports::outbound::{
     Clock, LeakSource, ReservoirOutputs, TdsSample, TdsSampleSink, WaterChangeActivity,
@@ -192,7 +195,7 @@ impl BarrelSim {
             self.service.change_signal(),
             Arc::new(Notify::new()),
             TIMING,
-            Arc::new(AtomicU32::new(0)),
+            Heartbeat::new(LoopName::Reservoir, sync_channel(1).0),
         )));
     }
 

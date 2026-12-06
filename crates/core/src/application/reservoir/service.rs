@@ -9,8 +9,8 @@ use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{FillEvent, ReservoirBlocker, ReservoirChannel, ReservoirSettings};
 use crate::domain::storage::StorageFault;
-use crate::ports::outbound::StorageFaultSource;
 use crate::ports::outbound::{Clock, ReservoirRecord, ReservoirStore};
+use crate::ports::outbound::{StorageFaultSource, Supervised};
 
 pub struct ReservoirService<S, C> {
     pub(super) state: Mutex<State>,
@@ -30,6 +30,12 @@ pub(super) struct Recorded {
 impl<S: ReservoirStore, C: Clock> StorageFaultSource for ReservoirService<S, C> {
     fn storage_faults(&self) -> Vec<StorageFault> {
         Self::storage_faults(self)
+    }
+}
+
+impl<S: ReservoirStore, C: Clock> Supervised for ReservoirService<S, C> {
+    fn set_supervision(&self, supervision: Supervision) {
+        Self::set_supervision(self, supervision);
     }
 }
 

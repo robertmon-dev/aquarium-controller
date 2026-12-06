@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::fixtures::{running, NOON_IN_JUNE};
@@ -266,13 +265,13 @@ async fn an_unchanged_snapshot_does_not_request_a_republish() {
 async fn the_heartbeat_grows_every_stale_check_without_snapshots_or_ph() {
     let subject = spawn_with(None);
     settle().await;
-    let mut last = subject.heartbeat.load(Ordering::Relaxed);
+    let mut last = subject.heartbeat.count();
 
     for _ in 0..5 {
         tokio::time::sleep(TIMING.stale_check).await;
         settle().await;
 
-        let now = subject.heartbeat.load(Ordering::Relaxed);
+        let now = subject.heartbeat.count();
         assert!(now > last, "every stale_check tick must beat");
         last = now;
     }

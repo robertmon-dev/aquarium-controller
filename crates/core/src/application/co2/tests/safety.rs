@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::fixtures::{running, NIGHT_IN_JUNE};
@@ -32,12 +31,12 @@ async fn a_closed_ph_channel_closes_the_valve_once_the_last_reading_expires() {
         Some(Co2Reason::PhUnavailable)
     );
 
-    let mut last = subject.heartbeat.load(Ordering::Relaxed);
+    let mut last = subject.heartbeat.count();
     for _ in 0..3 {
         tokio::time::sleep(TIMING.stale_check).await;
         settle().await;
 
-        let now = subject.heartbeat.load(Ordering::Relaxed);
+        let now = subject.heartbeat.count();
         assert!(now > last, "the loop must keep beating without pH");
         last = now;
     }

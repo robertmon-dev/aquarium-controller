@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,7 +7,9 @@ use tokio::task::LocalSet;
 use crate::adapters::outbound::memory::{InMemoryWaterLevelStore, VolatilePumpStore};
 use crate::application::pump::fixtures::*;
 use crate::application::pump::{pump_loop, PumpController, PumpTiming};
+use crate::application::supervision::BeatProbe;
 use crate::domain::pump::{Blocker, ChannelFault, OperationResult, PumpId, DOUBT_LIMIT_S};
+use crate::domain::supervision::LoopName;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 use crate::ports::inbound::{PumpControl, StartError};
 use crate::ports::outbound::{LevelSample, PumpStatusSource, WaterLevelSink};
@@ -135,14 +136,14 @@ fn spawn_loop(levels: &InMemoryWaterLevelStore) -> (Arc<Service>, RecordingOutpu
 
 fn spawn_loop_with_heartbeat(
     levels: watch::Receiver<Option<LevelSample>>,
-) -> (Arc<Service>, RecordingOutputs, Arc<Notify>, Arc<AtomicU32>) {
+) -> (Arc<Service>, RecordingOutputs, Arc<Notify>, BeatProbe) {
     let service = service_on(
         &Arc::new(VolatilePumpStore::default()),
         TestClock::synced(EPOCH),
     );
     let outputs = RecordingOutputs::default();
     let republish = Arc::new(Notify::new());
-    let heartbeat = Arc::new(AtomicU32::new(0));
+    let (heartbeat, probe) = BeatProbe::heartbeat(LoopName::Pumps);
 
     tokio::task::spawn_local(pump_loop(
         PumpController::new(outputs.clone(), Arc::clone(&service), timing()),
@@ -150,10 +151,10 @@ fn spawn_loop_with_heartbeat(
         service.change_signal(),
         Arc::clone(&republish),
         timing(),
-        Arc::clone(&heartbeat),
+        heartbeat,
     ));
 
-    (service, outputs, republish, heartbeat)
+    (service, outputs, republish, probe)
 }
 
 #[tokio::test(start_paused = true)]
@@ -237,11 +238,7 @@ async fn the_loop_beats_its_heartbeat_every_tick() {
 
             tokio::time::sleep(Duration::from_millis(3500)).await;
 
-            assert!(
-                heartbeat.load(Ordering::Relaxed) >= 4,
-                "{}",
-                heartbeat.load(Ordering::Relaxed)
-            );
+            assert!(heartbeat.count() >= 4, "{}", heartbeat.count());
         })
         .await;
 }

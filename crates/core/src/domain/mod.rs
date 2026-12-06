@@ -11,4 +11,5 @@ pub mod pump;
 pub mod reservoir;
 pub mod storage;
 pub mod sump_light;
+pub mod supervision;
 pub mod water;

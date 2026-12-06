@@ -2,9 +2,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::time::Instant;
+use tokio::time::{Instant, MissedTickBehavior};
 
 use super::sleep_until_some;
+use super::supervision::Heartbeat;
 use crate::domain::sump_light::{validate_request, SumpLightStatus};
 use crate::ports::inbound::SumpLightControl;
 use crate::ports::outbound::{SumpLightOutputs, SumpLightStatusSource};
@@ -119,12 +120,17 @@ pub async fn sump_light_loop<O: SumpLightOutputs>(
     service: Arc<SumpLightService>,
     mut outputs: O,
     republish: Arc<Notify>,
+    heartbeat: Heartbeat,
+    beat_every: Duration,
 ) {
     let changes = service.change_signal();
     let mut applied: Option<bool> = None;
     let mut published: Option<(bool, Option<Instant>)> = None;
+    let mut ticker = tokio::time::interval(beat_every);
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
+        heartbeat.beat();
         let (want, expires_at) = service.desired();
 
         let retry_at = if applied == Some(want) {
@@ -154,6 +160,7 @@ pub async fn sump_light_loop<O: SumpLightOutputs>(
             biased;
             () = changes.notified() => {}
             () = sleep_until_some(wake_at) => {}
+            _ = ticker.tick() => {}
         }
     }
 }
