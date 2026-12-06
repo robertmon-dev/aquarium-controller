@@ -11,6 +11,7 @@ const KINDS: readonly IncidentKind[] = [
   "leak",
   "temperature_high",
   "temperature_low",
+  "temperature_probe_lost",
   "ph_latched",
   "heater_probe_divergence",
   "heater_sensor_fault",
@@ -34,7 +35,7 @@ describe("diagnostics routing", () => {
   beforeEach(() => navigate.mockClear());
 
   it("resolves every incident kind to a known route or none", () => {
-    expect(KINDS).toHaveLength(21);
+    expect(KINDS).toHaveLength(22);
     for (const kind of KINDS) {
       expect(["/", "/debug", null]).toContain(diagnosticsRoute(kind));
     }
