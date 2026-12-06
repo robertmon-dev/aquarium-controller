@@ -57,6 +57,7 @@ const kinds = [
   "leak",
   "temperature_high",
   "temperature_low",
+  "temperature_probe_lost",
   "ph_latched",
   "heater_probe_divergence",
   "heater_sensor_fault",
@@ -80,7 +81,7 @@ it("parses every incident kind", async () => {
   const history = kinds.map((kind, id) => ({ ...incident, id, kind }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 0, active: [], history })));
   const read = await readIncidents("", new AbortController().signal);
-  expect(kinds).toHaveLength(21);
+  expect(kinds).toHaveLength(22);
   expect(read.history.map((entry) => entry.kind)).toEqual([...kinds]);
 });
 

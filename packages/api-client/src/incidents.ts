@@ -8,6 +8,7 @@ const kind = z.enum([
   "leak",
   "temperature_high",
   "temperature_low",
+  "temperature_probe_lost",
   "ph_latched",
   "heater_probe_divergence",
   "heater_sensor_fault",

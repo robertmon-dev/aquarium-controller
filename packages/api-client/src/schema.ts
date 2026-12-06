@@ -182,6 +182,7 @@ const telemetryGuard = z.object({
     tank_celsius: z.number().nullable(),
     sump_celsius: z.number().nullable(),
     sensors_healthy: z.boolean(),
+    available: z.boolean().optional(),
   }),
   co2: co2MetricsGuard,
   heaters: z.object({

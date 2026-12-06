@@ -300,6 +300,27 @@ describe("assertTelemetry", () => {
     ).toBe(true);
   });
 
+  it("accepts temperature with and without the availability flag", () => {
+    const { temperature } = valid;
+
+    expect(
+      assertTelemetry({
+        ...valid,
+        temperature: { ...temperature, available: false },
+      }).temperature.available,
+    ).toBe(false);
+    expect(assertTelemetry(valid).temperature.available).toBeUndefined();
+  });
+
+  it("rejects a non-boolean temperature availability", () => {
+    expect(() =>
+      assertTelemetry({
+        ...valid,
+        temperature: { ...valid.temperature, available: "no" },
+      }),
+    ).toThrow(/temperature\.available/);
+  });
+
   it("rejects a non-boolean water level availability", () => {
     expect(() =>
       assertTelemetry({
