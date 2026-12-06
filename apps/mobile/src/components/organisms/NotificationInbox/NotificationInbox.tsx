@@ -1,42 +1,69 @@
-import { View } from "react-native";
-import { useNotificationActions, useNotificationInbox } from "@aquarium/api-client";
-import { spacing } from "@aquarium/theme";
-import { notificationTime, notificationTitle } from "@aquarium/view-model";
+import { NotificationSaveError, useIncidentActions, useIncidents } from "@aquarium/api-client";
+import { colors, screenStyles, spacing } from "@aquarium/theme";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
 import { Alert, Button, Card, TextDisplay } from "@/components/atoms";
 import { useT } from "@/i18n/use-locale";
-import type { ReactNode } from "react";
-
-const SHOWN = 10;
+import { IncidentsActive } from "./IncidentsActive";
+import { IncidentsHistory } from "./IncidentsHistory";
 
 export const NotificationInbox = ({ base, bearer }: { base: string; bearer: string }): ReactNode => {
   const t = useT();
-  const inbox = useNotificationInbox(base);
-  const { mark, readAll } = useNotificationActions(base, bearer);
+  const incidents = useIncidents(base);
+  const { mark, readAll } = useIncidentActions(base, bearer);
   const busy = !bearer || mark.isPending || readAll.isPending;
+  const failure = mark.error ?? readAll.error;
+  const rejected = failure instanceof NotificationSaveError && failure.status === 401;
+
+  const resetActions = (): void => {
+    mark.reset();
+    readAll.reset();
+  };
 
   return (
     <Card variant="outlined" padding="md" width="full">
-      <View style={{ gap: spacing.sm }}>
-        <TextDisplay label={t("notifications.inbox.title")}>
-          {inbox.data?.items.length === 0 ? t("notifications.inbox.empty") : ""}
-        </TextDisplay>
-        {inbox.isError && <Alert variant="warning">{t("notifications.inbox.loadFailed")}</Alert>}
-        {inbox.data?.items.slice(0, SHOWN).map((entry) => (
-          <View key={entry.id} style={{ gap: spacing.xxs }}>
-            <TextDisplay label={`${notificationTime(entry)} · ${t(`notifications.status.${entry.status}`)}`}>
-              {notificationTitle(entry, t)}
-            </TextDisplay>
-            {entry.status === "unread" && (
-              <Button size="sm" variant="outline" disabled={busy} onPress={() => mark.mutate({ id: entry.id, status: "read" })}>
-                {t("notifications.inbox.markRead")}
-              </Button>
-            )}
-          </View>
-        ))}
-        {inbox.data?.unread ? (
-          <Button size="sm" disabled={busy} onPress={() => readAll.mutate()}>{t("notifications.inbox.markAll")}</Button>
+      <View style={{ gap: spacing.md }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <TextDisplay label={t("notifications.incidents.title")}>{""}</TextDisplay>
+          <Button
+            size="sm"
+            variant="ghost"
+            isIcon
+            disabled={busy || !incidents.data?.unread}
+            accessibilityLabel={t("notifications.incidents.markAll")}
+            onPress={() => {
+              resetActions();
+              readAll.mutate();
+            }}
+          >
+            <Ionicons name="checkmark-done" size={20} color={colors.textMain} />
+          </Button>
+        </View>
+        {incidents.isError && (
+          <Alert variant="warning">{t("notifications.incidents.loadFailed")}</Alert>
+        )}
+        {failure ? (
+          <Alert variant="danger">
+            {rejected ? t("notifications.tokenRejected") : t("notifications.incidents.actionFailed")}
+          </Alert>
         ) : null}
-        {(mark.isError || readAll.isError) && <Alert variant="danger">{t("notifications.saveFailed")}</Alert>}
+        {incidents.isPending ? (
+          <Text style={screenStyles.mutedText}>{t("notifications.incidents.loading")}</Text>
+        ) : null}
+        {incidents.data ? (
+          <>
+            <IncidentsActive incidents={incidents.data.active} />
+            <IncidentsHistory
+              incidents={incidents.data.history}
+              busy={busy}
+              onMark={(id, status) => {
+                resetActions();
+                mark.mutate({ id, status });
+              }}
+            />
+          </>
+        ) : null}
       </View>
     </Card>
   );

@@ -2,7 +2,7 @@ import type { TankTelemetryDto, Transport } from "@aquarium/api-client";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,14 +34,23 @@ vi.mock("@/providers/AppProviders", () => ({
 }));
 
 vi.mock("@/components/organisms/TelemetryDashboard/TelemetryDashboard", () => ({
-  TelemetryDashboard: ({ children }: { children: ReactNode }) => (
-    <>{children}</>
+  TelemetryDashboard: ({
+    tiles,
+    children,
+  }: {
+    tiles?: ReactNode;
+    children?: ReactNode;
+  }) => (
+    <>
+      <section aria-label="tiles">{tiles}</section>
+      <section aria-label="panel">{children}</section>
+    </>
   ),
 }));
 
 vi.mock("@/components/organisms/Co2Card/Co2Card", () => ({
   Co2Card: ({ locked }: { locked?: boolean }) => (
-    <p>{`co2 locked: ${String(locked)}`}</p>
+    <p>{`co2 locked: ${String(locked ?? false)}`}</p>
   ),
 }));
 
@@ -69,17 +78,21 @@ describe("Dashboard", () => {
     snapshot.current = {};
   });
 
-  it("locks the CO2 card on Debug firmware", () => {
+  it("locks the CO2 card on Debug firmware and sizes it as a status tile", () => {
     snapshot.current = { run_mode: "debug", co2 };
     renderDashboard();
 
-    expect(screen.getByText("co2 locked: true")).toBeTruthy();
+    const tiles = screen.getByRole("region", { name: "tiles" });
+    expect(within(tiles).getByText("co2 locked: true")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "panel" }).textContent).toBe("");
   });
 
-  it("leaves the CO2 card unlocked on Normal firmware", () => {
+  it("leaves the CO2 card unlocked in the control panel on Normal firmware", () => {
     snapshot.current = { run_mode: "normal", co2 };
     renderDashboard();
 
-    expect(screen.getByText("co2 locked: false")).toBeTruthy();
+    const panel = screen.getByRole("region", { name: "panel" });
+    expect(within(panel).getByText("co2 locked: false")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "tiles" }).textContent).toBe("");
   });
 });

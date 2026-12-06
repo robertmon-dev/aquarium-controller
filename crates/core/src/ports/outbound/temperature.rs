@@ -26,6 +26,10 @@ pub enum TemperatureError {
 
 #[allow(async_fn_in_trait)]
 pub trait TemperatureReader {
+    fn available(&self) -> bool {
+        true
+    }
+
     async fn trigger_conversion(&mut self) -> Result<(), TemperatureError>;
 
     async fn read_temperature(

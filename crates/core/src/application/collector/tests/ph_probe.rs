@@ -8,6 +8,7 @@ async fn publishes_ph_converted_from_the_probe_voltage() {
         sump: Some(25.0),
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
 
     analog_subject(
@@ -49,6 +50,7 @@ async fn ph_compensation_uses_the_sump_temperature_not_the_tank() {
         sump: Some(25.0),
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
 
     analog_subject(
@@ -83,6 +85,7 @@ async fn without_a_sump_reading_ph_compensation_falls_back_to_the_target() {
         sump: None,
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
 
     analog_subject(
@@ -173,6 +176,7 @@ async fn ph_calibration_comes_from_the_port_not_the_static_config() {
         sump: Some(25.0),
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
 
     analog_subject(

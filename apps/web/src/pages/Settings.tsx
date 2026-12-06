@@ -13,6 +13,7 @@ import {
 } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { isDebugMode } from "@aquarium/view-model";
+import "./Settings.scss";
 
 export function Settings() {
   const t = useT();
@@ -24,19 +25,23 @@ export function Settings() {
 
   return (
     <>
-      <DeviceForm
-        device={device}
-        onConnected={async (next) => {
-          await setDevice(next);
-          void navigate("/");
-        }}
-      />
+      <div className="settings-row">
+        <DeviceForm
+          device={device}
+          onConnected={async (next) => {
+            await setDevice(next);
+            void navigate("/");
+          }}
+        />
+
+        {device && transport ? (
+          <DeviceSettings device={device} transport={transport} />
+        ) : null}
+      </div>
 
       <NotificationSettings token={device?.token ?? ""} />
 
-      {device && transport ? (
-        <DeviceSettings device={device} transport={transport} />
-      ) : null}
+      {transport ? <Calibration transport={transport} /> : null}
     </>
   );
 }
@@ -49,15 +54,24 @@ function DeviceSettings({
   transport: Transport;
 }) {
   const telemetry = useTelemetry(transport);
-  const debug = isDebugMode(telemetry.data);
 
   return (
     <>
       <DeviceInfo device={device} transport={transport} />
-      <CalibrationPanel transport={transport} locked={debug} />
       {telemetry.data ? (
-        <Co2SettingsPanel transport={transport} locked={debug} />
+        <Co2SettingsPanel
+          transport={transport}
+          locked={isDebugMode(telemetry.data)}
+        />
       ) : null}
     </>
+  );
+}
+
+function Calibration({ transport }: { transport: Transport }) {
+  const telemetry = useTelemetry(transport);
+
+  return (
+    <CalibrationPanel transport={transport} locked={isDebugMode(telemetry.data)} />
   );
 }

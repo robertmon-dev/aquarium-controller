@@ -1,7 +1,60 @@
 .status {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 0.4rem;
+}
+
+.status--dot-only {
+  position: relative;
+  padding: 0.35rem;
+  margin: -0.35rem;
+  border-radius: 50%;
+  cursor: help;
+  outline: none;
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+  }
+
+  &::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    right: 0;
+    z-index: 2;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid $border-color;
+    border-radius: $radius-sm;
+    background-color: $bg-surface;
+    color: $text-main;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-2px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    opacity: 1;
+    transform: none;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px $primary;
+  }
+}
+
+.status__hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .status-dot {
@@ -24,7 +77,8 @@
 }
 
 .status-label {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
 
   &--ok {
     color: $success;

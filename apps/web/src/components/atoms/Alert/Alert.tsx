@@ -10,6 +10,7 @@ export const Alert = ({
   children,
   onClose,
   action,
+  compact = false,
   className = "",
 }: AlertProps) => {
   const t = useT();
@@ -28,9 +29,9 @@ export const Alert = ({
   }, [variant]);
 
   return (
-    <div className={`alert alert--${variant} ${className}`} role="alert">
+    <div className={`alert alert--${variant} ${compact ? "alert--compact" : ""} ${className}`} role="alert">
       <div className="alert__icon">
-        <Icon size={20} />
+        <Icon size={compact ? 16 : 20} />
       </div>
 
       <div className="alert__body">

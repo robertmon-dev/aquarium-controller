@@ -34,6 +34,7 @@ struct FakeReader {
     sump: Option<f32>,
     trigger_fails: bool,
     conversions: usize,
+    available: bool,
 }
 
 impl FakeReader {
@@ -43,11 +44,26 @@ impl FakeReader {
             sump: Some(26.0),
             trigger_fails: false,
             conversions: 0,
+            available: true,
+        }
+    }
+
+    fn disabled() -> Self {
+        Self {
+            tank: None,
+            sump: None,
+            trigger_fails: true,
+            conversions: 0,
+            available: false,
         }
     }
 }
 
 impl TemperatureReader for FakeReader {
+    fn available(&self) -> bool {
+        self.available
+    }
+
     async fn trigger_conversion(&mut self) -> Result<(), TemperatureError> {
         self.conversions += 1;
 

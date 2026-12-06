@@ -15,6 +15,41 @@ async fn publishes_both_sensor_readings() {
     assert_eq!(s.temperature.tank_celsius, Some(26.5));
     assert_eq!(s.temperature.sump_celsius, Some(26.0));
     assert!(s.temperature.sensors_healthy);
+    assert!(s.temperature.available);
+}
+
+#[tokio::test]
+async fn disabled_source_reports_temperature_unavailable() {
+    let sink = RecordingSink::default();
+    collector(
+        FakeReader::disabled(),
+        FakeClock::synced_at_noon_in_june(),
+        &sink,
+    )
+    .sample()
+    .await;
+
+    let s = sink.last();
+    assert_eq!(s.temperature.tank_celsius, None);
+    assert_eq!(s.temperature.sump_celsius, None);
+    assert!(!s.temperature.sensors_healthy);
+    assert!(!s.temperature.available);
+}
+
+#[tokio::test]
+async fn failing_probes_stay_available() {
+    let sink = RecordingSink::default();
+    let reader = FakeReader {
+        trigger_fails: true,
+        ..FakeReader::healthy()
+    };
+    collector(reader, FakeClock::synced_at_noon_in_june(), &sink)
+        .sample()
+        .await;
+
+    let s = sink.last();
+    assert_eq!(s.temperature.tank_celsius, None);
+    assert!(s.temperature.available);
 }
 
 #[tokio::test]
@@ -25,6 +60,7 @@ async fn one_dead_sensor_does_not_lose_the_other() {
         sump: None,
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
     collector(reader, FakeClock::synced_at_noon_in_june(), &sink)
         .sample()
@@ -44,6 +80,7 @@ async fn bus_failure_still_publishes_a_snapshot() {
         sump: Some(26.0),
         trigger_fails: true,
         conversions: 0,
+        available: true,
     };
     collector(reader, FakeClock::synced_at_noon_in_june(), &sink)
         .sample()
@@ -68,6 +105,7 @@ async fn out_of_safe_range_reading_is_reported_not_dropped() {
         sump: Some(26.0),
         trigger_fails: false,
         conversions: 0,
+        available: true,
     };
     collector(reader, FakeClock::synced_at_noon_in_june(), &sink)
         .sample()

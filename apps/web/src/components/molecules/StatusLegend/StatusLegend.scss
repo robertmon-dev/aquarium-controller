@@ -1,0 +1,12 @@
+.status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .status-label {
+    color: $text-muted;
+  }
+}

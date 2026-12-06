@@ -1,9 +1,13 @@
 mod alarms;
+mod incident;
 mod monitor;
 mod notice;
 mod subject;
 
 pub use alarms::{AlarmLimits, Alarms};
+pub use incident::{
+    Effect, IncidentKey, IncidentKind, LastReading, Occurrence, OpenIncident, Severity,
+};
 pub use monitor::{Monitor, Thresholds};
 pub use notice::{Alert, Notice, Topic};
 pub use subject::Subject;

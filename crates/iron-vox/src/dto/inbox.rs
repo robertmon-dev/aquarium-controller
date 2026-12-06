@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{Notice, Subject};
+use crate::domain::{IncidentKind, Severity, Subject};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, sqlx::Type)]
 #[sqlx(type_name = "notification_status", rename_all = "snake_case")]
@@ -36,20 +36,26 @@ impl RunMode {
 }
 
 #[derive(Clone, Serialize)]
-pub struct InboxEntryDto {
+pub struct IncidentDto {
     pub id: i64,
-    pub created_at_epoch_s: i64,
-    pub kind: Notice,
-    pub celsius: Option<f32>,
+    pub kind: IncidentKind,
     pub subject: Option<Subject>,
+    pub severity: Severity,
     pub run_mode: RunMode,
+    pub started_at_epoch_s: i64,
+    pub ended_at_epoch_s: Option<i64>,
+    pub end_known: bool,
+    pub peak_celsius: Option<f32>,
+    pub last_reading_at_epoch_s: Option<i64>,
+    pub last_celsius: Option<f32>,
     pub status: NotificationStatus,
 }
 
 #[derive(Serialize)]
-pub struct InboxDto {
+pub struct IncidentsDto {
     pub unread: i64,
-    pub items: Vec<InboxEntryDto>,
+    pub active: Vec<IncidentDto>,
+    pub history: Vec<IncidentDto>,
 }
 
 #[derive(Deserialize)]

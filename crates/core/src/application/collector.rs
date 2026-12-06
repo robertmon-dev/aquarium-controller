@@ -206,6 +206,7 @@ where
         dto.temperature.tank_celsius = tank;
         dto.temperature.sump_celsius = sump;
         dto.temperature.sensors_healthy = tank.is_some() && sump.is_some();
+        dto.temperature.available = self.sources.temperature.available();
 
         if calibration.ph_trusted {
             dto.co2.current_ph = self.resolve_ph(ph_volts, sump, &calibration.value.ph);

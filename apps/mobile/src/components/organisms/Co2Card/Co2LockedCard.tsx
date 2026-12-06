@@ -1,3 +1,4 @@
+import { spacing } from "@aquarium/theme";
 import type { Metric } from "@aquarium/view-model";
 import type { ReactNode } from "react";
 import { Alert } from "@/components/atoms";
@@ -18,7 +19,9 @@ export const Co2LockedCard = ({
       statusLabel={t("co2.states.unavailable")}
       {...(metrics ? { metrics } : {})}
     >
-      <Alert variant="info">{t("debug.unavailableHere")}</Alert>
+      <Alert variant="info" style={{ marginTop: spacing.sm }}>
+        {t("debug.unavailableHere")}
+      </Alert>
     </MetricCard>
   );
 };

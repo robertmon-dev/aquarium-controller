@@ -94,8 +94,9 @@ These need `DEVICE_URL`.
 | --- | --- | --- |
 | leak | at once, on `leak_detected` or a latched flood lockout | after `RECOVERY_AFTER_S` dry |
 | water temperature | tank or sump outside `TEMP_MIN_C`..`TEMP_MAX_C` (24..29) for `ALERT_AFTER_S` (60 s); no second message while the other probe already reports the same | once no probe is left in alarm, each after `RECOVERY_AFTER_S` at least 0.3 °C inside the range |
+| temperature probes | the tank probe, the sump probe or both (the 1-Wire bus) report no reading after `ALERT_AFTER_S`; probes disabled with `components.temperature` raise nothing | no message |
 | CO2 pH latch | each time the latch trips | no message |
-| heaters | probe divergence (both heaters), or per heater a lost probe, the cutoff or a failed output, after `ALERT_AFTER_S` | "working again" once that heater has had no fault for `RECOVERY_AFTER_S`; a divergence holds the message back for both |
+| heaters | probe divergence (both heaters), or per heater a lost probe (unless that zone's temperature probe alert already covers it), the cutoff or a failed output, after `ALERT_AFTER_S` | "working again" once that heater has had no fault for `RECOVERY_AFTER_S`; a divergence holds the message back for both |
 | water circulation | a dry return pump or a silent level expander after `ALERT_AFTER_S`; a return pump held after a drain or implausible level sensors at once | no message |
 | automation | a barrel fill fault or a failed CO2 valve output, at once | no message |
 | controller storage | each unreadable or damaged NVS record, at once | no message |
@@ -105,8 +106,9 @@ An alarm without a message can be raised again once it has been gone for
 `RECOVERY_AFTER_S`. A disabled heater (`unavailable`) raises nothing.
 
 While the controller is in Debug, device fault alerts (heaters, water
-circulation, automation, storage) are held: no new alert and no "working again"
-message, and the fault timing starts over when Normal resumes. Leak, water
+circulation, temperature probes, automation, storage) are held: no new alert
+and no "working again" message, and the fault timing starts over when Normal
+resumes. Leak, water
 temperature and pH latch alerts keep working. Notifications raised in Debug are
 stored with `run_mode: debug`, and the apps add "· Debug" to their titles. After
 an Iron Vox restart in Debug, "entered" is sent again. InfluxDB as a source has
@@ -183,15 +185,21 @@ subscriptions live on the `notification-settings` volume, and SQL migrations
 are applied on startup.
 
 Every alert is also written to the `notifications` table, whether or not a
-channel delivers it. Each row has a `status` of the PostgreSQL enum
-`notification_status`: `unread`, `read` or `archived`. `created_at` is when the
-alert was raised. The web page
-Notifications and the mobile device screen list them and mark them as read;
-archived rows are hidden but kept.
+channel delivers it, and is linked to the incident it opens, closes or belongs to, when there is one, in the `incidents` table. An
+incident has a `kind`, a `severity` (`critical`, `warning` or `info`),
+`started_at` and, once the condition ends, `ended_at`; temperature incidents
+keep their peak. The `status` of the PostgreSQL enum `notification_status`
+(`unread`, `read` or `archived`) belongs to the incident. The web page
+Notifications and the mobile device screen list active and closed incidents and
+mark them as read; archived incidents are hidden from the history but kept.
+After a restart Iron Vox resumes the open incidents instead of alerting again.
+The first start after the upgrade may send a genuine "resolved" notice for an
+incident whose condition ended while Iron Vox was not running.
 
-`GET /iron-vox/notifications?limit=50` returns `unread` and `items`.
-`PATCH /iron-vox/notifications/<id>` with `{"status":"read"}` and
-`POST /iron-vox/notifications/read-all` require the device bearer token.
+`GET /iron-vox/incidents?limit=50` returns `unread`, `active` (every open
+incident) and `history` (closed, not archived; `limit` defaults to 100, at most
+200). `PATCH /iron-vox/incidents/<id>` with `{"status":"read"}` and
+`POST /iron-vox/incidents/read-all` require the device bearer token.
 
 Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
 `GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.

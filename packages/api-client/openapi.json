@@ -5817,6 +5817,9 @@
           "sensors_healthy"
         ],
         "properties": {
+          "available": {
+            "type": "boolean"
+          },
           "sensors_healthy": {
             "type": "boolean"
           },

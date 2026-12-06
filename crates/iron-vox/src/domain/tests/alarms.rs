@@ -39,7 +39,12 @@ fn replay(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
             let now = start + Duration::from_secs(at);
             let (next, alerts) = alarms.observe(at, vitals, now, LIMITS);
             alarms = next;
-            raised.extend(alerts.into_iter().map(|alert| (at, alert.notice)));
+            raised.extend(
+                alerts
+                    .into_iter()
+                    .filter_map(Occurrence::raised)
+                    .map(|alert| (at, alert.notice)),
+            );
         }
     }
     raised
@@ -187,6 +192,7 @@ fn temperature_alerts_carry_the_offending_value() {
         start + Duration::from_secs(60),
         LIMITS,
     );
+    let alerts: Vec<Alert> = alerts.into_iter().filter_map(Occurrence::raised).collect();
     assert_eq!(alerts[0].message(), "Aquarium water is too warm: 30.4 C.");
 }
 

@@ -9,6 +9,7 @@ export interface MetricCardProps {
   status: StatusTone;
   statusLabel: string;
   metrics?: Metric[];
+  dotOnly?: boolean;
   children?: ReactNode;
 }
 
@@ -17,13 +18,14 @@ export function MetricCard({
   status,
   statusLabel,
   metrics,
+  dotOnly = false,
   children,
 }: MetricCardProps) {
   return (
     <Card variant="outlined" padding="md" width="full">
       <header className="metric-card__header">
         <h3 className="metric-card__title">{title}</h3>
-        <StatusDot tone={status} label={statusLabel} />
+        <StatusDot tone={status} label={statusLabel} dotOnly={dotOnly} />
       </header>
 
       {metrics ? <MetricList metrics={metrics} /> : null}

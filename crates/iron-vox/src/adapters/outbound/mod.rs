@@ -1,5 +1,6 @@
 pub mod device;
-pub mod inbox;
+pub mod history;
+pub mod incidents;
 pub mod influx;
 pub mod job_queue;
 pub mod postgres;

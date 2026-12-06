@@ -16,6 +16,10 @@ mod hw {
     }
 
     impl TemperatureReader for TemperatureSource<'_> {
+        fn available(&self) -> bool {
+            matches!(self, Self::Ds18b20(_))
+        }
+
         async fn trigger_conversion(&mut self) -> Result<(), TemperatureError> {
             match self {
                 Self::Ds18b20(adapter) => adapter.trigger_conversion().await,

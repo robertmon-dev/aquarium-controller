@@ -1,9 +1,9 @@
 use std::future::Future;
 use std::time::{Duration, SystemTime};
 
-use crate::domain::{Alert, Reading, Topic};
+use crate::domain::{Alert, Occurrence, OpenIncident, Reading, Topic};
 
-use crate::dto::inbox::{InboxDto, InboxEntryDto, NotificationStatus};
+use crate::dto::inbox::{IncidentDto, IncidentsDto, NotificationStatus};
 use crate::dto::{NotificationChannel, NotificationDto, NotificationPreferenceDto};
 
 pub trait Readiness {
@@ -67,29 +67,31 @@ pub struct Waiting {
 pub trait History {
     fn record(
         &self,
-        alert: Alert,
-        raised: SystemTime,
+        occurrence: Occurrence,
+        at: SystemTime,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn open_incidents(&self) -> impl Future<Output = anyhow::Result<Vec<OpenIncident>>> + Send;
     fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
     fn queued(&self, id: i64) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub trait Inbox {
-    fn list(&self, limit: i64) -> impl Future<Output = anyhow::Result<InboxDto>> + Send;
+    fn list(&self, limit: i64) -> impl Future<Output = anyhow::Result<IncidentsDto>> + Send;
     fn mark(
         &self,
         id: i64,
         status: NotificationStatus,
-    ) -> impl Future<Output = anyhow::Result<Option<InboxEntryDto>>> + Send;
+    ) -> impl Future<Output = anyhow::Result<Option<IncidentDto>>> + Send;
     fn read_all(&self) -> impl Future<Output = anyhow::Result<u64>> + Send;
 }
 
 pub trait Notifications {
     fn record(
         &self,
-        alert: Alert,
-        raised: SystemTime,
+        occurrence: Occurrence,
+        at: SystemTime,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn open_incidents(&self) -> impl Future<Output = anyhow::Result<Vec<OpenIncident>>> + Send;
     fn waiting(&self) -> impl Future<Output = anyhow::Result<Option<Waiting>>> + Send;
     fn publish(&self, next: Waiting) -> impl Future<Output = anyhow::Result<()>> + Send;
 }

@@ -5,6 +5,7 @@ use super::*;
 mod alarms;
 mod debug;
 mod faults;
+mod incidents;
 
 const LIMITS: Thresholds = Thresholds {
     outage_after: Duration::from_secs(300),
@@ -235,4 +236,25 @@ fn float_notices_keep_their_wire_names_and_topic() {
         assert_eq!(serde_json::to_value(notice).unwrap(), wire);
         assert_eq!(notice.topic(), Topic::Water);
     }
+}
+
+#[test]
+fn a_resumed_outage_is_not_told_again_and_ends_on_steady_telemetry() {
+    let start = Instant::now();
+    let mut monitor = Monitor::default();
+    monitor.resume();
+    let mut notices = Vec::new();
+    for (at, reading) in [
+        (0, EMPTY),
+        (30, fresh(1)),
+        (60, fresh(2)),
+        (90, fresh(3)),
+        (120, fresh(4)),
+        (150, fresh(5)),
+    ] {
+        let (next, notice) = monitor.observe(reading, start + Duration::from_secs(at), LIMITS);
+        monitor = next;
+        notices.extend(notice.map(|notice| (at, notice)));
+    }
+    assert_eq!(notices, [(150, Notice::TelemetryRestored)]);
 }

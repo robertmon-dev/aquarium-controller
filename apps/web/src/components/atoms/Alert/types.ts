@@ -8,5 +8,6 @@ export interface AlertProps {
   children: ReactNode;
   onClose?: () => void;
   action?: ReactNode;
+  compact?: boolean;
   className?: string;
 }

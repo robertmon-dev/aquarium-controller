@@ -7,7 +7,9 @@ use tokio::time::{sleep, Instant};
 
 use super::*;
 use crate::application::{Courier, Observer};
-use crate::domain::{AlarmLimits, Alert, Notice, Reading, Telemetry, Thresholds};
+use crate::domain::{
+    AlarmLimits, Alert, Notice, Occurrence, OpenIncident, Reading, Telemetry, Thresholds,
+};
 use crate::ports::Waiting;
 
 struct SlowSource(mpsc::UnboundedSender<Instant>);
@@ -42,9 +44,16 @@ fn sink(notices: mpsc::UnboundedSender<Notice>) -> Sink {
 }
 
 impl Notifications for Sink {
-    async fn record(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
+    async fn record(&self, occurrence: Occurrence, raised: SystemTime) -> anyhow::Result<()> {
+        let Some(alert) = occurrence.raised() else {
+            return Ok(());
+        };
         self.1.add(alert, raised);
         Ok(())
+    }
+
+    async fn open_incidents(&self) -> anyhow::Result<Vec<OpenIncident>> {
+        Ok(Vec::new())
     }
 
     async fn waiting(&self) -> anyhow::Result<Option<Waiting>> {
@@ -109,9 +118,16 @@ async fn shutdown_finishes_the_current_poll_and_stops_before_the_next() {
 struct StuckSink(Unsent);
 
 impl Notifications for StuckSink {
-    async fn record(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
+    async fn record(&self, occurrence: Occurrence, raised: SystemTime) -> anyhow::Result<()> {
+        let Some(alert) = occurrence.raised() else {
+            return Ok(());
+        };
         self.0.add(alert, raised);
         Ok(())
+    }
+
+    async fn open_incidents(&self) -> anyhow::Result<Vec<OpenIncident>> {
+        Ok(Vec::new())
     }
 
     async fn waiting(&self) -> anyhow::Result<Option<Waiting>> {
@@ -146,8 +162,12 @@ async fn a_publication_that_hangs_does_not_delay_the_next_poll() {
 struct FailsOnce(AtomicBool, Sink);
 
 impl Notifications for FailsOnce {
-    async fn record(&self, alert: Alert, raised: SystemTime) -> anyhow::Result<()> {
-        self.1.record(alert, raised).await
+    async fn record(&self, occurrence: Occurrence, raised: SystemTime) -> anyhow::Result<()> {
+        self.1.record(occurrence, raised).await
+    }
+
+    async fn open_incidents(&self) -> anyhow::Result<Vec<OpenIncident>> {
+        Ok(Vec::new())
     }
 
     async fn waiting(&self) -> anyhow::Result<Option<Waiting>> {

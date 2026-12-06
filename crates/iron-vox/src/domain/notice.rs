@@ -22,6 +22,7 @@ pub enum Notice {
     HeaterOverTemperature,
     HeaterOutputFault,
     HeaterRecovered,
+    TemperatureProbeLost,
     CirculationStarved,
     ReturnHeld,
     LevelSensorsSuspect,
@@ -89,9 +90,10 @@ impl Notice {
             Self::TelemetryMissing => Topic::TelemetryMissing,
             Self::TelemetryRestored => Topic::TelemetryRestored,
             Self::LeakDetected | Self::LeakCleared => Topic::Leak,
-            Self::TemperatureHigh | Self::TemperatureLow | Self::TemperatureNormal => {
-                Topic::Temperature
-            }
+            Self::TemperatureHigh
+            | Self::TemperatureLow
+            | Self::TemperatureNormal
+            | Self::TemperatureProbeLost => Topic::Temperature,
             Self::PhLatched => Topic::PhLatch,
             Self::HeaterProbeDivergence
             | Self::HeaterSensorFault
@@ -126,7 +128,10 @@ impl Notice {
         self.is_heater_fault()
             || matches!(
                 self,
-                Self::CirculationStarved | Self::ExpanderUnavailable | Self::FloatsUnavailable
+                Self::TemperatureProbeLost
+                    | Self::CirculationStarved
+                    | Self::ExpanderUnavailable
+                    | Self::FloatsUnavailable
             )
     }
 
@@ -145,6 +150,7 @@ impl Notice {
             Self::HeaterOverTemperature => "heater cut off",
             Self::HeaterOutputFault => "heater output failed",
             Self::HeaterRecovered => "heater working again",
+            Self::TemperatureProbeLost => "temperature probe not responding",
             Self::CirculationStarved => "return pump running dry",
             Self::ReturnHeld => "return pump held off",
             Self::LevelSensorsSuspect => "water level sensors implausible",
@@ -188,6 +194,13 @@ impl Notice {
             Self::HeaterOutputFault => return format!("{heater} output could not be driven"),
             Self::HeaterRecovered if subject.is_none() => "Heaters are working again",
             Self::HeaterRecovered => return format!("{heater} is working again"),
+            Self::TemperatureProbeLost => {
+                return match name {
+                    "tank" => "The tank temperature probe is not responding".to_owned(),
+                    "sump" => "The sump temperature probe is not responding".to_owned(),
+                    _ => "Neither temperature probe is responding (1-Wire bus)".to_owned(),
+                }
+            }
             Self::CirculationStarved => "The return pump is running dry",
             Self::ReturnHeld => "The return pump is held off after a water drain",
             Self::LevelSensorsSuspect => {

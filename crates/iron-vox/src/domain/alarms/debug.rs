@@ -5,12 +5,26 @@ use crate::domain::{Alert, Notice, Subject};
 #[derive(Clone, Default)]
 pub(super) struct DebugWatch {
     since: Option<Instant>,
+    carried: Duration,
     reminded: u128,
 }
 
 impl DebugWatch {
     pub(super) const fn active(&self) -> bool {
         self.since.is_some()
+    }
+
+    pub(super) fn resume(
+        &mut self,
+        elapsed: Duration,
+        now: Instant,
+        remind_every: Option<Duration>,
+    ) {
+        self.since = Some(now);
+        self.carried = elapsed;
+        self.reminded = remind_every
+            .filter(|every| !every.is_zero())
+            .map_or(0, |every| elapsed.as_nanos() / every.as_nanos());
     }
 
     pub(super) fn observe(
@@ -29,7 +43,7 @@ impl DebugWatch {
             }
             (true, Some(since)) => {
                 let every = remind_every.filter(|every| !every.is_zero())?;
-                let lasted = now.duration_since(since);
+                let lasted = now.duration_since(since) + self.carried;
                 let periods = lasted.as_nanos() / every.as_nanos();
                 if periods <= self.reminded {
                     return None;
@@ -44,6 +58,7 @@ impl DebugWatch {
             }
             (false, Some(_)) => {
                 self.since = None;
+                self.carried = Duration::ZERO;
                 self.reminded = 0;
                 Some(Notice::DebugLeft.into())
             }

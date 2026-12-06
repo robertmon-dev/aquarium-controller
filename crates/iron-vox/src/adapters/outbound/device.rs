@@ -97,6 +97,12 @@ struct HealthDto {
 struct TemperatureDto {
     tank_celsius: Option<f32>,
     sump_celsius: Option<f32>,
+    #[serde(default = "assumed_available")]
+    available: bool,
+}
+
+const fn assumed_available() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -161,11 +167,25 @@ fn faults(dto: &TelemetryDto) -> Vec<Fault> {
             found.push(fault);
         }
     };
+    let probes = &dto.temperature;
+    let tank_lost = probes.available && probes.tank_celsius.is_none();
+    let sump_lost = probes.available && probes.sump_celsius.is_none();
+    match (tank_lost, sump_lost) {
+        (true, true) => report(Notice::TemperatureProbeLost, ""),
+        (true, false) => report(Notice::TemperatureProbeLost, "tank"),
+        (false, true) => report(Notice::TemperatureProbeLost, "sump"),
+        (false, false) => {}
+    }
     if let Some(heaters) = &dto.heaters {
-        for (part, heater) in [("tank", &heaters.tank), ("sump", &heaters.sump)] {
+        for (part, heater, probe_lost) in [
+            ("tank", &heaters.tank, tank_lost),
+            ("sump", &heaters.sump, sump_lost),
+        ] {
             match heater.fault.as_deref() {
                 Some("probe_divergence") => report(Notice::HeaterProbeDivergence, ""),
-                Some("sensor_fault") => report(Notice::HeaterSensorFault, part),
+                Some("sensor_fault") if !probe_lost => {
+                    report(Notice::HeaterSensorFault, part);
+                }
                 Some("over_temperature") => report(Notice::HeaterOverTemperature, part),
                 Some("output_error") => report(Notice::HeaterOutputFault, part),
                 _ => {}

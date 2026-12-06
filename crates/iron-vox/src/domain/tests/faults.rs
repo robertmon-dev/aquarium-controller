@@ -32,10 +32,15 @@ fn replay(script: &[(u64, &[Fault])]) -> Vec<(u64, Notice, String)> {
             let now = start + Duration::from_secs(at);
             let (next, alerts) = alarms.observe(at, &vitals, now, LIMITS);
             alarms = next;
-            raised.extend(alerts.into_iter().map(|alert| {
-                let subject = alert.subject.map(|subject| subject.as_str().to_owned());
-                (at, alert.notice, subject.unwrap_or_default())
-            }));
+            raised.extend(
+                alerts
+                    .into_iter()
+                    .filter_map(Occurrence::raised)
+                    .map(|alert| {
+                        let subject = alert.subject.map(|subject| subject.as_str().to_owned());
+                        (at, alert.notice, subject.unwrap_or_default())
+                    }),
+            );
         }
     }
     raised
@@ -127,7 +132,7 @@ fn a_long_silence_restarts_the_wait_for_a_fault() {
     for at in [0, 30, 200, 230, 260] {
         let (next, alerts) = alarms.observe(at, &vitals, start + Duration::from_secs(at), LIMITS);
         alarms = next;
-        told_at.extend((!alerts.is_empty()).then_some(at));
+        told_at.extend(alerts.iter().any(|o| o.raised().is_some()).then_some(at));
     }
     assert_eq!(told_at, [260]);
 }
@@ -150,6 +155,18 @@ fn messages_name_what_they_are_about() {
     assert_eq!(
         message(Notice::HeaterRecovered, ""),
         "Heaters are working again."
+    );
+    assert_eq!(
+        message(Notice::TemperatureProbeLost, "tank"),
+        "The tank temperature probe is not responding."
+    );
+    assert_eq!(
+        message(Notice::TemperatureProbeLost, "sump"),
+        "The sump temperature probe is not responding."
+    );
+    assert_eq!(
+        message(Notice::TemperatureProbeLost, ""),
+        "Neither temperature probe is responding (1-Wire bus)."
     );
     assert_eq!(
         message(Notice::StorageFault, "heat_rec"),

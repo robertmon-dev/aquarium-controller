@@ -53,6 +53,10 @@ impl Recovery {
 }
 
 impl Monitor {
+    pub fn resume(&mut self) {
+        self.missing = true;
+    }
+
     pub fn observe(
         mut self,
         reading: Option<Telemetry>,
