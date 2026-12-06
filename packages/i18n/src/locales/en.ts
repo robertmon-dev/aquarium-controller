@@ -59,6 +59,7 @@ export const en = {
         leak: "Leak",
         temperature_high: "High temperature",
         temperature_low: "Low temperature",
+        temperature_probe_lost: "No temperature probe reading",
         ph_latched: "pH latch",
         heater_probe_divergence: "Heater probes disagree",
         heater_sensor_fault: "Heater probe lost",

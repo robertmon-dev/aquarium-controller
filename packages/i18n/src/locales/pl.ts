@@ -62,6 +62,7 @@ export const pl: DeepString<typeof en> = {
         leak: "Wyciek",
         temperature_high: "Wysoka temperatura",
         temperature_low: "Niska temperatura",
+        temperature_probe_lost: "Brak odczytu sond temperatury",
         ph_latched: "Zatrzask pH",
         heater_probe_divergence: "Sondy grzałek się rozjechały",
         heater_sensor_fault: "Brak sondy grzałki",
