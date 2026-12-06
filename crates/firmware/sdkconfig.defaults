@@ -9,24 +9,9 @@ CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 
-# The HTTP server runs on this task, and one picoserve connection is most of
-# what it needs.
-#
-# Measured 2026-11-07 with uxTaskGetStackHighWaterMark at a 160 KiB stack:
-#   idle                                     35 756 B used
-#   high-water, GET /api/telemetry          134 604 B used
-#   high-water, PUT + SSE + DELETE          138 620 B used
-# The earlier 131 072 B sat below even the plain-GET figure, so the device
-# panicked on its first connection every time. The old "~78 KiB per connection"
-# note was a mid-flight sample, not a high-water mark - which is why the margin
-# looked generous while being 2.7 % short.
-#
-# 163 840 B leaves 25 220 B over the measured peak and survived a full
-# `make smoke`. Moving the server to its own thread with a PSRAM stack was
-# tried on 2026-11-07 and panicked at task creation (double exception, stack
-# pointer and PC inside the 0x3C PSRAM window, 0xa5a5a5a5 fill pattern in the
-# registers) - see the spec before trying it again.
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=163840
+# Trial budget for control and boot after moving the HTTP runtime to PSRAM.
+# Check main/http stack_free and internal_largest_block under load on hardware.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=81920
 
 # Keep this on. It is what finally caught the bug: a hardware watchpoint on
 # the end of the running task's stack, which turned a mystery abort deep in

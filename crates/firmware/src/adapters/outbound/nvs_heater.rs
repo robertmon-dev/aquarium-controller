@@ -3,7 +3,7 @@ pub use hw::NvsHeaterSettings;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
+    use super::super::nvs_worker::{NvsNamespace, NvsWorker};
     use esp_idf_svc::sys::EspError;
 
     use aquarium_core::domain::heater::HeaterSettings;
@@ -18,20 +18,20 @@ mod hw {
     const MAX_RECORD_BYTES: usize = 512;
 
     pub struct NvsHeaterSettings {
-        nvs: Option<EspNvs<NvsDefault>>,
+        nvs: Option<NvsNamespace>,
     }
 
     impl NvsHeaterSettings {
-        pub fn new(partition: Option<EspDefaultNvsPartition>) -> Result<Self, EspError> {
+        pub fn new(partition: Option<NvsWorker>) -> Result<Self, EspError> {
             Ok(Self {
                 nvs: partition
-                    .map(|partition| EspNvs::new(partition, NAMESPACE, true))
+                    .map(|partition| partition.open(NAMESPACE))
                     .transpose()?,
             })
         }
     }
 
-    fn write(nvs: &EspNvs<NvsDefault>, value: &HeaterSettings) -> Result<(), &'static str> {
+    fn write(nvs: &NvsNamespace, value: &HeaterSettings) -> Result<(), &'static str> {
         let bytes = encode_heater(value)?;
 
         replace_blob(nvs, HEATER_RECORD_KEY, &bytes)

@@ -2,6 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use anyhow::Context;
+use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
 use aquarium_core::application::{
     CalibrationService, FloatFeed, FloatSampler, TelemetryCollector, WaterLevelSampler,
@@ -13,7 +14,6 @@ use aquarium_core::ports::outbound::{
     TelemetrySink, TemperatureReader, TemperatureSampleSink, WaterLevelPins, WaterLevelSink,
     WaterLevelSource,
 };
-use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::Notify;
 use tokio::time::MissedTickBehavior;
 use tracing::info;
@@ -188,7 +188,7 @@ async fn float_task<P: FloatPins, S: FloatSink>(mut sampler: FloatSampler<P, S>)
 }
 
 pub(super) fn calibration(
-    nvs_partition: Option<EspDefaultNvsPartition>,
+    nvs_partition: Option<NvsWorker>,
 ) -> anyhow::Result<Arc<CalibrationService<NvsCalibration>>> {
     let calibration = Arc::new(CalibrationService::new(
         SETTINGS.sensors.calibration,

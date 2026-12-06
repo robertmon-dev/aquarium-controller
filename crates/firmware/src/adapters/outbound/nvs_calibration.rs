@@ -3,7 +3,7 @@ pub use hw::NvsCalibration;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
+    use super::super::nvs_worker::{NvsNamespace, NvsWorker};
     use esp_idf_svc::sys::EspError;
 
     use aquarium_core::domain::calibration::ActiveCalibration;
@@ -18,20 +18,20 @@ mod hw {
     const MAX_RECORD_BYTES: usize = 512;
 
     pub struct NvsCalibration {
-        nvs: Option<EspNvs<NvsDefault>>,
+        nvs: Option<NvsNamespace>,
     }
 
     impl NvsCalibration {
-        pub fn new(partition: Option<EspDefaultNvsPartition>) -> Result<Self, EspError> {
+        pub fn new(partition: Option<NvsWorker>) -> Result<Self, EspError> {
             Ok(Self {
                 nvs: partition
-                    .map(|partition| EspNvs::new(partition, NAMESPACE, true))
+                    .map(|partition| partition.open(NAMESPACE))
                     .transpose()?,
             })
         }
     }
 
-    fn write(nvs: &EspNvs<NvsDefault>, value: &ActiveCalibration) -> Result<(), &'static str> {
+    fn write(nvs: &NvsNamespace, value: &ActiveCalibration) -> Result<(), &'static str> {
         let bytes = encode_calibration(value)?;
 
         replace_blob(nvs, CALIBRATION_RECORD_KEY, &bytes)

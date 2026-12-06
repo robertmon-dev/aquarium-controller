@@ -2,11 +2,11 @@ use std::future::Future;
 use std::sync::Arc;
 
 use anyhow::Context;
+use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::application::{
     lighting_loop, sump_light_loop, LightingService, SumpLightService,
 };
 use aquarium_core::domain::lighting::LightingPalette;
-use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::Notify;
 use tracing::info;
 
@@ -24,7 +24,7 @@ pub(super) struct Lighting {
 }
 
 impl Lighting {
-    pub fn load(nvs_partition: Option<EspDefaultNvsPartition>) -> anyhow::Result<Self> {
+    pub fn load(nvs_partition: Option<NvsWorker>) -> anyhow::Result<Self> {
         let persistence = NvsLightingPalette::new(nvs_partition)
             .context("Failed to open the lighting namespace in NVS")?;
 

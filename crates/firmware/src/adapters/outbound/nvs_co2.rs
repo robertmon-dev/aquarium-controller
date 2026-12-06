@@ -3,7 +3,7 @@ pub use hw::NvsCo2Store;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
+    use super::super::nvs_worker::{NvsNamespace, NvsWorker};
 
     use aquarium_core::domain::co2::{Co2Lockout, Co2Settings};
     use aquarium_core::ports::outbound::{Co2Persistence, RecordError};
@@ -18,14 +18,15 @@ mod hw {
     const MAX_RECORD_BYTES: usize = 512;
 
     pub struct NvsCo2Store {
-        nvs: Option<EspNvs<NvsDefault>>,
+        nvs: Option<NvsNamespace>,
     }
 
     impl NvsCo2Store {
-        pub fn new(partition: Option<EspDefaultNvsPartition>) -> Self {
+        pub fn new(partition: Option<NvsWorker>) -> Self {
             Self {
                 nvs: partition.and_then(|partition| {
-                    EspNvs::new(partition, NAMESPACE, true)
+                    partition
+                        .open(NAMESPACE)
                         .map_err(|error| {
                             tracing::error!(
                                 %error,
@@ -37,7 +38,7 @@ mod hw {
             }
         }
 
-        fn nvs(&self) -> Result<&EspNvs<NvsDefault>, &'static str> {
+        fn nvs(&self) -> Result<&NvsNamespace, &'static str> {
             self.nvs
                 .as_ref()
                 .ok_or("NVS is unavailable, the CO2 state cannot be read or saved")

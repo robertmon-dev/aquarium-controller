@@ -38,27 +38,33 @@ const _: () = assert!(
     "the debug interlock loop must beat between two watchdog checks"
 );
 
-fn log_health() {
+fn log_health(task: &str) {
     unsafe {
         let stack_free = sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut());
         let internal_free = sys::heap_caps_get_free_size(sys::MALLOC_CAP_INTERNAL);
         let internal_min_free = sys::heap_caps_get_minimum_free_size(sys::MALLOC_CAP_INTERNAL);
 
+        let internal_largest_block =
+            sys::heap_caps_get_largest_free_block(sys::MALLOC_CAP_INTERNAL | sys::MALLOC_CAP_8BIT);
+
         if stack_free < 16384 {
-            error!(stack_free, "main task stack headroom is low");
+            error!(task, stack_free, "task stack headroom is low");
         }
 
-        info!(stack_free, internal_free, internal_min_free, "health");
+        info!(
+            task,
+            stack_free, internal_free, internal_min_free, internal_largest_block, "health"
+        );
     }
 }
 
-pub(super) async fn health_watch() {
+pub(super) async fn health_watch(task: &'static str) {
     let mut ticker = tokio::time::interval(HEALTH_INTERVAL);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
         ticker.tick().await;
-        log_health();
+        log_health(task);
     }
 }
 

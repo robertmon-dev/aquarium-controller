@@ -8,6 +8,7 @@ use aquarium_controller::adapters::outbound::flood::FloodInputs;
 use aquarium_controller::adapters::outbound::nvs_heater::NvsHeaterSettings;
 use aquarium_controller::adapters::outbound::nvs_pump::NvsPumpStore;
 use aquarium_controller::adapters::outbound::nvs_reservoir::NvsReservoirStore;
+use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_controller::adapters::outbound::pump_storage::PumpStorage;
 use aquarium_controller::adapters::outbound::relay::{
     Contact, RelayOutputs, ReservoirRelayOutputs,
@@ -28,7 +29,6 @@ use aquarium_core::domain::pump::OperationEvent;
 use aquarium_core::domain::reservoir::FillEvent;
 use aquarium_core::ports::inbound::TelemetryQuery;
 use aquarium_core::ports::outbound::PumpStatusSource;
-use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use tokio::sync::{mpsc::UnboundedSender, Notify};
 use tokio::time::sleep;
 use tracing::{error, info};
@@ -59,7 +59,7 @@ pub(super) type Pumps = Control<PumpService<PumpStorage, Arc<SystemClock>>>;
 pub(super) type Reservoir = Control<ReservoirService<ReservoirStorage, Arc<SystemClock>>>;
 
 impl Heaters {
-    pub fn load(nvs_partition: Option<EspDefaultNvsPartition>) -> anyhow::Result<Self> {
+    pub fn load(nvs_partition: Option<NvsWorker>) -> anyhow::Result<Self> {
         let service = HeaterService::new(
             SETTINGS.heaters.defaults,
             NvsHeaterSettings::new(nvs_partition)
@@ -113,7 +113,7 @@ impl Heaters {
 }
 
 impl Pumps {
-    pub fn open_store(nvs_partition: Option<EspDefaultNvsPartition>) -> PumpStorage {
+    pub fn open_store(nvs_partition: Option<NvsWorker>) -> PumpStorage {
         let nvs = nvs_partition.and_then(|partition| {
             NvsPumpStore::new(partition)
                 .map_err(|error| {
@@ -235,7 +235,7 @@ impl Pumps {
 
 impl Reservoir {
     pub fn load(
-        nvs_partition: Option<EspDefaultNvsPartition>,
+        nvs_partition: Option<NvsWorker>,
         clock: Arc<SystemClock>,
         fill_events: Option<UnboundedSender<FillEvent>>,
     ) -> Self {

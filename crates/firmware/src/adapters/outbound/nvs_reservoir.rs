@@ -3,7 +3,7 @@ pub use hw::NvsReservoirStore;
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
+    use super::super::nvs_worker::{NvsNamespace, NvsWorker};
     use esp_idf_svc::sys::EspError;
 
     use aquarium_core::ports::outbound::{RecordError, ReservoirRecord, ReservoirStore};
@@ -14,13 +14,13 @@ mod hw {
     const MAX_BLOB_BYTES: usize = 1024;
 
     pub struct NvsReservoirStore {
-        nvs: EspNvs<NvsDefault>,
+        nvs: NvsNamespace,
     }
 
     impl NvsReservoirStore {
-        pub fn new(partition: EspDefaultNvsPartition) -> Result<Self, EspError> {
+        pub fn new(partition: NvsWorker) -> Result<Self, EspError> {
             Ok(Self {
-                nvs: EspNvs::new(partition, NAMESPACE, true)?,
+                nvs: partition.open(NAMESPACE)?,
             })
         }
     }

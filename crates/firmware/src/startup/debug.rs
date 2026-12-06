@@ -2,6 +2,7 @@ use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use anyhow::Context;
+use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::inbound::http;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::co2::Co2Service;
@@ -12,7 +13,7 @@ use aquarium_core::application::{
 use aquarium_core::domain::debug::DebugLimits;
 use aquarium_core::domain::metrics::RunMode;
 use aquarium_core::ports::inbound::{DebugControl, HeaterControl};
-use tokio::net::TcpListener;
+use std::net::TcpListener;
 use tokio::sync::Notify;
 use tracing::warn;
 
@@ -57,7 +58,8 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
         .transpose()
         .context("Failed to initialize flood alarm inputs")?;
 
-    let (nvs_partition, nvs_alarm) = monitoring::nvs();
+    let (partition, nvs_alarm) = monitoring::nvs();
+    let nvs_partition = partition.clone().map(NvsWorker::spawn).transpose()?;
     let cutoff_celsius = Heaters::load(nvs_partition.clone())?
         .service
         .settings()
@@ -68,7 +70,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     );
 
     let temperature = sensors::temperature(board.temperature)?;
-    let wifi_loop = network::wifi(board.modem, nvs_partition.clone())?;
+    let wifi_loop = network::wifi(board.modem, partition)?;
     let clock = Arc::new(
         SystemClock::new(SETTINGS.timezone, components.wifi.is_initialized())
             .context("Failed to start SNTP")?,
@@ -150,20 +152,20 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     );
 
     let listener = TcpListener::bind(("0.0.0.0", SETTINGS.http.port))
-        .await
         .context("Failed to bind HTTP listener")?;
-    let server = http::run_debug(
-        listener,
-        Arc::clone(&store),
-        calibration,
-        service,
-        network::http_config(),
-    );
-    let health_loop = components.health.is_running().then(health_watch);
+    network::spawn_http(listener, move |listener| {
+        http::run_debug(
+            listener,
+            store,
+            calibration,
+            service,
+            network::http_config(),
+        )
+    })?;
+    let health_loop = components.health.is_running().then(|| health_watch("main"));
 
     tokio::join!(
         optional(Some(control_loop)),
-        optional(Some(server)),
         optional(Some(telemetry_loop)),
         optional(level_loop),
         optional(float_loop),

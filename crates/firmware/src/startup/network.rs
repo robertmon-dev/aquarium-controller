@@ -104,3 +104,49 @@ pub(super) fn http_config() -> HttpConfig {
         cors_origin: SETTINGS.http.cors_origin,
     }
 }
+
+pub(super) fn spawn_http<F, T>(
+    listener: std::net::TcpListener,
+    serve: impl FnOnce(tokio::net::TcpListener) -> F + Send + 'static,
+) -> anyhow::Result<()>
+where
+    F: Future<Output = T>,
+{
+    use aquarium_controller::infrastructure::worker::spawn_worker;
+    use esp_idf_hal::task::thread::MallocCap;
+    use tokio::task::LocalSet;
+
+    listener.set_nonblocking(true)?;
+    let (ready, startup) = std::sync::mpsc::sync_channel(1);
+    spawn_worker(c"http", MallocCap::Spiram, 256 * 1024, move || {
+        let init = || -> anyhow::Result<_> {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let listener = {
+                let _guard = runtime.enter();
+                tokio::net::TcpListener::from_std(listener)?
+            };
+            Ok((runtime, listener))
+        };
+        match init() {
+            Ok((runtime, listener)) => {
+                if ready.send(Ok(())).is_ok() {
+                    runtime.block_on(LocalSet::new().run_until(async move {
+                        let server = Box::pin(serve(listener));
+                        tokio::select! {
+                            _ = server => (),
+                            _ = super::monitoring::health_watch("http") => (),
+                        }
+                    }));
+                }
+            }
+            Err(error) => {
+                let _ = ready.send(Err(error));
+            }
+        }
+    })?;
+    startup
+        .recv()
+        .context("HTTP worker exited during startup")?
+}

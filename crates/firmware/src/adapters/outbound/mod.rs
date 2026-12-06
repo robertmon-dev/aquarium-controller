@@ -12,6 +12,8 @@ pub mod nvs_heater;
 pub mod nvs_lighting;
 pub mod nvs_pump;
 pub mod nvs_reservoir;
+#[cfg(target_os = "espidf")]
+pub mod nvs_worker;
 pub mod pump_storage;
 pub mod pwm;
 pub mod relay;

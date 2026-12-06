@@ -7,15 +7,16 @@ mod network;
 mod sensors;
 
 use anyhow::Context;
+use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::inbound::http;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use std::future::Future;
+use std::net::TcpListener;
 use std::pin::Pin;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
-use tokio::net::TcpListener;
 use tracing::info;
 
 use self::co2::Co2;
@@ -52,7 +53,8 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     } else {
         (None, Some(board.pumps))
     };
-    let (nvs_partition, nvs_alarm) = monitoring::nvs();
+    let (partition, nvs_alarm) = monitoring::nvs();
+    let nvs_partition = partition.clone().map(NvsWorker::spawn).transpose()?;
     let pump_store = Pumps::open_store(nvs_partition.clone());
     let flood_latched = stored_flood_latch(&pump_store);
     let relays = match pump_pins {
@@ -70,7 +72,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         .then(|| board.reservoir.open())
         .transpose()?;
     let temperature = sensors::temperature(board.temperature)?;
-    let wifi_loop = network::wifi(board.modem, nvs_partition.clone())?;
+    let wifi_loop = network::wifi(board.modem, partition)?;
     let clock = Arc::new(
         SystemClock::new(SETTINGS.timezone, components.wifi.is_initialized())
             .context("Failed to start SNTP")?,
@@ -206,34 +208,35 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let listener = if components.http.is_initialized() {
         Some(
             TcpListener::bind(("0.0.0.0", SETTINGS.http.port))
-                .await
                 .context("Failed to bind HTTP listener")?,
         )
     } else {
         None
     };
 
-    let server = match (listener, components.http.is_running()) {
-        (Some(listener), true) => Some(http::run(
-            listener,
-            Arc::clone(&store),
-            Arc::clone(&lighting.service),
-            Arc::clone(&calibration),
-            Arc::clone(&heaters.service),
-            Arc::clone(&pumps.service),
-            Arc::clone(&reservoir.service),
-            Arc::clone(&sump_light.service),
-            Arc::clone(&co2.service),
-            network::http_config(),
-        )),
-        (Some(_), false) => {
+    if let Some(listener) = listener {
+        if components.http.is_running() {
+            let pump_service = Arc::clone(&pumps.service);
+            network::spawn_http(listener, move |listener| {
+                http::run(
+                    listener,
+                    store,
+                    lighting.service,
+                    calibration,
+                    heaters.service,
+                    pump_service,
+                    reservoir.service,
+                    sump_light.service,
+                    co2.service,
+                    network::http_config(),
+                )
+            })?;
+        } else {
             info!("HTTP port bound but not serving");
-            None
         }
-        (None, _) => None,
-    };
+    }
 
-    let health_loop = components.health.is_running().then(health_watch);
+    let health_loop = components.health.is_running().then(|| health_watch("main"));
 
     tokio::join!(
         optional(lighting_task),
@@ -243,7 +246,6 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         optional(level_loop),
         optional(float_loop),
         optional(export_loop),
-        optional(server),
         optional(heater_task),
         optional(co2_task),
         flood_task,
