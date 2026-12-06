@@ -3,6 +3,7 @@ import type { Translate } from "@aquarium/i18n";
 import { formatClock } from "./co2";
 import { FLOAT_NAMES, isFloatRole } from "./floats";
 import { isWaterLevelRole, SENSOR_NAMES } from "./water-level";
+import { resetLabel } from "./watchdog";
 
 export type SeverityFilter = "all" | "critical" | "warning";
 export type DiagnosticsTarget = "settings" | "history" | "dashboard" | "debug";
@@ -29,9 +30,20 @@ function subjectLabel(subject: string, t: Translate): string {
   return subject;
 }
 
+function restartSubject(subject: string, t: Translate): string {
+  const [reason, stalled] = subject.split(":");
+  return resetLabel(reason ?? subject, stalled, t);
+}
+
 export function incidentTitle(incident: IncidentDto, t: Translate): string {
   const parts = [t(`notifications.incidents.kinds.${incident.kind}`)];
-  if (incident.subject) parts.push(subjectLabel(incident.subject, t));
+  if (incident.subject) {
+    parts.push(
+      incident.kind === "controller_restarted"
+        ? restartSubject(incident.subject, t)
+        : subjectLabel(incident.subject, t),
+    );
+  }
   if (incident.run_mode === "debug" && incident.kind !== "debug") {
     parts.push(t("notifications.debugTag"));
   }
@@ -167,6 +179,7 @@ const DIAGNOSTICS: Record<IncidentKind, DiagnosticsTarget> = {
   barrel_fault: "dashboard",
   co2_valve_fault: "dashboard",
   storage_fault: "dashboard",
+  controller_restarted: "dashboard",
 };
 
 export function diagnosticsTarget(kind: IncidentKind): DiagnosticsTarget {

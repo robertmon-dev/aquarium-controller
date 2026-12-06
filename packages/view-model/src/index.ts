@@ -105,6 +105,7 @@ export { describeCalibrationFailure } from "./calibration-failure";
 
 export { canResetFlood, floodCard, floodMessage } from "./flood";
 export { hasCalibrationStorageFault, storageNotice } from "./storage";
+export { loopLabel, resetLabel, watchdogCard } from "./watchdog";
 
 export {
   CO2_DEFAULT_OVERRIDE_S,
