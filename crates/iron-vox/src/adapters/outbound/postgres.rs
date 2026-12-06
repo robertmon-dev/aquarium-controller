@@ -87,3 +87,20 @@ impl Destinations for PostgresPreferences {
             .collect())
     }
 }
+
+#[cfg(test)]
+pub async fn isolated(schema: &str) -> anyhow::Result<PgConnectOptions> {
+    use sqlx::Connection;
+
+    let base: PgConnectOptions = std::env::var("IRON_VOX_TEST_DATABASE_URL")?.parse()?;
+    let mut admin = sqlx::PgConnection::connect_with(&base).await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP SCHEMA IF EXISTS {schema} CASCADE"
+    )))
+    .execute(&mut admin)
+    .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+        .execute(&mut admin)
+        .await?;
+    Ok(base.options([("search_path", schema)]))
+}

@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use super::AlarmLimits;
-use crate::domain::{Alert, Fault, Notice};
+use crate::domain::{Alert, Fault, IncidentKey, Notice, Occurrence};
 
 #[derive(Clone, Copy)]
 enum State {
@@ -21,13 +21,21 @@ pub(super) struct Faults {
 }
 
 impl Faults {
+    pub(super) fn resume(&mut self, fault: Fault) {
+        if self.tracked.iter().any(|tracked| tracked.fault == fault) {
+            return;
+        }
+        let state = State::Told { gone_since: None };
+        self.tracked.push(Tracked { fault, state });
+    }
+
     pub(super) fn observe(
         &mut self,
         active: &[Fault],
         lapsed: bool,
         now: Instant,
         limits: AlarmLimits,
-    ) -> Vec<Alert> {
+    ) -> Vec<Occurrence> {
         let mut ended = Vec::new();
         self.tracked.retain_mut(|tracked| {
             let present = active.contains(&tracked.fault);
@@ -61,7 +69,7 @@ impl Faults {
                 self.tracked.push(Tracked { fault, state });
             }
         }
-        let mut alerts = Vec::new();
+        let mut occurrences: Vec<Occurrence> = Vec::new();
         for tracked in &mut self.tracked {
             let State::Pending { since } = tracked.state else {
                 continue;
@@ -71,10 +79,20 @@ impl Faults {
                 continue;
             }
             tracked.state = State::Told { gone_since: None };
-            alerts.push(Alert::from(tracked.fault));
+            occurrences.push(Alert::from(tracked.fault).into());
         }
-        alerts.extend(self.recovered_heaters(&ended));
-        alerts
+        occurrences.extend(
+            self.recovered_heaters(&ended)
+                .into_iter()
+                .map(Occurrence::from),
+        );
+        occurrences.extend(
+            ended
+                .iter()
+                .filter_map(|fault| IncidentKey::of(*fault))
+                .map(Occurrence::Ended),
+        );
+        occurrences
     }
 
     fn recovered_heaters(&self, ended: &[Fault]) -> Vec<Alert> {

@@ -6,7 +6,10 @@ use std::time::{Duration, SystemTime};
 use anyhow::{ensure, Result};
 
 use super::*;
-use crate::domain::{AlarmLimits, Alert, Notice, Reading, Telemetry, Thresholds, Vitals};
+use crate::domain::{
+    AlarmLimits, Alert, IncidentKey, IncidentKind, Notice, Occurrence, OpenIncident, Reading,
+    Telemetry, Thresholds, Vitals,
+};
 use crate::dto::{Availability, NotificationChannel, NotificationDto};
 use crate::ports::Waiting;
 
@@ -40,6 +43,9 @@ impl TelemetrySource for Wet {
 struct Sink {
     fail_next: AtomicBool,
     fail_next_record: AtomicBool,
+    fail_open: AtomicBool,
+    occurrences: Mutex<Vec<Occurrence>>,
+    open: Mutex<Vec<OpenIncident>>,
     recorded: Mutex<Vec<Notice>>,
     raised: Mutex<Vec<SystemTime>>,
     unsent: Mutex<VecDeque<Waiting>>,
@@ -47,11 +53,15 @@ struct Sink {
 }
 
 impl Notifications for Sink {
-    async fn record(&self, alert: Alert, raised: SystemTime) -> Result<()> {
+    async fn record(&self, occurrence: Occurrence, raised: SystemTime) -> Result<()> {
         ensure!(
             !self.fail_next_record.swap(false, Ordering::Relaxed),
             "history failed"
         );
+        self.occurrences.lock().unwrap().push(occurrence);
+        let Some(alert) = occurrence.raised() else {
+            return Ok(());
+        };
         self.recorded.lock().unwrap().push(alert.notice);
         self.raised.lock().unwrap().push(raised);
         let id = self.recorded.lock().unwrap().len() as i64;
@@ -60,6 +70,14 @@ impl Notifications for Sink {
             .unwrap()
             .push_back(Waiting { id, alert, raised });
         Ok(())
+    }
+
+    async fn open_incidents(&self) -> Result<Vec<OpenIncident>> {
+        ensure!(
+            !self.fail_open.swap(false, Ordering::Relaxed),
+            "incidents unreadable"
+        );
+        Ok(self.open.lock().unwrap().clone())
     }
 
     async fn waiting(&self) -> Result<Option<Waiting>> {
@@ -253,14 +271,111 @@ async fn records_an_alert_once_however_often_publishing_is_retried() {
     assert_eq!(*sink.delivered.lock().unwrap(), [Notice::TelemetryMissing]);
 }
 
+#[tokio::test]
+async fn a_lost_feed_carries_the_last_fresh_reading() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    observer.poll(&Wet, &sink).await.unwrap();
+    observer
+        .poll(&Source(Some(Telemetry::Missing)), &sink)
+        .await
+        .unwrap();
+    let lost = sink
+        .occurrences
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|occurrence| match occurrence {
+            Occurrence::Raised { alert, last } if alert.notice == Notice::TelemetryMissing => {
+                Some(*last)
+            }
+            _ => None,
+        })
+        .flatten()
+        .expect("no last reading");
+    assert_eq!(lost.celsius, Some(26.0));
+    let first = sink.occurrences.lock().unwrap()[0];
+    assert!(matches!(
+        first,
+        Occurrence::Raised { alert, last: None } if alert.notice == Notice::LeakDetected
+    ));
+}
+
+#[tokio::test]
+async fn open_incidents_are_resumed_before_the_first_reading() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.open.lock().unwrap().push(OpenIncident {
+        key: IncidentKey::plain(IncidentKind::Leak),
+        elapsed: Duration::from_secs(60),
+        peak: None,
+    });
+    observer.poll(&Wet, &sink).await.unwrap();
+    assert!(sink.recorded.lock().unwrap().is_empty());
+    assert!(sink.occurrences.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_resumed_outage_is_not_announced_again() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.open.lock().unwrap().push(OpenIncident {
+        key: IncidentKey::plain(IncidentKind::TelemetryMissing),
+        elapsed: Duration::from_secs(60),
+        peak: None,
+    });
+    let missing = Source(Some(Telemetry::Missing));
+    observer.poll(&missing, &sink).await.unwrap();
+    observer.poll(&missing, &sink).await.unwrap();
+    assert!(sink.occurrences.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn occurrences_are_recorded_in_the_order_they_were_queued() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.open.lock().unwrap().push(OpenIncident {
+        key: IncidentKey::plain(IncidentKind::PhLatched),
+        elapsed: Duration::from_secs(60),
+        peak: None,
+    });
+    observer.poll(&Wet, &sink).await.unwrap();
+    let occurrences = sink.occurrences.lock().unwrap();
+    assert!(matches!(
+        occurrences[..],
+        [
+            Occurrence::Raised { alert, .. },
+            Occurrence::Ended(IncidentKey {
+                kind: IncidentKind::PhLatched,
+                subject: None
+            }),
+        ] if alert.notice == Notice::LeakDetected
+    ));
+}
+
+#[tokio::test]
+async fn an_unreadable_resume_is_retried_on_the_next_poll() {
+    let mut observer = observer();
+    let sink = Sink::default();
+    sink.fail_open.store(true, Ordering::Relaxed);
+    assert!(observer.poll(&Wet, &sink).await.is_err());
+    assert!(sink.recorded.lock().unwrap().is_empty());
+    observer.poll(&Wet, &sink).await.unwrap();
+    assert_eq!(*sink.recorded.lock().unwrap(), [Notice::LeakDetected]);
+}
+
 #[derive(Default)]
 struct Everyone {
     queued: Mutex<Vec<i64>>,
 }
 
 impl History for Everyone {
-    async fn record(&self, _alert: Alert, _raised: SystemTime) -> Result<()> {
+    async fn record(&self, _occurrence: Occurrence, _at: SystemTime) -> Result<()> {
         Ok(())
+    }
+
+    async fn open_incidents(&self) -> Result<Vec<OpenIncident>> {
+        Ok(Vec::new())
     }
 
     async fn waiting(&self) -> Result<Option<Waiting>> {

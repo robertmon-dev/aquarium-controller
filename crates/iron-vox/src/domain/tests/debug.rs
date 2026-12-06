@@ -55,7 +55,7 @@ impl Run {
             limits,
         );
         self.alarms = next;
-        alerts
+        alerts.into_iter().filter_map(Occurrence::raised).collect()
     }
 
     fn every_10s(&mut self, from: Duration, until: Duration, vitals: &Vitals) -> Vec<Alert> {
