@@ -12,6 +12,7 @@ const preference = z.object({
     "water",
     "automation",
     "storage",
+    "restarts",
     "debug",
   ]),
   channel: z.enum(["email", "sms", "mobile_push", "web_push"]),
