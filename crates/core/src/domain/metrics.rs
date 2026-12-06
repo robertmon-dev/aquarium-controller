@@ -6,6 +6,7 @@ use super::lighting::ChannelLevels;
 use super::pump::PumpsTelemetry;
 use super::reservoir::ReservoirTelemetry;
 use crate::domain::storage::StorageRecordDto;
+use crate::domain::supervision::{LastResetDto, WatchdogDto};
 use crate::domain::water::{ExpanderStatus, WaterLevelRole, WaterLevelSnapshot, WaterLevelState};
 
 use std::fmt;
@@ -212,6 +213,8 @@ impl TankTelemetryDto {
                 free_heap_kb: 0,
                 min_free_stack_kb: None,
                 storage_records: Vec::new(),
+                last_reset: None,
+                watchdog: None,
             },
             temperature: TemperatureMetricsDto {
                 tank_celsius: None,
@@ -395,6 +398,12 @@ pub struct SystemHealthDto {
         ts(optional, as = "Option<Vec<StorageRecordDto>>")
     )]
     pub storage_records: Vec<StorageRecordDto>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
+    pub last_reset: Option<LastResetDto>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
+    pub watchdog: Option<WatchdogDto>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
