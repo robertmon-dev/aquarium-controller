@@ -2,7 +2,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Alert, Fault, Notice, Subject};
+use super::{Alert, Boot, Fault, Notice, Subject};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,6 +29,7 @@ pub enum IncidentKind {
     StorageFault,
     TemperatureProbeLost,
     Debug,
+    ControllerRestarted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +75,7 @@ impl IncidentKind {
             Self::StorageFault => "storage_fault",
             Self::TemperatureProbeLost => "temperature_probe_lost",
             Self::Debug => "debug",
+            Self::ControllerRestarted => "controller_restarted",
         }
     }
 
@@ -106,7 +108,8 @@ impl IncidentKind {
             | Notice::TemperatureNormal
             | Notice::HeaterRecovered
             | Notice::DebugLeft
-            | Notice::DebugReminder => None,
+            | Notice::DebugReminder
+            | Notice::ControllerRestarted => None,
         }
     }
 
@@ -133,7 +136,8 @@ impl IncidentKind {
             | Self::TemperatureHigh
             | Self::TemperatureLow
             | Self::PhLatched
-            | Self::Debug => None,
+            | Self::Debug
+            | Self::ControllerRestarted => None,
         }
     }
 
@@ -159,7 +163,8 @@ impl IncidentKind {
             | Self::FloatSensorMismatch
             | Self::BarrelFault
             | Self::StorageFault
-            | Self::TemperatureProbeLost => Severity::Warning,
+            | Self::TemperatureProbeLost
+            | Self::ControllerRestarted => Severity::Warning,
             Self::Debug => Severity::Info,
         }
     }
@@ -194,6 +199,7 @@ impl IncidentKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Open(IncidentKey),
+    Momentary(IncidentKey),
     Close(&'static [IncidentKind]),
     Attach(IncidentKind),
     None,
@@ -210,6 +216,10 @@ impl Notice {
             Self::DebugLeft => Effect::Close(&[IncidentKind::Debug]),
             Self::DebugReminder => Effect::Attach(IncidentKind::Debug),
             Self::HeaterRecovered => Effect::None,
+            Self::ControllerRestarted => Effect::Momentary(IncidentKey {
+                kind: IncidentKind::ControllerRestarted,
+                subject,
+            }),
             Self::TelemetryMissing
             | Self::LeakDetected
             | Self::TemperatureHigh
@@ -250,6 +260,7 @@ pub enum Occurrence {
         alert: Alert,
         last: Option<LastReading>,
     },
+    Booted(Boot),
     Ended(IncidentKey),
     Peak(IncidentKey, f32),
 }
@@ -258,6 +269,7 @@ impl Occurrence {
     pub fn raised(self) -> Option<Alert> {
         match self {
             Self::Raised { alert, .. } => Some(alert),
+            Self::Booted(boot) => boot.alert(),
             _ => None,
         }
     }

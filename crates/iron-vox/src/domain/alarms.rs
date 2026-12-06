@@ -45,7 +45,7 @@ impl Alarms {
                     self.debug
                         .resume(incident.elapsed, now, limits.remind_every);
                 }
-                IncidentKind::TelemetryMissing => {}
+                IncidentKind::TelemetryMissing | IncidentKind::ControllerRestarted => {}
                 IncidentKind::HeaterProbeDivergence
                 | IncidentKind::HeaterSensorFault
                 | IncidentKind::HeaterOverTemperature

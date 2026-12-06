@@ -6,7 +6,7 @@ use sqlx::PgConnection;
 
 use super::postgres::PostgresPreferences;
 use crate::domain::{
-    Alert, Effect, IncidentKey, IncidentKind, LastReading, Notice, Occurrence, OpenIncident,
+    Alert, Boot, Effect, IncidentKey, IncidentKind, LastReading, Notice, Occurrence, OpenIncident,
     Subject,
 };
 use crate::dto::inbox::RunMode;
@@ -20,6 +20,7 @@ impl History for PostgresPreferences {
         let at = epoch(at)?;
         match occurrence {
             Occurrence::Raised { alert, last } => self.raise(alert, last, at).await,
+            Occurrence::Booted(boot) => self.booted(boot, at).await,
             Occurrence::Ended(key) => self.end(key, at).await,
             Occurrence::Peak(key, celsius) => self.peak(key, celsius).await,
         }
@@ -84,26 +85,28 @@ impl History for PostgresPreferences {
 impl PostgresPreferences {
     async fn raise(&self, alert: Alert, last: Option<LastReading>, at: f64) -> Result<()> {
         let mut tx = self.0.begin().await?;
-        let incident = match alert.notice.effect(alert.subject) {
-            Effect::Open(key) => Some(open(&mut tx, key, alert, last, at).await?),
-            Effect::Close(kinds) => close(&mut tx, kinds, at).await?,
-            Effect::Attach(kind) => attached(&mut tx, kind).await?,
-            Effect::None => None,
-        };
-        let kind = serde_json::to_value(alert.notice)?;
-        let kind = kind.as_str().context("notice has no name")?;
-        sqlx::query(
-            "INSERT INTO notifications (created_at, kind, celsius, subject, run_mode, incident_id)
-             VALUES (to_timestamp($1), $2, $3, $4, $5, $6)",
+        raise_in(&mut tx, alert, last, at).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn booted(&self, boot: Boot, at: f64) -> Result<()> {
+        let mut tx = self.0.begin().await?;
+        let inserted = sqlx::query(
+            "INSERT INTO device_boots (boot_id, unexpected, cause, seen_at)
+             VALUES ($1, $2, $3, to_timestamp($4)) ON CONFLICT (boot_id) DO NOTHING",
         )
+        .bind(i64::from(boot.id))
+        .bind(boot.unexpected)
+        .bind(boot.cause.as_ref().map(Subject::as_str))
         .bind(at)
-        .bind(kind)
-        .bind(alert.celsius)
-        .bind(alert.subject.as_ref().map(Subject::as_str))
-        .bind(RunMode::from_debug(alert.debug).as_str())
-        .bind(incident)
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected()
+            == 1;
+        if let Some(alert) = boot.alert().filter(|_| inserted) {
+            raise_in(&mut tx, alert, None, at).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -136,6 +139,51 @@ impl PostgresPreferences {
         .await?;
         Ok(())
     }
+}
+
+async fn raise_in(
+    tx: &mut PgConnection,
+    alert: Alert,
+    last: Option<LastReading>,
+    at: f64,
+) -> Result<()> {
+    let incident = match alert.notice.effect(alert.subject) {
+        Effect::Open(key) => Some(open(tx, key, alert, last, at).await?),
+        Effect::Momentary(key) => Some(momentary(tx, key, alert, at).await?),
+        Effect::Close(kinds) => close(tx, kinds, at).await?,
+        Effect::Attach(kind) => attached(tx, kind).await?,
+        Effect::None => None,
+    };
+    let kind = serde_json::to_value(alert.notice)?;
+    let kind = kind.as_str().context("notice has no name")?;
+    sqlx::query(
+        "INSERT INTO notifications (created_at, kind, celsius, subject, run_mode, incident_id)
+         VALUES (to_timestamp($1), $2, $3, $4, $5, $6)",
+    )
+    .bind(at)
+    .bind(kind)
+    .bind(alert.celsius)
+    .bind(alert.subject.as_ref().map(Subject::as_str))
+    .bind(RunMode::from_debug(alert.debug).as_str())
+    .bind(incident)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+async fn momentary(tx: &mut PgConnection, key: IncidentKey, alert: Alert, at: f64) -> Result<i64> {
+    let (id,): (i64,) = sqlx::query_as(
+        "INSERT INTO incidents (kind, subject, severity, run_mode, started_at, ended_at)
+         VALUES ($1, $2, $3, $4, to_timestamp($5), to_timestamp($5)) RETURNING id",
+    )
+    .bind(key.kind.as_str())
+    .bind(key.subject.as_ref().map(Subject::as_str))
+    .bind(key.kind.severity().as_str())
+    .bind(RunMode::from_debug(alert.debug).as_str())
+    .bind(at)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(id)
 }
 
 async fn open(

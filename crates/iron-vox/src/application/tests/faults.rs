@@ -22,6 +22,7 @@ impl TelemetrySource for Sample {
                 faults: Vec::new(),
                 debug: false,
             }),
+            boot: None,
         })
     }
 }

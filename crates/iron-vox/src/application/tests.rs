@@ -7,8 +7,8 @@ use anyhow::{ensure, Result};
 
 use super::*;
 use crate::domain::{
-    AlarmLimits, Alert, IncidentKey, IncidentKind, Notice, Occurrence, OpenIncident, Reading,
-    Telemetry, Thresholds, Vitals,
+    AlarmLimits, Alert, Boot, IncidentKey, IncidentKind, Notice, Occurrence, OpenIncident, Reading,
+    Subject, Telemetry, Thresholds, Vitals,
 };
 use crate::dto::{Availability, NotificationChannel, NotificationDto};
 use crate::ports::Waiting;
@@ -33,6 +33,31 @@ impl TelemetrySource for Wet {
                 sump_c: None,
                 ph_latched: false,
                 faults: Vec::new(),
+                debug: false,
+            }),
+            boot: None,
+        })
+    }
+}
+
+struct Booting(Mutex<VecDeque<u32>>);
+
+impl TelemetrySource for Booting {
+    async fn observe(&self) -> Result<Reading> {
+        let mut ids = self.0.lock().unwrap();
+        let id = *ids.front().unwrap();
+        if ids.len() > 1 {
+            ids.pop_front();
+        }
+        Ok(Reading {
+            telemetry: Telemetry::Fresh {
+                uptime_s: u64::from(id),
+            },
+            vitals: None,
+            boot: Some(Boot {
+                id,
+                unexpected: true,
+                cause: Subject::new("panic"),
                 debug: false,
             }),
         })
@@ -130,6 +155,27 @@ fn observer_recovering_after(recovery_after: Duration) -> Station {
     };
     let (observer, courier) = Observer::new(thresholds, alarms);
     Station { observer, courier }
+}
+
+#[tokio::test]
+async fn each_boot_is_recorded_once_per_process() {
+    let source = Booting(Mutex::new(VecDeque::from([5, 5, 6, 6])));
+    let sink = Sink::default();
+    let mut station = observer();
+    for _ in 0..4 {
+        station.poll(&source, &sink).await.unwrap();
+    }
+    let booted: Vec<u32> = sink
+        .occurrences
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|occurrence| match occurrence {
+            Occurrence::Booted(boot) => Some(boot.id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(booted, [5, 6]);
 }
 
 #[tokio::test]

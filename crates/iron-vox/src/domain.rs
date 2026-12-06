@@ -1,10 +1,12 @@
 mod alarms;
+mod boot;
 mod incident;
 mod monitor;
 mod notice;
 mod subject;
 
 pub use alarms::{AlarmLimits, Alarms};
+pub use boot::Boot;
 pub use incident::{
     Effect, IncidentKey, IncidentKind, LastReading, Occurrence, OpenIncident, Severity,
 };
@@ -38,6 +40,7 @@ pub struct Vitals {
 pub struct Reading {
     pub telemetry: Telemetry,
     pub vitals: Option<Vitals>,
+    pub boot: Option<Boot>,
 }
 
 impl From<Telemetry> for Reading {
@@ -45,6 +48,7 @@ impl From<Telemetry> for Reading {
         Self {
             telemetry,
             vitals: None,
+            boot: None,
         }
     }
 }
