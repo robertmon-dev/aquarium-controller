@@ -168,7 +168,16 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     })?;
     let health_loop = components.health.is_running().then(|| health_watch("main"));
 
-    heartbeats.spawn(board.twdt, Vec::new());
+    let expected: Vec<LoopName> = [
+        (LoopName::Debug, true),
+        (LoopName::Telemetry, true),
+        (LoopName::Levels, level_loop.is_some()),
+        (LoopName::Floats, float_loop.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, running)| running.then_some(name))
+    .collect();
+    heartbeats.spawn(board.twdt, Vec::new(), expected);
     tokio::join!(
         optional(Some(control_loop)),
         optional(Some(telemetry_loop)),

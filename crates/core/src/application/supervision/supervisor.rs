@@ -40,6 +40,10 @@ impl<F: WatchdogFeed, R: StallRecord> Supervisor<F, R> {
         supervisor
     }
 
+    pub fn register(&mut self, name: LoopName, now: Instant, grace: Duration) {
+        self.watch.register(name, now, grace);
+    }
+
     pub fn beat(&mut self, name: LoopName, now: Instant) {
         self.watch.beat(name, now);
     }
@@ -86,7 +90,12 @@ impl<F: WatchdogFeed, R: StallRecord> Supervisor<F, R> {
         let fed = self.feed.as_mut().map(WatchdogFeed::feed);
         match fed {
             Some(Ok(())) => {
-                self.supervise(Supervision::Active);
+                let ready = self.watch.ready();
+                self.supervise(if ready {
+                    Supervision::Active
+                } else {
+                    Supervision::Unavailable
+                });
                 WatchdogState::Armed
             }
             Some(Err(reason)) => {

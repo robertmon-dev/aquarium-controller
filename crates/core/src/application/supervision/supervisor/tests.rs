@@ -170,3 +170,43 @@ fn without_a_task_watchdog_loops_are_still_reported() {
     assert_eq!(slot.state, WatchdogState::Unavailable);
     assert_eq!(slot.loops.len(), 2);
 }
+
+#[test]
+fn supervision_waits_for_every_registered_loop_to_beat() {
+    let mut rig = rig(true);
+    let start = rig.start;
+    rig.supervisor
+        .register(LoopName::Flood, start, Duration::from_secs(30));
+    rig.supervisor
+        .register(LoopName::Pumps, start, Duration::from_secs(30));
+    rig.supervisor.check(rig.at(500));
+    assert_eq!(rig.feed.lock().unwrap().fed, 1);
+    assert_eq!(rig.service.last(), Some(Supervision::Unavailable));
+    assert_eq!(rig.slot.lock().unwrap().state, WatchdogState::Armed);
+    rig.supervisor.beat(LoopName::Flood, rig.at(600));
+    rig.supervisor.check(rig.at(700));
+    assert_eq!(rig.service.last(), Some(Supervision::Unavailable));
+    rig.supervisor.beat(LoopName::Pumps, rig.at(800));
+    rig.supervisor.check(rig.at(900));
+    assert_eq!(rig.service.last(), Some(Supervision::Active));
+}
+
+#[test]
+fn a_loop_that_never_beats_stops_the_feed_and_is_recorded() {
+    let mut rig = rig(true);
+    let start = rig.start;
+    rig.supervisor
+        .register(LoopName::Flood, start, Duration::from_secs(30));
+    rig.supervisor
+        .register(LoopName::Pumps, start, Duration::from_secs(30));
+    for millis in (0..32_000).step_by(1000) {
+        rig.supervisor.beat(LoopName::Flood, rig.at(millis));
+        rig.supervisor.check(rig.at(millis + 500));
+    }
+    let fed = rig.feed.lock().unwrap().fed;
+    rig.supervisor.beat(LoopName::Flood, rig.at(32_000));
+    rig.supervisor.check(rig.at(32_500));
+    assert_eq!(rig.feed.lock().unwrap().fed, fed);
+    assert_eq!(rig.record.lock().unwrap().saved, [LoopName::Pumps]);
+    assert_eq!(rig.slot.lock().unwrap().state, WatchdogState::Stalled);
+}

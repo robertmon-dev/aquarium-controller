@@ -230,3 +230,65 @@ fn the_main_task_and_duplicate_budgets_are_not_supervised_loops() {
     assert_eq!(loops[0].name, LoopName::Flood);
     assert_eq!(loops[0].budget_ms, 2000);
 }
+
+const GRACE: Duration = Duration::from_secs(30);
+
+#[test]
+fn a_registered_loop_is_tracked_before_it_beats() {
+    let start = Instant::now();
+    let mut watch = watch();
+    watch.register(LoopName::Pumps, start, GRACE);
+    let loops = watch.loops(after(start, 1000));
+    assert_eq!(loops.len(), 1);
+    assert_eq!(loops[0].name, LoopName::Pumps);
+    assert_eq!(loops[0].silent_ms, 0);
+    assert!(!watch.ready());
+}
+
+#[test]
+fn a_registered_loop_that_never_beats_stalls_after_grace_and_budget() {
+    let start = Instant::now();
+    let mut watch = watch();
+    watch.register(LoopName::Pumps, start, GRACE);
+    assert_eq!(watch.check(after(start, 31_900)), Verdict::Feed);
+    assert_eq!(
+        watch.check(after(start, 32_100)),
+        Verdict::Stall(LoopName::Pumps)
+    );
+}
+
+#[test]
+fn the_first_beat_ends_the_grace_and_marks_the_loop_ready() {
+    let start = Instant::now();
+    let mut watch = watch();
+    watch.register(LoopName::Pumps, start, GRACE);
+    watch.register(LoopName::Flood, start, GRACE);
+    watch.beat(LoopName::Pumps, after(start, 1000));
+    assert!(!watch.ready());
+    watch.beat(LoopName::Flood, after(start, 1500));
+    assert!(watch.ready());
+    assert_eq!(watch.check(after(start, 2000)), Verdict::Feed);
+    watch.beat(LoopName::Pumps, after(start, 3000));
+    assert_eq!(
+        watch.check(after(start, 3600)),
+        Verdict::Stall(LoopName::Flood)
+    );
+}
+
+#[test]
+fn nothing_is_ready_without_a_tracked_loop() {
+    assert!(!watch().ready());
+}
+
+#[test]
+fn registering_unknown_main_or_tracked_loops_changes_nothing() {
+    let start = Instant::now();
+    let mut watch = watch();
+    watch.register(LoopName::Co2, start, GRACE);
+    watch.register(LoopName::Main, start, GRACE);
+    assert!(watch.loops(start).is_empty());
+    watch.beat(LoopName::Pumps, start);
+    watch.register(LoopName::Pumps, after(start, 5000), GRACE);
+    assert!(watch.ready());
+    assert_eq!(watch.check(after(start, 1000)), Verdict::Feed);
+}

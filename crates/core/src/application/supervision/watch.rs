@@ -14,6 +14,7 @@ struct Tracked {
     budget: Duration,
     last_beat: Instant,
     max_silent: Duration,
+    beaten: bool,
 }
 
 impl Tracked {
@@ -45,10 +46,31 @@ impl HeartbeatWatch {
         }
     }
 
+    pub fn register(&mut self, name: LoopName, now: Instant, grace: Duration) {
+        if self.tracked.iter().any(|tracked| tracked.name == name) {
+            return;
+        }
+        let Some(&(_, budget)) = self.budgets.iter().find(|(known, _)| *known == name) else {
+            return;
+        };
+        self.tracked.push(Tracked {
+            name,
+            budget,
+            last_beat: now + grace,
+            max_silent: Duration::ZERO,
+            beaten: false,
+        });
+    }
+
+    pub fn ready(&self) -> bool {
+        !self.tracked.is_empty() && self.tracked.iter().all(|tracked| tracked.beaten)
+    }
+
     pub fn beat(&mut self, name: LoopName, now: Instant) {
         if let Some(tracked) = self.tracked.iter_mut().find(|tracked| tracked.name == name) {
             tracked.max_silent = tracked.max_silent.max(tracked.silent(now));
             tracked.last_beat = now;
+            tracked.beaten = true;
             self.beats_since_check += 1;
             return;
         }
@@ -61,6 +83,7 @@ impl HeartbeatWatch {
             budget,
             last_beat: now,
             max_silent: Duration::ZERO,
+            beaten: true,
         });
     }
 

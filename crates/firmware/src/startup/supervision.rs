@@ -1,6 +1,6 @@
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aquarium_controller::adapters::outbound::stall_record::RtcStallRecord;
 use aquarium_controller::infrastructure::worker::spawn_worker;
@@ -146,7 +146,12 @@ impl Heartbeats {
         Arc::clone(&self.slot)
     }
 
-    pub fn spawn(self, twdt: TWDT<'static>, supervised: Vec<Arc<dyn Supervised + Send + Sync>>) {
+    pub fn spawn(
+        self,
+        twdt: TWDT<'static>,
+        supervised: Vec<Arc<dyn Supervised + Send + Sync>>,
+        expected: Vec<LoopName>,
+    ) {
         let Self { receiver, slot, .. } = self;
         for service in &supervised {
             service.set_supervision(Supervision::Unavailable);
@@ -182,7 +187,11 @@ impl Heartbeats {
                     );
                 }
                 let watch = HeartbeatWatch::new(BUDGETS.to_vec());
-                let supervisor = Supervisor::new(watch, feed, RtcStallRecord, supervised, slot);
+                let mut supervisor = Supervisor::new(watch, feed, RtcStallRecord, supervised, slot);
+                let armed_at = Instant::now();
+                for name in expected {
+                    supervisor.register(name, armed_at, SETTINGS.watchdog.startup_grace);
+                }
                 run_supervisor(supervisor, receiver, SETTINGS.watchdog.check)
             },
         );

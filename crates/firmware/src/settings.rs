@@ -191,6 +191,7 @@ pub struct WatchdogSettings {
     pub fast_budget: Duration,
     pub telemetry_budget: Duration,
     pub sump_light_beat: Duration,
+    pub startup_grace: Duration,
     pub stack_size: usize,
 }
 
@@ -314,6 +315,7 @@ impl Settings {
                 fast_budget: Duration::from_secs(2),
                 telemetry_budget: Duration::from_secs(10),
                 sump_light_beat: Duration::from_secs(10),
+                startup_grace: Duration::from_secs(30),
                 stack_size: 16 * 1024,
             },
             co2: Co2ControlSettings {
