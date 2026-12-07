@@ -191,6 +191,10 @@ impl Pumps {
         }
     }
 
+    pub fn flood_watched(&self) -> bool {
+        SETTINGS.components.flood.is_running() || self.service.flood_status().latched
+    }
+
     pub async fn watch_flood(
         &self,
         flood_inputs: Option<FloodInputs<'_>>,
@@ -202,7 +206,7 @@ impl Pumps {
         let pumps = &self.service;
         let mut idle = idle_relays
             .map(|outputs| PumpController::new(outputs, Arc::clone(pumps), SETTINGS.pumps.timing));
-        if !components.flood.is_running() && !pumps.flood_status().latched {
+        if !self.flood_watched() {
             return std::future::pending::<()>().await;
         }
         let mut previous = None;

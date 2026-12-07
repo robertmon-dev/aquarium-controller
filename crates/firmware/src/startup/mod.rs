@@ -156,6 +156,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         float_feed,
         heartbeats.heartbeat(LoopName::Reservoir),
     );
+    let flood_watched = pumps.flood_watched();
     let flood_task = pumps.watch_flood(
         flood_inputs,
         idle_relays,
@@ -258,7 +259,22 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
 
     let health_loop = components.health.is_running().then(|| health_watch("main"));
 
-    heartbeats.spawn(board.twdt, supervised);
+    let expected: Vec<LoopName> = [
+        (LoopName::Lighting, lighting_task.is_some()),
+        (LoopName::SumpLight, sump_light_task.is_some()),
+        (LoopName::Telemetry, telemetry_loop.is_some()),
+        (LoopName::Levels, level_loop.is_some()),
+        (LoopName::Floats, float_loop.is_some()),
+        (LoopName::Heaters, heater_task.is_some()),
+        (LoopName::Co2, co2_task.is_some()),
+        (LoopName::Flood, flood_watched),
+        (LoopName::Pumps, pump_task.is_some()),
+        (LoopName::Reservoir, reservoir_task.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, running)| running.then_some(name))
+    .collect();
+    heartbeats.spawn(board.twdt, supervised, expected);
     tokio::join!(
         optional(lighting_task),
         optional(sump_light_task),
