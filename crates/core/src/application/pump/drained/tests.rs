@@ -58,7 +58,7 @@ async fn clear_drained_erases_record() {
     let service = service_on(&store, TestClock::synced(EPOCH));
     service.set_drained(true).expect("stored");
 
-    assert_eq!(service.clear_drained(), Ok(()));
+    assert_eq!(service.set_drained(false), Ok(()));
 
     assert!(!service.system_drained());
     assert!(store.get(PumpRecord::Drained).is_none());
@@ -126,7 +126,7 @@ async fn failed_erase_keeps_drained_true() {
     service.set_drained(true).expect("stored");
     store.refuse.store(true, Ordering::Relaxed);
 
-    assert!(service.clear_drained().is_err());
+    assert!(service.set_drained(false).is_err());
     assert!(service.system_drained());
 }
 
