@@ -6,7 +6,8 @@ use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
 use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
-    CalibrationService, FloatFeed, FloatSampler, TelemetryCollector, WaterLevelSampler,
+    CalibrationService, DrainedFeed, FloatFeed, FloatSampler, TelemetryCollector,
+    WaterLevelSampler,
 };
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::outbound::{
@@ -207,12 +208,16 @@ async fn float_task<P: FloatPins, S: FloatSink>(
 
 pub(super) fn calibration(
     nvs_partition: Option<NvsWorker>,
+    drained: DrainedFeed,
 ) -> anyhow::Result<Arc<CalibrationService<NvsCalibration>>> {
-    let calibration = Arc::new(CalibrationService::new(
-        SETTINGS.sensors.calibration,
-        NvsCalibration::new(nvs_partition)
-            .context("Failed to open the calibration namespace in NVS")?,
-    ));
+    let calibration = Arc::new(
+        CalibrationService::new(
+            SETTINGS.sensors.calibration,
+            NvsCalibration::new(nvs_partition)
+                .context("Failed to open the calibration namespace in NVS")?,
+        )
+        .with_drained(drained),
+    );
 
     let active = calibration.calibration();
     info!(

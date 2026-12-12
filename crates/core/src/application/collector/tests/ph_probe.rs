@@ -267,3 +267,32 @@ async fn only_trusted_probes_publish_calibrated_samples() {
         assert_eq!(volts.tds_reference_ppm, (!tds_trusted).then_some(reference));
     }
 }
+
+#[tokio::test]
+async fn ph_reported_unavailable_while_drained() {
+    let sink = RecordingSink::default();
+    let drained = DrainedFeed::default();
+    let mut subject = analog_subject(
+        &sink,
+        FakeReader::healthy(),
+        FakeAnalog::ph_at(CAL.acid_volts),
+        FakeCalibration::standard(),
+    )
+    .with_drained(drained.clone());
+
+    subject.sample().await;
+    assert!(sink.last().co2.current_ph.is_some());
+
+    drained.set(true);
+    subject.sample().await;
+    assert_eq!(sink.last().co2.current_ph, None);
+    assert_eq!(sink.ph.lock().unwrap().last().expect("a sample").ph, None);
+    assert_eq!(sink.last_volts().ph, Some(CAL.acid_volts));
+
+    subject.republish();
+    assert_eq!(sink.last().co2.current_ph, None);
+
+    drained.set(false);
+    subject.sample().await;
+    assert!(sink.last().co2.current_ph.is_some());
+}

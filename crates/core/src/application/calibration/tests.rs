@@ -273,3 +273,21 @@ async fn an_unreadable_calibration_is_read_back_while_running() {
     assert_eq!(service.calibration(), ActiveCalibration::trusted(saved));
     assert!(service.storage_faults().is_empty());
 }
+
+#[test]
+fn calibration_is_refused_while_drained_and_accepted_once_it_clears() {
+    let store = FakeStore::empty();
+    let drained = DrainedFeed::default();
+    let service = CalibrationService::new(defaults(), &store).with_drained(drained.clone());
+
+    drained.set(true);
+    assert_eq!(
+        service.apply(patch_temperature(23.0)),
+        Err(CalibrationError::SystemDrained)
+    );
+    assert!(store.writes().is_empty());
+    assert_eq!(service.current(), defaults());
+
+    drained.set(false);
+    assert!(service.apply(patch_temperature(23.0)).is_ok());
+}

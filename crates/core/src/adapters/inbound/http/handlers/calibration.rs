@@ -26,6 +26,13 @@ pub async fn patch<C: CalibrationControl>(
             tracing::warn!(reason, "PATCH /api/calibration rejected");
             Err((StatusCode::BAD_REQUEST, reason))
         }
+        Err(CalibrationError::SystemDrained) => {
+            tracing::warn!("PATCH /api/calibration refused, the system is drained");
+            Err((
+                StatusCode::LOCKED,
+                "the system is drained; refill it before calibrating",
+            ))
+        }
         Err(CalibrationError::NotPersisted(reason)) => {
             tracing::error!(reason, "PATCH /api/calibration was not stored");
             Err((StatusCode::INTERNAL_SERVER_ERROR, reason))

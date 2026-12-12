@@ -2,6 +2,7 @@ use tokio::time::Instant;
 
 use super::latch::PhTrip;
 use super::Co2Observation;
+use crate::application::drained::DrainedFeed;
 use crate::application::stored_record::StoredRecord;
 use crate::domain::co2::{
     blocker, Co2Conditions, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
@@ -33,6 +34,7 @@ pub(super) struct State {
     pub(super) observation: Option<Co2Observation>,
     pub(super) report: Option<Report>,
     pub(super) trip: PhTrip,
+    pub(super) drained: DrainedFeed,
 }
 
 impl State {
@@ -48,14 +50,21 @@ impl State {
             observation: None,
             report: None,
             trip: PhTrip::default(),
+            drained: DrainedFeed::default(),
         }
     }
 
     pub(super) fn conditions_at(&self, now: Instant) -> Co2Conditions {
-        self.observation
+        let conditions = self
+            .observation
             .map_or(Co2Conditions::STALE, |observation| {
                 observation.conditions_at(now)
-            })
+            });
+
+        Co2Conditions {
+            system_drained: self.drained.get(),
+            ..conditions
+        }
     }
 
     pub(super) fn lockout_unsaved(&self) -> bool {

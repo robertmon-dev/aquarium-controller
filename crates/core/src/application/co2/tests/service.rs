@@ -2,9 +2,11 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::fixtures::{at, service_on, HEALTHY, NIGHT_IN_JUNE, NOON_IN_JUNE};
+use super::fixtures::{at, service_on, with_ph, HEALTHY, NIGHT_IN_JUNE, NOON_IN_JUNE};
 use crate::adapters::outbound::memory::VolatileCo2Store;
 use crate::application::co2::Co2Observation;
+use crate::application::co2::Co2Service;
+use crate::application::drained::DrainedFeed;
 use crate::domain::co2::{
     Co2Conditions, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason, Co2Settings,
     Co2SettingsPatch, Co2Window, Decision, PhLatch, MAX_OVERRIDE_S,
@@ -512,4 +514,29 @@ async fn unreadable_co2_settings_are_read_back_but_the_lock_stays() {
 
     assert_eq!(service.settings(), stored);
     assert!(service.status().manual_lock);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_drained_feed_closes_the_valve_live_and_releases_it_to_the_normal_rules() {
+    let drained = DrainedFeed::default();
+    let service = Co2Service::new(Co2Settings::DEFAULT, VolatileCo2Store::default())
+        .with_drained(drained.clone());
+    let now = Instant::now();
+    service.observe_fresh(HEALTHY, now, None);
+
+    assert_eq!(service.decide(Some(NOON_IN_JUNE), now), OPEN);
+
+    drained.set(true);
+    assert_eq!(
+        service.decide(Some(NOON_IN_JUNE), now),
+        closed(Co2Reason::SystemDrained)
+    );
+    assert_eq!(service.status().reason, Some(Co2Reason::SystemDrained));
+
+    drained.set(false);
+    service.observe_fresh(with_ph(None), now, None);
+    assert_eq!(
+        service.decide(Some(NOON_IN_JUNE), now),
+        closed(Co2Reason::PhUnavailable)
+    );
 }

@@ -21,6 +21,7 @@ pub(super) fn get_calibration() {}
     responses(
         (status = 200, description = "Stored calibration", body = Calibration),
         (status = 400, description = "A value the device rejects", content_type = "text/plain", body = String),
+        (status = 423, description = "The system is drained, so the electrodes are not wet; refill it first", content_type = "text/plain", body = String),
         (status = 500, description = "The existing calibration still could not be read from NVS, or the update could not be written", content_type = "text/plain", body = String)
     )
 )]

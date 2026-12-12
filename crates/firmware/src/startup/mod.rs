@@ -115,7 +115,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         float_feed,
     } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
 
-    let calibration = sensors::calibration(nvs_partition.clone())?;
+    let calibration = sensors::calibration(nvs_partition.clone(), pumps.service.drained_feed())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
     let (heater_task, _idle_ssr) = heaters.task(
         board.heaters,
@@ -124,7 +124,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         pumps.service.drained_feed(),
         heartbeats.heartbeat(LoopName::Heaters),
     )?;
-    let co2 = Co2::load(nvs_partition.clone());
+    let co2 = Co2::load(nvs_partition.clone(), pumps.service.drained_feed());
     let (co2_task, _idle_co2_valve) = co2.task(
         board.co2,
         &store,
@@ -190,6 +190,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
                     run_mode: aquarium_core::domain::metrics::RunMode::Normal,
                 },
             )
+            .with_drained(pumps.service.drained_feed())
             .with_storage_sources(vec![
                 heaters.service.clone(),
                 lighting.service.clone(),

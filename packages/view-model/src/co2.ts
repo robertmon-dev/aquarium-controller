@@ -22,6 +22,7 @@ const CO2_WINDOW_REJECTION =
 
 export const CO2_REASONS: readonly Co2Reason[] = [
   "manual_lock",
+  "system_drained",
   "ph_low",
   "leak",
   "snapshot_stale",
@@ -39,6 +40,7 @@ export const CO2_REASONS: readonly Co2Reason[] = [
 
 const CO2_BLOCKERS: readonly Co2Reason[] = [
   "manual_lock",
+  "system_drained",
   "ph_low",
   "leak",
   "snapshot_stale",

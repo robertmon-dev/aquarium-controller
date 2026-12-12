@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::time::Instant;
 
+use crate::application::drained::DrainedFeed;
 use crate::application::stored_record::StoredRecord;
 use crate::domain::calibration::{ActiveCalibration, Calibration, CalibrationPatch};
 use crate::domain::storage::{RecordFault, StorageFault};
@@ -13,6 +14,7 @@ use crate::protocol::settings_record::CALIBRATION_RECORD_KEY;
 pub struct CalibrationService<P> {
     state: Mutex<StoredRecord<ActiveCalibration>>,
     persistence: P,
+    drained: DrainedFeed,
 }
 
 impl<P: CalibrationPersistence> CalibrationService<P> {
@@ -36,7 +38,13 @@ impl<P: CalibrationPersistence> CalibrationService<P> {
         Self {
             state: Mutex::new(restored),
             persistence,
+            drained: DrainedFeed::default(),
         }
+    }
+
+    pub fn with_drained(mut self, drained: DrainedFeed) -> Self {
+        self.drained = drained;
+        self
     }
 
     pub fn storage_faults(&self) -> Vec<StorageFault> {
@@ -84,6 +92,10 @@ impl<P: CalibrationPersistence> CalibrationControl for CalibrationService<P> {
     }
 
     fn apply(&self, patch: CalibrationPatch) -> Result<Calibration, CalibrationError> {
+        if self.drained.get() {
+            return Err(CalibrationError::SystemDrained);
+        }
+
         let mut state = self.lock();
         state.patch(
             || load_valid(&self.persistence),

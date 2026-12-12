@@ -398,6 +398,7 @@ export const en = {
     },
     reasons: {
       manual_lock: "locked by hand",
+      system_drained: "system drained",
       ph_low: "pH below the floor",
       leak: "leak",
       snapshot_stale: "telemetry is stale",

@@ -100,7 +100,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     )
     .service
     .drained_feed();
-    let calibration = sensors::calibration(nvs_partition)?;
+    let calibration = sensors::calibration(nvs_partition, drained.clone())?;
     let analog = i2c.and_then(sensors::analog);
 
     let collector = TelemetryCollector::new(
@@ -126,6 +126,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
             run_mode: RunMode::Debug,
         },
     )
+    .with_drained(drained.clone())
     .with_storage_sources(vec![calibration.clone()]);
     let collector = if components.floats.is_initialized() {
         collector.with_floats(floats.clone())

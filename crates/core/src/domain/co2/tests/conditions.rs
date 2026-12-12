@@ -43,6 +43,7 @@ fn a_quiet_running_tank_maps_to_clear_conditions() {
             leak: false,
             flood_known: true,
             snapshot_fresh: true,
+            system_drained: false,
         }
     );
 }

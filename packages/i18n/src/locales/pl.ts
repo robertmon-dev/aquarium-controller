@@ -400,6 +400,7 @@ export const pl: DeepString<typeof en> = {
     },
     reasons: {
       manual_lock: "ręczna blokada",
+      system_drained: "układ opróżniony",
       ph_low: "pH poniżej progu",
       leak: "zalanie",
       snapshot_stale: "nieaktualna telemetria",

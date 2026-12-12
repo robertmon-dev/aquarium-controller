@@ -38,6 +38,7 @@ pub(super) const HEALTHY: Co2Conditions = Co2Conditions {
     leak: false,
     flood_known: true,
     snapshot_fresh: true,
+    system_drained: false,
 };
 
 pub(super) fn with_ph(ph: Option<f32>) -> Co2Conditions {
