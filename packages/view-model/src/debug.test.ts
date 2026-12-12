@@ -220,7 +220,7 @@ describe("blocker labels", () => {
         blockerLabel(reason, translate),
       );
 
-      expect(DEBUG_BLOCKERS).toHaveLength(18);
+      expect(DEBUG_BLOCKERS).toHaveLength(19);
       expect(labels.every((label) => label.trim() !== "")).toBe(true);
       expect(new Set(labels).size).toBe(labels.length);
     });

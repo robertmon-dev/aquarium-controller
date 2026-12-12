@@ -549,6 +549,7 @@ export const en = {
       float_sump_max: "sump max float tripped",
       float_reservoir_min: "reservoir min float tripped",
       float_reservoir_max: "reservoir max float tripped",
+      system_drained: "system drained",
     },
   },
 
