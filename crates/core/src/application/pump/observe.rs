@@ -164,6 +164,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
 
         let floats = state.floats;
         let barrel = state.barrel;
+        let supervision_unavailable = state.supervision == Supervision::Unavailable;
         if let Activity::Running(operation) = &mut state.activity {
             let drain = state.outputs[PumpId::Drain.index()];
             let step = if operation.plan.kind == OperationKind::FullFill {
@@ -173,6 +174,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                     levels,
                     floats,
                     barrel,
+                    supervision_unavailable,
                 )
             } else if operation.phase == Phase::Settling
                 && levels.is_some()

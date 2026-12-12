@@ -143,7 +143,12 @@ impl State {
         };
         match operation.plan.kind {
             OperationKind::FullDrain => BarrelHold::FullDrain,
-            OperationKind::FullFill if running && operation.phase == Phase::BarrelFilling => {
+            OperationKind::FullFill
+                if running
+                    && operation.phase == Phase::BarrelFilling
+                    && self.outputs[PumpId::Makeup.index()]
+                        .is_some_and(|output| !output.on && output.fault.is_none()) =>
+            {
                 BarrelHold::Granted
             }
             _ => BarrelHold::WaterOperation,

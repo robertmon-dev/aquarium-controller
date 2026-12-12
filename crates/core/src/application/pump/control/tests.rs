@@ -267,6 +267,7 @@ fn a_suspended_water_change_holds_the_barrel() {
 #[test]
 fn full_operations_hold_the_barrel_except_while_it_refills() {
     let rig = Rig::new();
+    rig.service.record(PumpId::Makeup, false, None, None);
     let full_fill = |phase: Phase| {
         let mut operation = Operation::start(OperationPlan::full_fill(), Some(EPOCH));
         operation.phase = phase;

@@ -17,6 +17,8 @@ pub struct LevelConditions {
     pub refill_stop_implausible: bool,
     pub sump_high: bool,
     pub high_unconfirmed: bool,
+    pub tank_overflow_confirmed: bool,
+    pub sump_full_confirmed: bool,
 }
 
 const HIGH_WATER: [WaterLevelRole; 3] = [
@@ -34,6 +36,10 @@ impl LevelConditions {
         let dangerous = |role: WaterLevelRole, danger: WaterLevelState| {
             let reading = snapshot.get(role);
             reading.faulty || reading.state == danger
+        };
+        let clean_wet = |role: WaterLevelRole| {
+            let reading = snapshot.get(role);
+            !reading.faulty && reading.state == WaterLevelState::Wet
         };
 
         let high = HIGH_WATER.map(|role| snapshot.get(role));
@@ -55,6 +61,8 @@ impl LevelConditions {
             sump_high: dangerous(WaterLevelRole::SumpMechanical, WaterLevelState::Wet)
                 || dangerous(WaterLevelRole::SumpBiological, WaterLevelState::Wet),
             high_unconfirmed,
+            tank_overflow_confirmed: clean_wet(WaterLevelRole::MainTank),
+            sump_full_confirmed: refill_stop.is_some_and(clean_wet),
         }
     }
 }

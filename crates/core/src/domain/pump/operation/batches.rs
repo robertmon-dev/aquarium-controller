@@ -46,6 +46,7 @@ impl Operation {
         levels: Option<LevelConditions>,
         floats: FloatConditions,
         barrel: BarrelBatch,
+        supervision_unavailable: bool,
     ) -> Step {
         let pumping = self.phase == Phase::BatchPumping;
         self.ran_ms[self.phase.index()] += ran_ms;
@@ -61,14 +62,19 @@ impl Operation {
 
         let filled = levels.is_some_and(|levels| {
             pumping
-                && ((levels.tank_overflow && !levels.high_unconfirmed)
-                    || (levels.sump_full && self.refill_armed))
+                && !levels.refill_stop_implausible
+                && (levels.tank_overflow_confirmed
+                    || (levels.sump_full_confirmed && self.refill_armed))
         });
         let doubted = match levels {
+            _ if supervision_unavailable => Some(OperationResult::Aborted),
             None => Some(OperationResult::Aborted),
-            Some(_) if filled => None,
             Some(levels) if levels.refill_stop_implausible => Some(OperationResult::Aborted),
-            Some(levels) if pumping && levels.high_unconfirmed => Some(OperationResult::Overflow),
+            Some(_) if filled => None,
+            Some(levels) if levels.high_unconfirmed => Some(OperationResult::Overflow),
+            Some(levels) if levels.sump_full && !levels.sump_full_confirmed => {
+                Some(OperationResult::Aborted)
+            }
             Some(levels) if pumping && (levels.reservoir_empty || floats.reservoir_min) => {
                 Some(OperationResult::ReservoirEmpty)
             }
@@ -82,6 +88,9 @@ impl Operation {
             Some(OperationResult::ReservoirEmpty) => {
                 self.doubt_ms += wall_ms;
                 if self.doubt_ms >= u64::from(DOUBT_LIMIT_S) * 1000 {
+                    if self.batch >= self.planned_batches {
+                        return Step::Finished(OperationResult::RefillTimeout);
+                    }
                     return self.enter_batch_phase(Phase::BarrelFilling);
                 }
             }
@@ -89,16 +98,16 @@ impl Operation {
             None => {}
         }
 
-        if let Some(levels) = levels.filter(|_| pumping) {
+        if let Some(levels) = levels {
             if filled {
                 self.reached_full = true;
-                return Step::Finished(if levels.tank_overflow {
+                return Step::Finished(if levels.tank_overflow_confirmed {
                     OperationResult::Overflow
                 } else {
                     OperationResult::SumpFull
                 });
             }
-            if levels.sump_high {
+            if levels.sump_high || levels.tank_overflow_confirmed {
                 return Step::Finished(OperationResult::Overflow);
             }
         }

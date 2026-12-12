@@ -32,6 +32,8 @@ const HEALTHY: LevelConditions = LevelConditions {
     refill_stop_implausible: false,
     sump_high: false,
     high_unconfirmed: false,
+    tank_overflow_confirmed: false,
+    sump_full_confirmed: false,
 };
 
 fn parse<T: DeserializeOwned>(response: &str) -> T {
