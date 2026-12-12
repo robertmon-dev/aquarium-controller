@@ -1,7 +1,10 @@
 #![allow(dead_code)]
 
+mod barrel;
 mod floats;
 
+#[allow(unused_imports)]
+pub use barrel::{barrel_settings, BarrelRig, SimValves, BARREL_TARGET_PPM};
 #[allow(unused_imports)]
 pub use floats::{FloatFault, FloatRig, SimFloatPins};
 
@@ -17,22 +20,24 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use aquarium_core::adapters::outbound::memory::{
-    InMemoryFloatStore, InMemoryWaterLevelStore, VolatilePumpStore,
+    InMemoryFloatStore, InMemoryTelemetryStore, InMemoryWaterLevelStore, VolatilePumpStore,
+    VolatileReservoirStore,
 };
 use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
-    pump_loop, FloatFeed, FloatSampler, PumpController, PumpService, PumpTiming, WaterLevelSampler,
+    pump_loop, reservoir_loop, FloatFeed, FloatSampler, PumpController, PumpService, PumpTiming,
+    ReservoirController, ReservoirService, ReservoirTiming, WaterLevelSampler,
 };
 use aquarium_core::domain::cron::CivilTime;
-use aquarium_core::domain::pump::{Checkpoint, PumpId, PumpSettings, PumpsStatus};
+use aquarium_core::domain::pump::{Checkpoint, PumpId, PumpSettings, PumpsStatus, Supervision};
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::domain::water::{
     WaterLevelReading, WaterLevelRole, WaterLevelSnapshot, WaterLevelState,
 };
 use aquarium_core::ports::inbound::PumpControl;
 use aquarium_core::ports::outbound::{
-    Clock, PinsFault, PumpOutputs, PumpRecord, PumpStore, RecordError, WaterLevelPins,
-    WaterLevelSink, WaterLevelSource,
+    Clock, PinsFault, PumpOutputs, PumpRecord, PumpStore, RecordError, TdsSample, TdsSampleSink,
+    WaterLevelPins, WaterLevelSink, WaterLevelSource,
 };
 use aquarium_core::protocol::xkc_y25::{FilterConfig, Polarity};
 
@@ -278,6 +283,7 @@ pub struct Aquarium {
     pub faults: [Option<Fault>; WaterLevelRole::COUNT],
     pub outage: bool,
     pub floats: Option<FloatRig>,
+    pub barrel: Option<BarrelRig>,
     pub sensing: bool,
     pub boots: u32,
     pub wave_cm: f64,
@@ -312,6 +318,7 @@ impl Aquarium {
             faults: [None; WaterLevelRole::COUNT],
             outage: false,
             floats: None,
+            barrel: None,
             sensing: true,
             boots: 0,
             wave_cm: 0.0,
@@ -529,6 +536,7 @@ impl Aquarium {
             self.sump[0] += excess;
         }
 
+        self.pour_into_barrel(dt);
         self.settle_sump();
         self.track_sensors();
     }
@@ -1145,6 +1153,7 @@ struct Publisher {
     sampler: Option<(u32, Sampler)>,
     float_store: Arc<InMemoryFloatStore>,
     float_sampler: Option<(u32, FloatSampler<SimFloatPins, Arc<InMemoryFloatStore>>)>,
+    telemetry: Arc<InMemoryTelemetryStore>,
 }
 
 impl Publisher {
@@ -1182,8 +1191,22 @@ impl Publisher {
         self.publish();
     }
 
+    fn publish_tds(&self) {
+        let probe = {
+            let aquarium = self.water.lock().expect("aquarium poisoned");
+            aquarium.barrel.filter(|_| aquarium.sensing)
+        };
+        if let Some(rig) = probe {
+            self.telemetry.publish_tds(TdsSample {
+                ppm: rig.probe_ppm,
+                measured_at: Instant::now(),
+            });
+        }
+    }
+
     fn publish(&mut self) {
         self.publish_floats();
+        self.publish_tds();
         let boots = {
             let aquarium = self.water.lock().expect("aquarium poisoned");
             if aquarium.outage || !aquarium.sensing {
@@ -1233,6 +1256,20 @@ fn spawn_driver(mut publisher: Publisher, step: Duration) {
 }
 
 pub type Service = PumpService<Arc<SimStore>, Arc<SimClock>>;
+pub type Barrel = ReservoirService<Arc<VolatileReservoirStore>, Arc<SimClock>>;
+
+pub const BARREL_TIMING: ReservoirTiming = ReservoirTiming {
+    tick: Duration::from_secs(1),
+    level_stale: Duration::from_secs(3),
+    tds_stale: Duration::from_secs(5),
+    runtime_flush: Duration::from_secs(600),
+};
+
+#[derive(Clone)]
+struct BarrelWiring {
+    store: Arc<VolatileReservoirStore>,
+    telemetry: Arc<InMemoryTelemetryStore>,
+}
 
 pub struct Sim {
     pub water: Water,
@@ -1244,6 +1281,9 @@ pub struct Sim {
     pub options: Options,
     levels: Arc<InMemoryWaterLevelStore>,
     feed: FloatFeed,
+    wiring: BarrelWiring,
+    pub barrel: Option<Arc<Barrel>>,
+    barrel_control: Option<JoinHandle<()>>,
     manual: Option<Mutex<Publisher>>,
     control: JoinHandle<()>,
     server: Option<JoinHandle<()>>,
@@ -1254,8 +1294,11 @@ struct Booted {
     control: JoinHandle<()>,
     addr: SocketAddr,
     server: Option<JoinHandle<()>>,
+    barrel: Option<Arc<Barrel>>,
+    barrel_control: Option<JoinHandle<()>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn boot(
     water: &Water,
     clock: &Arc<SimClock>,
@@ -1263,6 +1306,7 @@ async fn boot(
     relays: &Arc<Relays>,
     levels: &Arc<InMemoryWaterLevelStore>,
     feed: &FloatFeed,
+    wiring: &BarrelWiring,
     options: &Options,
 ) -> Booted {
     let service = Arc::new(PumpService::new(
@@ -1272,17 +1316,52 @@ async fn boot(
         None,
     ));
 
-    let control = tokio::task::spawn_local(pump_loop(
-        PumpController::new(
-            SimOutputs {
-                water: Arc::clone(water),
-                store: Arc::clone(store),
-                relays: Arc::clone(relays),
-            },
+    let fitted = water.lock().expect("aquarium poisoned").barrel.is_some();
+    let barrel = fitted.then(|| {
+        Arc::new(ReservoirService::new(
+            barrel_settings(),
+            Arc::clone(&wiring.store),
+            Arc::clone(clock),
+            None,
+            BARREL_TIMING,
+        ))
+    });
+    let barrel_control = barrel.as_ref().map(|barrel| {
+        barrel.set_supervision(Supervision::Active);
+        tokio::task::spawn_local(reservoir_loop(
+            ReservoirController::new(
+                SimValves(Arc::clone(water)),
+                Arc::clone(barrel),
+                BARREL_TIMING,
+            )
+            .with_floats(feed.clone()),
+            levels.subscribe(),
+            wiring.telemetry.subscribe_tds(),
             Arc::clone(&service),
-            options.timing,
-        )
-        .with_floats(feed.clone()),
+            Arc::clone(&service),
+            barrel.change_signal(),
+            Arc::new(Notify::new()),
+            BARREL_TIMING,
+            Heartbeat::new(LoopName::Reservoir, sync_channel(1).0),
+        ))
+    });
+
+    let mut controller = PumpController::new(
+        SimOutputs {
+            water: Arc::clone(water),
+            store: Arc::clone(store),
+            relays: Arc::clone(relays),
+        },
+        Arc::clone(&service),
+        options.timing,
+    )
+    .with_floats(feed.clone());
+    if let Some(barrel) = &barrel {
+        controller = controller.with_barrel(barrel.clone());
+    }
+
+    let control = tokio::task::spawn_local(pump_loop(
+        controller,
         levels.subscribe(),
         service.change_signal(),
         Arc::new(Notify::new()),
@@ -1302,6 +1381,8 @@ async fn boot(
         control,
         addr,
         server,
+        barrel,
+        barrel_control,
     }
 }
 
@@ -1337,6 +1418,11 @@ impl Sim {
             FloatFeed::default()
         };
 
+        let wiring = BarrelWiring {
+            store: Arc::new(VolatileReservoirStore::default()),
+            telemetry: Arc::new(InMemoryTelemetryStore::new()),
+        };
+
         let mut publisher = Publisher {
             water: Arc::clone(&water),
             levels: Arc::clone(&levels),
@@ -1345,6 +1431,7 @@ impl Sim {
             sampler: None,
             float_store,
             float_sampler: None,
+            telemetry: Arc::clone(&wiring.telemetry),
         };
 
         let manual = if options.driver {
@@ -1356,7 +1443,10 @@ impl Sim {
         };
 
         let relays = Arc::new(Relays::default());
-        let booted = boot(&water, &clock, &store, &relays, &levels, &feed, &options).await;
+        let booted = boot(
+            &water, &clock, &store, &relays, &levels, &feed, &wiring, &options,
+        )
+        .await;
 
         Self {
             water,
@@ -1368,6 +1458,9 @@ impl Sim {
             options,
             levels,
             feed,
+            wiring,
+            barrel: booted.barrel,
+            barrel_control: booted.barrel_control,
             manual,
             control: booted.control,
             server: booted.server,
@@ -1386,12 +1479,18 @@ impl Sim {
 
     pub fn crash(&mut self, power_lost: bool) {
         self.control.abort();
+        if let Some(task) = self.barrel_control.take() {
+            task.abort();
+        }
         if let Some(server) = self.server.take() {
             server.abort();
         }
 
         let mut water = self.water();
         water.sensing = false;
+        if let Some(rig) = &mut water.barrel {
+            rig.valves = [false; 4];
+        }
         if power_lost {
             water.power_off();
         } else {
@@ -1416,6 +1515,7 @@ impl Sim {
             &self.relays,
             &self.levels,
             &self.feed,
+            &self.wiring,
             &self.options,
         )
         .await;
@@ -1423,6 +1523,8 @@ impl Sim {
         self.control = booted.control;
         self.addr = booted.addr;
         self.server = booted.server;
+        self.barrel = booted.barrel;
+        self.barrel_control = booted.barrel_control;
     }
 
     pub async fn restart(&mut self, outage: Duration, synced: bool) {
