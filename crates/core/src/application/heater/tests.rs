@@ -1228,8 +1228,8 @@ async fn drained_forces_both_heaters_off() {
     let drained = DrainedFeed::default();
     let outputs = FakeOutputs::default();
     let service = shared_service();
-    let mut controller = HeaterController::new(outputs.clone(), Arc::clone(&service))
-        .with_drained(drained.clone());
+    let mut controller =
+        HeaterController::new(outputs.clone(), Arc::clone(&service)).with_drained(drained.clone());
     let cold = snapshot(Some(20.0), Some(20.0));
 
     controller.tick(Some(&cold));
@@ -1278,8 +1278,8 @@ async fn heater_resumes_after_drained_cleared() {
     drained.set(true);
     let outputs = FakeOutputs::default();
     let service = shared_service();
-    let mut controller = HeaterController::new(outputs.clone(), Arc::clone(&service))
-        .with_drained(drained.clone());
+    let mut controller =
+        HeaterController::new(outputs.clone(), Arc::clone(&service)).with_drained(drained.clone());
     let cold = snapshot(Some(20.0), Some(20.0));
 
     controller.tick(Some(&cold));

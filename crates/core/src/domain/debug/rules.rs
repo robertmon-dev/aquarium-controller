@@ -155,9 +155,7 @@ fn output_blocker(
 pub fn drained_blocker(output: DebugOutput, conditions: &DebugConditions) -> Option<DebugBlocker> {
     let held = matches!(
         output,
-        DebugOutput::Heater(_)
-            | DebugOutput::Co2
-            | DebugOutput::Pump(PumpId::Return | PumpId::Uv)
+        DebugOutput::Heater(_) | DebugOutput::Co2 | DebugOutput::Pump(PumpId::Return | PumpId::Uv)
     );
     (held && conditions.system_drained).then_some(DebugBlocker::SystemDrained)
 }
