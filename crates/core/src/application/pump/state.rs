@@ -331,7 +331,11 @@ impl State {
             }
         }
 
-        if plan.kind == OperationKind::WaterChange && levels.tank_overflow {
+        if matches!(
+            plan.kind,
+            OperationKind::WaterChange | OperationKind::FullDrain
+        ) && levels.tank_overflow
+        {
             return Err(StartError::Blocked(Blocker::TankOverflow));
         }
 

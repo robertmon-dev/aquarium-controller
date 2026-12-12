@@ -42,14 +42,19 @@ impl Operation {
         self.ran_ms[Phase::Emptying.index()] += ran_ms;
         self.drain_wall_ms += wall_ms;
 
-        let step = match levels {
-            _ if floats.sump_min => self.doubt(wall_ms, OperationResult::Emptied),
-            Some(levels) if levels.sump_low => self.doubt(wall_ms, OperationResult::Emptied),
-            None => self.doubt(wall_ms, OperationResult::Aborted),
-            Some(_) => {
-                self.doubt_ms = 0;
-                Step::Continue
-            }
+        let doubted = match levels {
+            _ if floats.sump_min => Some(OperationResult::Emptied),
+            Some(levels) if levels.sump_low => Some(OperationResult::Emptied),
+            None => Some(OperationResult::Aborted),
+            Some(_) => None,
+        };
+        if self.doubted != doubted {
+            self.doubted = doubted;
+            self.doubt_ms = 0;
+        }
+        let step = match doubted {
+            Some(result) => self.doubt(wall_ms, result),
+            None => Step::Continue,
         };
         if step != Step::Continue {
             return step;

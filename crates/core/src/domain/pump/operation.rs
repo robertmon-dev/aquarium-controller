@@ -202,6 +202,9 @@ pub struct Operation {
 
     #[serde(skip)]
     pub doubt_ms: u64,
+
+    #[serde(skip)]
+    pub doubted: Option<OperationResult>,
 }
 
 fn ran_ms_padded<'de, D>(deserializer: D) -> Result<[u64; PHASE_COUNT], D::Error>
@@ -263,6 +266,7 @@ impl Operation {
             drain_wall_ms: 0,
             refill_armed: false,
             doubt_ms: 0,
+            doubted: None,
         }
     }
 

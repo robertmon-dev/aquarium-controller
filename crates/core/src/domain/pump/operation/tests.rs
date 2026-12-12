@@ -578,3 +578,35 @@ fn a_full_drain_never_counts_as_a_water_change_drain() {
     assert_eq!(last.drained_at, None);
     assert_eq!(last.last_drain_started_at(), None);
 }
+
+#[test]
+fn missing_levels_do_not_count_towards_the_emptied_debounce() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let floats = FloatConditions::default();
+
+    assert_eq!(empty_for(&mut operation, 29, None, floats), Step::Continue);
+    assert_eq!(
+        empty_for(&mut operation, 29, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(DRY_SUMP), floats),
+        Step::Finished(OperationResult::Emptied)
+    );
+}
+
+#[test]
+fn a_dry_sump_does_not_count_towards_the_missing_levels_abort() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let floats = FloatConditions::default();
+
+    assert_eq!(
+        empty_for(&mut operation, 29, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(empty_for(&mut operation, 29, None, floats), Step::Continue);
+    assert_eq!(
+        empty_for(&mut operation, 1, None, floats),
+        Step::Finished(OperationResult::Aborted)
+    );
+}

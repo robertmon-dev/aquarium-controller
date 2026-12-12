@@ -77,6 +77,28 @@ fn full_drain_is_not_started_when_the_drained_flag_cannot_be_stored() {
     ));
     assert_eq!(running_kind(&service), None);
     assert!(store.get(PumpRecord::Checkpoint).is_none());
+    assert!(service.system_drained());
+    assert!(service.lock().pending.drained);
+}
+
+#[test]
+fn full_drain_refused_while_the_tank_overflows() {
+    let (service, store) = service_and_store();
+    configure(&service);
+    observe(
+        &service,
+        Some(LevelConditions {
+            tank_overflow: true,
+            ..HEALTHY
+        }),
+    );
+
+    assert_eq!(
+        service.start_full_drain(),
+        Err(StartError::Blocked(Blocker::TankOverflow))
+    );
+    assert!(!service.system_drained());
+    assert!(store.get(PumpRecord::Drained).is_none());
 }
 
 #[test]
@@ -236,28 +258,37 @@ fn full_drain_does_not_apply_min_water_change_gap() {
     let service = service_on(&Arc::new(VolatilePumpStore::default()), Arc::clone(&clock));
     configure(&service);
     observe(&service, Some(HEALTHY));
-    service.start_water_change(PLAN).expect("idle");
+
+    service.start_full_drain().expect("idle");
+    observe(&service, Some(HEALTHY));
     service.record(PumpId::Drain, true, None, None);
-    service.observe(Some(HEALTHY), Duration::from_secs(1), Instant::now());
-    service
-        .cancel(OperationKind::WaterChange)
-        .expect("cancelled");
-    clock.advance(HOUR);
+    service.observe(Some(HEALTHY), Duration::from_secs(5), Instant::now());
+    service.cancel(OperationKind::FullDrain).expect("cancelled");
     assert_eq!(
-        service.start_water_change(PLAN),
-        Err(StartError::Blocked(Blocker::RecentWaterChange))
+        last_full_drain(&service).map(|record| (record.started_at, record.drain_ran_s)),
+        Some((Some(EPOCH), 5))
     );
 
-    assert_eq!(service.start_full_drain(), Ok(()));
-    service.cancel(OperationKind::FullDrain).expect("cancelled");
-
-    clock.advance(12 * HOUR);
+    clock.advance(HOUR);
     service.set_drained(false).expect("erased");
+    observe(&service, Some(HEALTHY));
     assert_eq!(
         service.start_water_change(PLAN),
         Ok(()),
         "a full drain does not start the water-change gap"
     );
+    service.record(PumpId::Drain, true, None, None);
+    service.observe(Some(HEALTHY), Duration::from_secs(1), Instant::now());
+    service
+        .cancel(OperationKind::WaterChange)
+        .expect("cancelled");
+
+    clock.advance(HOUR);
+    assert_eq!(
+        service.start_water_change(PLAN),
+        Err(StartError::Blocked(Blocker::RecentWaterChange))
+    );
+    assert_eq!(service.start_full_drain(), Ok(()));
 }
 
 #[test]
