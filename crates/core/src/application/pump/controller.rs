@@ -153,6 +153,9 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             checkpoint_failed: observed.checkpoint_failed,
             drain_history_unknown: observed.drain_history_unknown,
             floats,
+            system_drained: observed.system_drained,
+            drain_allowed_when_drained: observed.drain_allowed_when_drained,
+            makeup_allowed_when_drained: observed.makeup_allowed_when_drained,
         });
 
         let mut driven: [(bool, Option<ChannelFault>); 4] = [(false, None); 4];

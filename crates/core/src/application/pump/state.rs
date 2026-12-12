@@ -291,6 +291,11 @@ impl State {
         if self.flood.latched {
             return Err(StartError::Blocked(Blocker::Leak));
         }
+        if self.system_drained
+            && matches!(plan.kind, OperationKind::TopOff | OperationKind::WaterChange)
+        {
+            return Err(StartError::Blocked(Blocker::SystemDrained));
+        }
         match (&self.activity, plan.kind) {
             (Activity::Idle, _) => {}
             (Activity::Running(current), OperationKind::WaterChange)

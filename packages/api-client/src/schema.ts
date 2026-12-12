@@ -300,6 +300,7 @@ const blocker = z.enum([
   "float_sump_max",
   "float_reservoir_min",
   "floats_unavailable",
+  "system_drained",
 ]);
 
 const channelStatusGuard = z.object({

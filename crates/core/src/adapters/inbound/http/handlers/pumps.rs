@@ -263,5 +263,6 @@ const fn blocker_reason(blocker: Blocker) -> &'static str {
         Blocker::FloatSumpMax => "the sump maximum float is tripped",
         Blocker::FloatReservoirMin => "the reservoir minimum float is tripped",
         Blocker::FloatsUnavailable => "the float switches cannot be read",
+        Blocker::SystemDrained => "the system is drained; refill it first",
     }
 }

@@ -84,6 +84,7 @@ pub enum Blocker {
     FloatSumpMax,
     FloatReservoirMin,
     FloatsUnavailable,
+    SystemDrained,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -159,6 +160,9 @@ pub struct DecisionInput {
     pub checkpoint_failed: bool,
     pub drain_history_unknown: bool,
     pub floats: FloatConditions,
+    pub system_drained: bool,
+    pub drain_allowed_when_drained: bool,
+    pub makeup_allowed_when_drained: bool,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -166,6 +170,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         return [ChannelDecision::blocked(Blocker::Leak); 4];
     }
     let return_pump = match input.levels {
+        _ if input.system_drained => ChannelDecision::blocked(Blocker::SystemDrained),
         _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         _ if input.return_held_after_drain => {
             ChannelDecision::blocked(Blocker::LevelsUnavailableAfterDrain)
@@ -182,13 +187,18 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         _ => ChannelDecision::running(!input.return_forced_off),
     };
 
-    let uv = if !return_pump.on {
+    let uv = if input.system_drained {
+        ChannelDecision::blocked(Blocker::SystemDrained)
+    } else if !return_pump.on {
         ChannelDecision::blocked(Blocker::ReturnOff)
     } else {
         ChannelDecision::running(!input.uv_forced_off)
     };
 
     let makeup = match input.levels {
+        _ if input.system_drained && !input.makeup_allowed_when_drained => {
+            ChannelDecision::blocked(Blocker::SystemDrained)
+        }
         _ if input.floats.sump_max => ChannelDecision::blocked(Blocker::FloatSumpMax),
         _ if input.floats.reservoir_min => ChannelDecision::blocked(Blocker::FloatReservoirMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
@@ -210,6 +220,9 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
     };
 
     let drain = match input.levels {
+        _ if input.system_drained && !input.drain_allowed_when_drained => {
+            ChannelDecision::blocked(Blocker::SystemDrained)
+        }
         _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
         Some(_) if input.phase == Some(Phase::Draining) && input.checkpoint_failed => {

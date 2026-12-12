@@ -7,8 +7,8 @@ use super::service::PumpService;
 use super::state::{Activity, LevelInput, Output, State};
 use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{
-    resume_verdict, Blocker, ChannelFault, LevelConditions, Phase, PumpId, ResumeVerdict, Step,
-    Supervision,
+    resume_verdict, Blocker, ChannelFault, LevelConditions, OperationKind, Phase, PumpId,
+    ResumeVerdict, Step, Supervision,
 };
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
@@ -26,6 +26,9 @@ pub struct Observation {
     pub(super) supervision_unavailable: bool,
     pub(super) checkpoint_failed: bool,
     pub(super) drain_history_unknown: bool,
+    pub(super) system_drained: bool,
+    pub(super) drain_allowed_when_drained: bool,
+    pub(super) makeup_allowed_when_drained: bool,
     pub(super) changed: bool,
 }
 
@@ -202,8 +205,15 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             && [PumpRecord::Checkpoint, PumpRecord::LastOperations]
                 .iter()
                 .any(|&record| records.get(record) != RecordStatus::Stored);
+        let running = match &state.activity {
+            Activity::Running(operation) => Some(operation.plan.kind),
+            _ => None,
+        };
         Observation {
             drain_history_unknown,
+            system_drained: state.system_drained,
+            drain_allowed_when_drained: running == Some(OperationKind::FullDrain),
+            makeup_allowed_when_drained: running == Some(OperationKind::FullFill),
             flood_locked: state.flood.latched,
             phase: state.phase(),
             return_forced_off,

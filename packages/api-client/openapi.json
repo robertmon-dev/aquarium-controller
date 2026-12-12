@@ -2825,7 +2825,8 @@
           "float_sump_min",
           "float_sump_max",
           "float_reservoir_min",
-          "floats_unavailable"
+          "floats_unavailable",
+          "system_drained"
         ]
       },
       "Calibration": {

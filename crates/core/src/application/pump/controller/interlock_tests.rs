@@ -209,3 +209,25 @@ fn regression_losing_supervision_while_settling_keeps_makeup_off() {
         "makeup switched on after watchdog supervision was lost"
     );
 }
+
+#[test]
+fn top_off_and_water_change_refused_while_drained() {
+    use crate::ports::inbound::StartError;
+
+    let mut bench = Bench::new();
+    let levels = healthy();
+    bench.tick(&levels);
+    bench.service.set_drained(true).expect("stored");
+    bench.tick(&levels);
+
+    assert!(matches!(
+        bench.service.start_top_off(60),
+        Err(StartError::Blocked(Blocker::SystemDrained))
+    ));
+    assert!(matches!(
+        bench.service.start_water_change(PLAN),
+        Err(StartError::Blocked(Blocker::SystemDrained))
+    ));
+    assert!(!bench.outputs.pin(PumpId::Return));
+    assert!(!bench.outputs.pin(PumpId::Uv));
+}
