@@ -6,6 +6,9 @@ use super::settings::{FlowRates, WaterChangePlan, MAX_TOP_OFF_S};
 pub const REFILL_TIMEOUT_GRACE_S: u32 = 300;
 pub const MIN_REFILL_SHARE_PCT: u64 = 70;
 pub const DOUBT_LIMIT_S: u32 = 30;
+pub const DRAIN_EMPTIED_S: u32 = 900;
+pub const DRAIN_RESUME_S: u32 = 120;
+pub const DRAIN_PAUSE_LIMIT_S: u32 = 4 * 3600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -412,7 +415,9 @@ impl Operation {
 
     pub(crate) fn wait_for_drain_off(&mut self, elapsed_ms: u64, drain_on: bool) -> Step {
         self.doubt_ms = 0;
-        self.ran_ms[Phase::Settling.index()] = 0;
+        if self.plan.kind != OperationKind::FullDrain {
+            self.ran_ms[Phase::Settling.index()] = 0;
+        }
         if drain_on {
             self.ran_ms[Phase::Draining.index()] += elapsed_ms;
         }
@@ -427,6 +432,7 @@ impl Operation {
     pub fn resume(&mut self) {
         if self.phase == Phase::Settling {
             self.ran_ms[Phase::Settling.index()] = 0;
+            self.doubt_ms = 0;
         }
 
         self.resumed = true;

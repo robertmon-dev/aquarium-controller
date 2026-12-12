@@ -123,6 +123,7 @@ pub struct Layout {
     pub return_lph: f64,
     pub drain_lph: f64,
     pub makeup_lph: f64,
+    pub sump_suction_cm: Option<f64>,
 }
 
 pub const COMPARTMENTS: usize = 3;
@@ -165,6 +166,7 @@ impl Layout {
         return_lph: 3000.0,
         drain_lph: 1500.0,
         makeup_lph: 600.0,
+        sump_suction_cm: None,
     };
 
     pub const fn with_reservoir(self, litres: f64) -> Self {
@@ -284,6 +286,7 @@ pub struct Aquarium {
     pub outage: bool,
     pub floats: Option<FloatRig>,
     pub barrel: Option<BarrelRig>,
+    pub hose_lph: f64,
     pub sensing: bool,
     pub boots: u32,
     pub wave_cm: f64,
@@ -319,6 +322,7 @@ impl Aquarium {
             outage: false,
             floats: None,
             barrel: None,
+            hose_lph: 0.0,
             sensing: true,
             boots: 0,
             wave_cm: 0.0,
@@ -514,11 +518,26 @@ impl Aquarium {
             self.return_dry_s += dt * (1.0 - moved / capacity);
         }
 
+        let hosed =
+            (self.hose_lph * dt / 3600.0).min((self.tank_l - layout.drain_intake_l).max(0.0));
+        self.tank_l -= hosed;
+        self.sump[RETURN_COMPARTMENT] += hosed;
+
         if self.flowing(PumpId::Drain) {
             let capacity = layout.drain_l_per_s() * dt;
-            let moved = capacity.min((self.tank_l - layout.drain_intake_l).max(0.0));
+            let reachable = match layout.sump_suction_cm {
+                Some(suction_cm) => {
+                    self.sump[RETURN_COMPARTMENT] - suction_cm * layout.return_area_l_per_cm()
+                }
+                None => self.tank_l - layout.drain_intake_l,
+            };
+            let moved = capacity.min(reachable.max(0.0));
             self.solute_mg -= moved * self.concentration_mg_l();
-            self.tank_l -= moved;
+            if layout.sump_suction_cm.is_some() {
+                self.sump[RETURN_COMPARTMENT] -= moved;
+            } else {
+                self.tank_l -= moved;
+            }
             self.drained_l += moved;
             self.drain_dry_s += dt * (1.0 - moved / capacity);
         }

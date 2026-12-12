@@ -25,6 +25,7 @@ fn layout() -> Layout {
         reserve_wet_l: 10.0,
         reservoir_ready_l: 100.0,
         reservoir_full_l: 110.0,
+        sump_suction_cm: Some(4.0),
         ..Layout::REAL.with_reservoir(110.0)
     }
 }
@@ -49,28 +50,68 @@ async fn rig() -> Sim {
     sim
 }
 
-async fn empty_by_hand(sim: &Sim) {
+async fn drain(sim: &Sim, hose_lph: f64) {
+    sim.water().hose_lph = hose_lph;
     let (code, response) = sim.send("POST", "/api/full-drain", DRAIN_ALL).await;
     assert_eq!(code, 202, "{response}");
-    let (code, response) = sim.send("DELETE", "/api/full-drain", "").await;
-    assert_eq!(code, 204, "{response}");
-    {
-        let mut water = sim.water();
-        water.tank_l = water.layout.drain_intake_l;
-        for litres in &mut water.sump {
-            *litres *= 0.3;
-        }
-    }
-    sim.run_for(secs(60)).await;
+    sim.run_until(HOURS, "the drain to end", |status, water| {
+        assert!(!water.pump_on(PumpId::Return), "{}", water.describe());
+        assert!(!water.pump_on(PumpId::Uv), "{}", water.describe());
+        status.operation.state == OperationState::Idle
+    })
+    .await;
+    let status = sim.service.status();
+    assert_eq!(
+        status.last_full_drain.map(|record| record.result),
+        Some(OperationResult::Emptied),
+        "{}",
+        sim.water().describe()
+    );
+    assert!(status.system_drained);
+    sim.water().hose_lph = 0.0;
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_full_fill_brings_an_empty_system_back_in_batches() {
+async fn without_a_hose_only_the_sump_is_emptied() {
+    LocalSet::new()
+        .run_until(async {
+            let sim = rig().await;
+            drain(&sim, 0.0).await;
+
+            let water = sim.water();
+            assert!(water.tank_l > 690.0, "{}", water.describe());
+            assert!(water.drain_dry_s <= 40.0, "{}", water.describe());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_hose_still_empties_the_tank_without_running_the_pump_dry() {
+    LocalSet::new()
+        .run_until(async {
+            let sim = rig().await;
+            drain(&sim, 250.0).await;
+
+            let water = sim.water();
+            assert!(water.tank_l <= 561.0, "{}", water.describe());
+            assert_eq!(water.spilled_l, 0.0, "{}", water.describe());
+            assert!(water.drain_dry_s <= 300.0, "{}", water.describe());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_full_cycle_drains_and_refills_in_batches() {
     LocalSet::new()
         .run_until(async {
             let sim = rig().await;
             let full_l = sim.water().system_l();
-            empty_by_hand(&sim).await;
+            drain(&sim, 1000.0).await;
+            {
+                let water = sim.water();
+                assert!(water.tank_l <= 561.0, "{}", water.describe());
+                assert_eq!(water.spilled_l, 0.0, "{}", water.describe());
+            }
 
             let (code, response) = sim.send("POST", "/api/full-fill", FILL_ALL).await;
             assert_eq!(code, 202, "{response}");

@@ -172,7 +172,7 @@ fn full_drain_ignores_the_reservoir_and_sump_buffer() {
 }
 
 #[test]
-fn full_drain_ends_emptied_after_30s_sump_minimum() {
+fn full_drain_pauses_on_a_dry_sump_and_ends_emptied_when_it_stays_dry() {
     let mut rig = Rig::new();
     configure(&rig.service);
     rig.tick(Some(&healthy()));
@@ -189,6 +189,11 @@ fn full_drain_ends_emptied_after_30s_sump_minimum() {
     );
 
     rig.run(1, Some(&dry));
+    assert_eq!(rig.pins(), [false, false, false, false]);
+    rig.run(890, Some(&dry));
+    assert_eq!(running_kind(&rig.service), Some(OperationKind::FullDrain));
+
+    rig.run(11, Some(&dry));
     assert_eq!(running_kind(&rig.service), None);
     assert_eq!(rig.pins(), [false, false, false, false]);
     let record = last_full_drain(&rig.service).expect("recorded");
@@ -225,10 +230,28 @@ fn full_drain_ends_emptied_after_the_sump_minimum_float_holds() {
     assert_eq!(running_kind(&rig.service), Some(OperationKind::FullDrain));
 
     rig.run_floats(&floats, 1, Some(&levels), &[FloatRole::SumpMin]);
+    rig.run_floats(&floats, 901, Some(&levels), &[FloatRole::SumpMin]);
     assert_eq!(
         last_full_drain(&rig.service).map(|record| record.result),
         Some(OperationResult::Emptied)
     );
+}
+
+#[test]
+fn a_sump_refilled_by_the_hose_starts_the_drain_pump_again() {
+    let mut rig = Rig::new();
+    configure(&rig.service);
+    rig.tick(Some(&healthy()));
+    rig.service.start_full_drain().expect("idle");
+    rig.run(5, Some(&healthy()));
+    rig.run(30, Some(&low_sump()));
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+
+    rig.run(119, Some(&healthy()));
+    assert!(!rig.pins()[PumpId::Drain.index()]);
+    rig.run(3, Some(&healthy()));
+    assert!(rig.pins()[PumpId::Drain.index()]);
+    assert!(!rig.pins()[PumpId::Return.index()]);
 }
 
 #[test]
@@ -319,7 +342,7 @@ fn full_drain_survives_reboot_and_resumes() {
     rig.run(29, Some(&dry));
     assert_eq!(running_kind(&rig.service), Some(OperationKind::FullDrain));
     assert!(!rig.pins()[PumpId::Return.index()]);
-    rig.run(1, Some(&dry));
+    rig.run(902, Some(&dry));
 
     let record = last_full_drain(&rig.service).expect("recorded");
     assert_eq!(record.result, OperationResult::Emptied);
@@ -344,7 +367,7 @@ fn a_resumed_full_drain_restarts_the_sump_minimum_debounce() {
     rig.tick(Some(&dry));
     rig.run(29, Some(&dry));
     assert_eq!(running_kind(&rig.service), Some(OperationKind::FullDrain));
-    rig.run(1, Some(&dry));
+    rig.run(902, Some(&dry));
     assert_eq!(
         last_full_drain(&rig.service).map(|record| record.result),
         Some(OperationResult::Emptied)

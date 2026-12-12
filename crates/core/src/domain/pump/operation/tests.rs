@@ -468,8 +468,27 @@ fn a_full_drain_estimate_needs_volume_and_drain_flow() {
     assert_eq!(full_drain_timeout_s(u32::MAX), u32::MAX);
 }
 
+const HIGH_SUMP: LevelConditions = LevelConditions {
+    sump_high: true,
+    ..HEALTHY
+};
+
+fn paused_drain() -> Operation {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    assert_eq!(
+        empty_for(
+            &mut operation,
+            30,
+            Some(DRY_SUMP),
+            FloatConditions::default()
+        ),
+        Step::PhaseChanged
+    );
+    operation
+}
+
 #[test]
-fn emptying_ends_emptied_once_the_dry_sump_held_for_thirty_seconds() {
+fn emptying_pauses_the_pump_once_the_dry_sump_held_for_thirty_seconds() {
     let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
     let floats = FloatConditions::default();
 
@@ -491,13 +510,103 @@ fn emptying_ends_emptied_once_the_dry_sump_held_for_thirty_seconds() {
     );
     assert_eq!(
         empty_for(&mut operation, 1, Some(DRY_SUMP), floats),
-        Step::Finished(OperationResult::Emptied)
+        Step::PhaseChanged
     );
-    assert_eq!(operation.record(OperationResult::Emptied).drain_ran_s, 70);
+    assert_eq!(operation.phase, Phase::Settling);
 }
 
 #[test]
-fn emptying_ends_emptied_on_a_held_sump_minimum_float() {
+fn a_sump_left_dry_for_fifteen_minutes_ends_emptied() {
+    let mut operation = paused_drain();
+    let floats = FloatConditions::default();
+
+    assert_eq!(
+        empty_for(&mut operation, 899, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(DRY_SUMP), floats),
+        Step::Finished(OperationResult::Emptied)
+    );
+    assert_eq!(operation.record(OperationResult::Emptied).drain_ran_s, 30);
+}
+
+#[test]
+fn a_sump_filled_by_the_hose_for_two_minutes_is_drained_again() {
+    let mut operation = paused_drain();
+    let floats = FloatConditions::default();
+
+    assert_eq!(
+        empty_for(&mut operation, 800, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 119, Some(HEALTHY), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(HEALTHY), floats),
+        Step::PhaseChanged
+    );
+    assert_eq!(operation.phase, Phase::Emptying);
+    assert_eq!(
+        empty_for(&mut operation, 30, Some(DRY_SUMP), floats),
+        Step::PhaseChanged
+    );
+    assert_eq!(
+        empty_for(&mut operation, 899, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+}
+
+#[test]
+fn a_high_sump_ends_the_pause_at_once() {
+    let mut operation = paused_drain();
+
+    assert_eq!(
+        empty_for(
+            &mut operation,
+            1,
+            Some(HIGH_SUMP),
+            FloatConditions::default()
+        ),
+        Step::PhaseChanged
+    );
+    assert_eq!(operation.phase, Phase::Emptying);
+}
+
+#[test]
+fn a_sump_that_keeps_flickering_ends_drain_timeout_after_four_hours_of_pauses() {
+    let mut operation = paused_drain();
+    let floats = FloatConditions::default();
+
+    let mut last = Step::Continue;
+    for _ in 0..(4 * 3600 / 120) {
+        assert_eq!(last, Step::Continue);
+        empty_for(&mut operation, 60, Some(HEALTHY), floats);
+        last = empty_for(&mut operation, 60, Some(DRY_SUMP), floats);
+    }
+    assert_eq!(last, Step::Continue);
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(HEALTHY), floats),
+        Step::Finished(OperationResult::DrainTimeout)
+    );
+}
+
+#[test]
+fn a_pause_without_levels_aborts_instead_of_claiming_empty() {
+    let mut operation = paused_drain();
+    let floats = FloatConditions::default();
+
+    assert_eq!(empty_for(&mut operation, 29, None, floats), Step::Continue);
+    assert_eq!(
+        empty_for(&mut operation, 1, None, floats),
+        Step::Finished(OperationResult::Aborted)
+    );
+}
+
+#[test]
+fn a_tripped_sump_minimum_float_counts_as_dry() {
     let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
     let tripped = FloatConditions {
         sump_min: true,
@@ -505,11 +614,11 @@ fn emptying_ends_emptied_on_a_held_sump_minimum_float() {
     };
 
     assert_eq!(
-        empty_for(&mut operation, 29, Some(HEALTHY), tripped),
-        Step::Continue
+        empty_for(&mut operation, 30, Some(HEALTHY), tripped),
+        Step::PhaseChanged
     );
     assert_eq!(
-        empty_for(&mut operation, 1, None, tripped),
+        empty_for(&mut operation, 900, None, tripped),
         Step::Finished(OperationResult::Emptied)
     );
 }
@@ -560,7 +669,7 @@ fn a_resumed_emptying_restarts_the_sump_minimum_debounce() {
     );
     assert_eq!(
         empty_for(&mut restored, 1, Some(DRY_SUMP), floats),
-        Step::Finished(OperationResult::Emptied)
+        Step::PhaseChanged
     );
 }
 
@@ -591,7 +700,7 @@ fn missing_levels_do_not_count_towards_the_emptied_debounce() {
     );
     assert_eq!(
         empty_for(&mut operation, 1, Some(DRY_SUMP), floats),
-        Step::Finished(OperationResult::Emptied)
+        Step::PhaseChanged
     );
 }
 
