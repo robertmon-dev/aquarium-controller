@@ -3,7 +3,6 @@
 mod common;
 mod sim;
 
-use std::time::Duration;
 
 use tokio::task::LocalSet;
 
