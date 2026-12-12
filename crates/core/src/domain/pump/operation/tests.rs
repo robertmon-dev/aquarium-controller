@@ -414,3 +414,22 @@ fn a_high_sump_does_not_end_the_drain() {
         Step::Continue
     );
 }
+
+#[test]
+fn full_drain_plan_starts_in_emptying() {
+    let operation = Operation::start(OperationPlan::full_drain(), None);
+
+    assert_eq!(operation.plan.kind, OperationKind::FullDrain);
+    assert_eq!(operation.phase, Phase::Emptying);
+    assert_eq!(operation.remaining_s(), 0);
+}
+
+#[test]
+fn full_fill_plan_starts_in_batch_pumping() {
+    let operation = Operation::start(OperationPlan::full_fill(), None);
+
+    assert_eq!(operation.plan.kind, OperationKind::FullFill);
+    assert_eq!(operation.phase, Phase::BatchPumping);
+    assert_eq!(operation.remaining_s(), 0);
+    assert_eq!(Phase::BarrelFilling.index(), 5);
+}

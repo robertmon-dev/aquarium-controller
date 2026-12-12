@@ -68,7 +68,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             let idle_channel = match operation.phase {
                 Phase::Draining => !channel_ran(PumpId::Drain),
                 Phase::Refilling => !channel_ran(PumpId::Makeup),
-                Phase::Settling => false,
+                Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {
+                    false
+                }
             };
 
             if idle_channel {

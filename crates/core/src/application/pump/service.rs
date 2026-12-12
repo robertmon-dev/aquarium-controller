@@ -47,7 +47,9 @@ pub(super) fn started_before_boot(state: &State) -> [Option<u64>; 2] {
             .and_then(|operation| operation.started_at);
         let recorded = match kind {
             OperationKind::TopOff => state.last.top_off,
-            OperationKind::WaterChange => state.last.water_change,
+            OperationKind::WaterChange | OperationKind::FullDrain | OperationKind::FullFill => {
+                state.last.water_change
+            }
         }
         .and_then(|record| record.started_at);
         resumed.max(recorded)

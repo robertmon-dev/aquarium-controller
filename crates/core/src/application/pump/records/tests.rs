@@ -92,6 +92,8 @@ fn record(kind: OperationKind, started_at: u64) -> OperationRecord {
     let plan = match kind {
         OperationKind::TopOff => OperationPlan::top_off(60),
         OperationKind::WaterChange => OperationPlan::water_change(PLAN),
+        OperationKind::FullDrain => OperationPlan::full_drain(),
+        OperationKind::FullFill => OperationPlan::full_fill(),
     };
 
     Operation::start(plan, Some(started_at)).record(OperationResult::Completed)

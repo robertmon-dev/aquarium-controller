@@ -86,9 +86,9 @@ pub enum OperationState {
 impl From<Phase> for OperationState {
     fn from(phase: Phase) -> Self {
         match phase {
-            Phase::Draining => Self::Draining,
+            Phase::Draining | Phase::Emptying => Self::Draining,
             Phase::Settling => Self::Settling,
-            Phase::Refilling => Self::Refilling,
+            Phase::Refilling | Phase::BatchPumping | Phase::BarrelFilling => Self::Refilling,
         }
     }
 }

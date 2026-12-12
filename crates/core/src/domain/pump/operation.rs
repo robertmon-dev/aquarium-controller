@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::decision::{Blocker, LevelConditions, Phase};
+use super::decision::{Blocker, LevelConditions, Phase, PHASE_COUNT};
 use super::settings::{FlowRates, WaterChangePlan, MAX_TOP_OFF_S};
 
 pub const REFILL_TIMEOUT_GRACE_S: u32 = 300;
@@ -15,6 +15,8 @@ pub const DOUBT_LIMIT_S: u32 = 30;
 pub enum OperationKind {
     TopOff,
     WaterChange,
+    FullDrain,
+    FullFill,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +48,23 @@ impl OperationPlan {
         }
     }
 
+    pub const fn full_drain() -> Self {
+        Self {
+            kind: OperationKind::FullDrain,
+            drain_s: 0,
+            settle_s: 0,
+            refill_s: 0,
+            follow_up: false,
+        }
+    }
+
+    pub const fn full_fill() -> Self {
+        Self {
+            kind: OperationKind::FullFill,
+            ..Self::full_drain()
+        }
+    }
+
     pub const fn water_change(plan: WaterChangePlan) -> Self {
         Self {
             kind: OperationKind::WaterChange,
@@ -61,6 +80,7 @@ impl OperationPlan {
             Phase::Draining => self.drain_s,
             Phase::Settling => self.settle_s,
             Phase::Refilling => self.refill_s,
+            Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => 0,
         }
     }
 
@@ -68,6 +88,8 @@ impl OperationPlan {
         match self.kind {
             OperationKind::TopOff => Phase::Refilling,
             OperationKind::WaterChange => Phase::Draining,
+            OperationKind::FullDrain => Phase::Emptying,
+            OperationKind::FullFill => Phase::BatchPumping,
         }
     }
 }
@@ -87,6 +109,7 @@ pub enum OperationResult {
     RefillTimeout,
     Incomplete,
     DrainTimeout,
+    Emptied,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,7 +176,8 @@ pub enum Step {
 pub struct Operation {
     pub plan: OperationPlan,
     pub phase: Phase,
-    pub ran_ms: [u64; 3],
+    #[serde(deserialize_with = "ran_ms_padded")]
+    pub ran_ms: [u64; PHASE_COUNT],
     pub started_at: Option<u64>,
     pub resumed: bool,
 
@@ -171,6 +195,22 @@ pub struct Operation {
 
     #[serde(skip)]
     pub doubt_ms: u64,
+}
+
+fn ran_ms_padded<'de, D>(deserializer: D) -> Result<[u64; PHASE_COUNT], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let stored = Vec::<u64>::deserialize(deserializer)?;
+    if stored.len() > PHASE_COUNT {
+        return Err(serde::de::Error::invalid_length(
+            stored.len(),
+            &"at most six phase counters",
+        ));
+    }
+    let mut ran_ms = [0; PHASE_COUNT];
+    ran_ms[..stored.len()].copy_from_slice(&stored);
+    Ok(ran_ms)
 }
 
 pub const fn refill_timeout_s(refill_s: u32) -> u32 {
@@ -193,7 +233,7 @@ impl Operation {
         Self {
             phase: plan.first_phase(),
             plan,
-            ran_ms: [0; 3],
+            ran_ms: [0; PHASE_COUNT],
             started_at,
             resumed: false,
             refill_wall_ms: 0,
@@ -225,7 +265,7 @@ impl Operation {
             match self.phase {
                 Phase::Draining => self.drain_wall_ms += wall_ms,
                 Phase::Refilling => self.refill_wall_ms += wall_ms,
-                Phase::Settling => {}
+                Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {}
             }
             if self.phase != Phase::Settling {
                 self.ran_ms[slot] += ran_ms;
@@ -242,7 +282,7 @@ impl Operation {
                 self.refill_wall_ms += wall_ms;
                 self.refill_armed |= ran_ms > 0;
             }
-            Phase::Settling => {}
+            Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {}
         }
 
         let timed_out =
@@ -456,6 +496,7 @@ impl LastOperations {
                 }
                 self.top_off = Some(record);
             }
+            OperationKind::FullDrain | OperationKind::FullFill => {}
             OperationKind::WaterChange => {
                 if operation.drained() {
                     self.drained_at = record.started_at;

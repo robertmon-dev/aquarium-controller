@@ -372,3 +372,42 @@ fn a_patch_sets_keeps_or_clears_the_sump_buffer() {
         serde_json::from_str(r#"{"sump_buffer_l":null}"#).expect("patch");
     assert_eq!(cleared.merge_onto(&base).sump_buffer_l, None);
 }
+
+#[test]
+fn system_volume_rejects_zero_and_over_10000() {
+    let mut settings = defaults();
+    assert_eq!(settings.system_volume_l, None);
+    for litres in [1, 10_000] {
+        settings.system_volume_l = Some(litres);
+        assert_eq!(settings.validate(), Ok(()));
+    }
+    for litres in [0, 10_001] {
+        settings.system_volume_l = Some(litres);
+        assert_eq!(
+            settings.validate(),
+            Err("system_volume_l must be between 1 and 10000")
+        );
+    }
+}
+
+#[test]
+fn system_volume_missing_in_stored_json_loads_none() {
+    let stored: PumpSettings = serde_json::from_str(
+        r#"{"top_off":[],"water_change":[],"flow_lph":{"makeup":null,"drain":null},"resume_window_s":120}"#,
+    )
+    .expect("old settings");
+    assert_eq!(stored.system_volume_l, None);
+}
+
+#[test]
+fn patch_null_clears_system_volume() {
+    let mut base = defaults();
+    base.system_volume_l = Some(300);
+    let set: PumpSettingsPatch = serde_json::from_str(r#"{"system_volume_l":250}"#).expect("patch");
+    assert_eq!(set.merge_onto(&base).system_volume_l, Some(250));
+    let kept: PumpSettingsPatch = serde_json::from_str("{}").expect("patch");
+    assert_eq!(kept.merge_onto(&base).system_volume_l, Some(300));
+    let cleared: PumpSettingsPatch =
+        serde_json::from_str(r#"{"system_volume_l":null}"#).expect("patch");
+    assert_eq!(cleared.merge_onto(&base).system_volume_l, None);
+}

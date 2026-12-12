@@ -83,6 +83,7 @@ fn record(status: &PumpsStatus, kind: OperationKind) -> Option<OperationRecord> 
     match kind {
         OperationKind::TopOff => status.last_top_off,
         OperationKind::WaterChange => status.last_water_change,
+        OperationKind::FullDrain | OperationKind::FullFill => None,
     }
 }
 

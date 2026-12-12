@@ -371,7 +371,7 @@ async fn scenario(seed: u64, findings: &mut Findings, trace: bool) {
             let outcome = match plan.operation {
                 Some(OperationKind::WaterChange) => sim.service.start_water_change(plan_for_run()),
                 Some(OperationKind::TopOff) => sim.service.start_top_off(60),
-                None => Ok(()),
+                Some(OperationKind::FullDrain | OperationKind::FullFill) | None => Ok(()),
             };
             if let Err(error) = outcome {
                 findings.add(

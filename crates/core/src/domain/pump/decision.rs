@@ -104,7 +104,12 @@ pub enum Phase {
     Draining,
     Settling,
     Refilling,
+    Emptying,
+    BatchPumping,
+    BarrelFilling,
 }
+
+pub const PHASE_COUNT: usize = 6;
 
 impl Phase {
     pub const fn index(self) -> usize {
@@ -112,6 +117,9 @@ impl Phase {
             Self::Draining => 0,
             Self::Settling => 1,
             Self::Refilling => 2,
+            Self::Emptying => 3,
+            Self::BatchPumping => 4,
+            Self::BarrelFilling => 5,
         }
     }
 }

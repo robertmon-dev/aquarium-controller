@@ -14,7 +14,7 @@ use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 const fn kind_slot(kind: OperationKind) -> usize {
     match kind {
         OperationKind::TopOff => 0,
-        OperationKind::WaterChange => 1,
+        OperationKind::WaterChange | OperationKind::FullDrain | OperationKind::FullFill => 1,
     }
 }
 
