@@ -1091,6 +1091,375 @@
         }
       }
     },
+    "/api/full-drain": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Drain the whole system",
+        "description": "Needs `confirm` set to `drain_all`, `system_volume_l` and `flow_lph.drain`. Sets `system_drained`, which holds until a full fill completes or the state is cleared.",
+        "operationId": "start_full_drain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFullDrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "A missing confirmation or missing settings",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the blocker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Cancel the full drain",
+        "description": "The system stays drained.",
+        "operationId": "cancel_full_drain",
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cancelled, but not recorded; the controller keeps retrying",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/full-drain/resume": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Resume a suspended full drain",
+        "operationId": "resume_full_drain",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running, or none is suspended",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the blocker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/full-drain/state": {
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Clear the drained state",
+        "description": "For a system refilled by hand. Lifts no other blocker.",
+        "operationId": "clear_drained",
+        "responses": {
+          "204": {
+            "description": "Cleared"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A pump operation is active",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The state could not be cleared",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/full-fill": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Refill the whole system in batches",
+        "description": "Needs `confirm` set to `fill_all`, `system_volume_l`, `reservoir_ready_l` and `flow_lph.makeup`. Valid from the drained state, or with `force` while the sump is low.",
+        "operationId": "start_full_fill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFullFillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "A missing confirmation, missing settings or a system that is not drained",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the blocker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Cancel the full fill",
+        "description": "The system stays drained.",
+        "operationId": "cancel_full_fill",
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cancelled, but not recorded; the controller keeps retrying",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/full-fill/resume": {
+      "post": {
+        "tags": [
+          "pumps"
+        ],
+        "summary": "Resume a suspended full fill",
+        "operationId": "resume_full_fill",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pump operation is running, or none is suspended",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Blocked; the body names the blocker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The operation could not be recorded",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2814,6 +3183,21 @@
           }
         }
       },
+      "BlockedResponse": {
+        "type": "object",
+        "required": [
+          "blocked_by",
+          "reason"
+        ],
+        "properties": {
+          "blocked_by": {
+            "$ref": "#/components/schemas/Blocker"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "Blocker": {
         "type": "string",
         "enum": [
@@ -4307,7 +4691,9 @@
         "type": "string",
         "enum": [
           "top_off",
-          "water_change"
+          "water_change",
+          "full_drain",
+          "full_fill"
         ]
       },
       "OperationRecord": {
@@ -4378,7 +4764,8 @@
           "interrupted_by_reboot",
           "refill_timeout",
           "incomplete",
-          "drain_timeout"
+          "drain_timeout",
+          "emptied"
         ]
       },
       "OperationState": {
@@ -4397,6 +4784,9 @@
         "required": [
           "kind",
           "state",
+          "phase",
+          "batch",
+          "planned_batches",
           "phase_remaining_s",
           "drain_ran_s",
           "settle_ran_s",
@@ -4405,6 +4795,14 @@
           "refilled_l"
         ],
         "properties": {
+          "batch": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "drain_ran_s": {
             "type": "integer",
             "format": "int32",
@@ -4427,7 +4825,25 @@
               }
             ]
           },
+          "phase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Phase"
+              }
+            ]
+          },
           "phase_remaining_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "planned_batches": {
             "type": [
               "integer",
               "null"
@@ -4522,6 +4938,17 @@
           }
         }
       },
+      "Phase": {
+        "type": "string",
+        "enum": [
+          "draining",
+          "settling",
+          "refilling",
+          "emptying",
+          "batch_pumping",
+          "barrel_filling"
+        ]
+      },
       "ProbeVoltagesDto": {
         "type": "object",
         "required": [
@@ -4615,6 +5042,14 @@
             "format": "int32",
             "minimum": 0
           },
+          "system_volume_l": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "top_off": {
             "type": "array",
             "items": {
@@ -4684,6 +5119,14 @@
             "format": "int32",
             "minimum": 0
           },
+          "system_volume_l": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "top_off": {
             "type": [
               "array",
@@ -4711,6 +5154,9 @@
           "operation",
           "last_top_off",
           "last_water_change",
+          "last_full_drain",
+          "last_full_fill",
+          "system_drained",
           "last_skipped",
           "circulation_starved",
           "level_sensors_suspect",
@@ -4728,6 +5174,26 @@
           },
           "invalidation_pending": {
             "type": "boolean"
+          },
+          "last_full_drain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationRecord"
+              }
+            ]
+          },
+          "last_full_fill": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OperationRecord"
+              }
+            ]
           },
           "last_skipped": {
             "oneOf": [
@@ -4773,6 +5239,9 @@
           },
           "supervision": {
             "$ref": "#/components/schemas/Supervision"
+          },
+          "system_drained": {
+            "type": "boolean"
           }
         }
       },
@@ -4829,6 +5298,9 @@
           },
           "supervision": {
             "$ref": "#/components/schemas/Supervision"
+          },
+          "system_drained": {
+            "type": "boolean"
           },
           "uv": {
             "type": "boolean"
@@ -5706,6 +6178,25 @@
           },
           "reason": {
             "$ref": "#/components/schemas/SkipReason"
+          }
+        }
+      },
+      "StartFullDrainRequest": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "StartFullFillRequest": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
           }
         }
       },

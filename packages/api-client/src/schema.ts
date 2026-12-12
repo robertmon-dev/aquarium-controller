@@ -27,13 +27,20 @@ const heaterStatusGuard = z.object({
   target_celsius: z.number(),
 });
 
+const operationKindGuard = z.enum([
+  "top_off",
+  "water_change",
+  "full_drain",
+  "full_fill",
+]);
+
 const pumpsGuard = z.object({
   return: z.boolean(),
   return_confirmed: z.boolean().optional(),
   uv: z.boolean(),
   makeup: z.boolean(),
   drain: z.boolean(),
-  operation_kind: z.enum(["top_off", "water_change"]).nullable(),
+  operation_kind: operationKindGuard.nullable(),
   operation_state: z.enum([
     "idle",
     "draining",
@@ -48,6 +55,7 @@ const pumpsGuard = z.object({
   invalidation_pending: z.boolean().optional(),
   supervision: z.enum(["active", "unavailable", "off"]).optional(),
   refill_pending: z.boolean().optional(),
+  system_drained: z.boolean().optional(),
 });
 
 const waterLevelEntryGuard = z.object({
@@ -280,8 +288,6 @@ export function assertTelemetry(value: unknown): TankTelemetryDto {
       };
 }
 
-const operationKind = z.enum(["top_off", "water_change"]);
-
 const blocker = z.enum([
   "leak",
   "sump_low",
@@ -316,7 +322,7 @@ const channelStatusGuard = z.object({
 });
 
 const operationRecordGuard = z.object({
-  kind: operationKind,
+  kind: operationKindGuard,
   started_at: z.number().nullable(),
   drain_ran_s: z.number(),
   settle_ran_s: z.number(),
@@ -331,6 +337,7 @@ const operationRecordGuard = z.object({
     "refill_timeout",
     "incomplete",
     "drain_timeout",
+    "emptied",
   ]),
   resumed: z.boolean(),
   finished_at: z.number().nullable().exactOptional(),
@@ -345,8 +352,20 @@ const pumpsStatusGuard = z.object({
     drain: channelStatusGuard,
   }),
   operation: z.object({
-    kind: operationKind.nullable(),
+    kind: operationKindGuard.nullable(),
     state: pumpsGuard.shape.operation_state,
+    phase: z
+      .enum([
+        "draining",
+        "settling",
+        "refilling",
+        "emptying",
+        "batch_pumping",
+        "barrel_filling",
+      ])
+      .nullable(),
+    batch: z.number().nullable(),
+    planned_batches: z.number().nullable(),
     phase_remaining_s: z.number().nullable(),
     drain_ran_s: z.number(),
     settle_ran_s: z.number(),
@@ -356,9 +375,12 @@ const pumpsStatusGuard = z.object({
   }),
   last_top_off: operationRecordGuard.nullable(),
   last_water_change: operationRecordGuard.nullable(),
+  last_full_drain: operationRecordGuard.nullable(),
+  last_full_fill: operationRecordGuard.nullable(),
+  system_drained: z.boolean(),
   last_skipped: z
     .object({
-      kind: operationKind,
+      kind: operationKindGuard,
       index: z.number(),
       reason: z.enum(["busy", "blocked", "storage"]),
       blocked_by: blocker.nullable(),
@@ -403,6 +425,7 @@ const pumpSettingsGuard = z.object({
   min_water_change_gap_h: z.number(),
   reservoir_ready_l: z.number().nullable(),
   sump_buffer_l: z.number().nullable(),
+  system_volume_l: z.number().nullable(),
 });
 
 export const parseWith = <T>(

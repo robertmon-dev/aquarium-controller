@@ -62,6 +62,9 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
             operation: state.operation_status(),
             last_top_off: state.last.top_off,
             last_water_change: state.last.water_change,
+            last_full_drain: state.last.full_drain,
+            last_full_fill: state.last.full_fill,
+            system_drained: state.system_drained,
             last_skipped: state.last_skipped,
             circulation_starved: state.circulation_starved,
             level_sensors_suspect: state.level_sensors_suspect,
@@ -349,6 +352,7 @@ impl<S: PumpStore, C: Clock> PumpStatusSource for PumpService<S, C> {
             refill_pending: state.last.refill_pending.is_some(),
             invalidation_pending: state.invalidation_pending(),
             supervision: state.supervision,
+            system_drained: state.system_drained,
         }
     }
 

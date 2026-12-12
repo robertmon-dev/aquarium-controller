@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,8 +11,8 @@ use tokio::task::LocalSet;
 use tokio::time::Instant;
 
 use aquarium_core::domain::pump::{
-    ChannelFault, ChannelMode, ChannelStatus, LevelConditions, OperationResult, OperationState,
-    PumpId, PumpSettings, PumpsStatus,
+    ChannelFault, ChannelMode, ChannelStatus, LevelConditions, OperationKind, OperationResult,
+    OperationState, Phase, PumpId, PumpSettings, PumpsStatus,
 };
 use aquarium_core::domain::water::WaterLevelRole;
 use aquarium_core::ports::inbound::PumpControl;
@@ -22,6 +23,11 @@ const STATUS: &str = "/api/pumps";
 const SETTINGS: &str = "/api/pumps/settings";
 const TOP_OFF: &str = "/api/pumps/top-off";
 const WATER_CHANGE: &str = "/api/water-change";
+const FULL_DRAIN: &str = "/api/full-drain";
+const FULL_FILL: &str = "/api/full-fill";
+const DRAINED: &str = "/api/full-drain/state";
+const DRAIN_ALL: &str = r#"{"confirm":"drain_all"}"#;
+const FILL_ALL: &str = r#"{"confirm":"fill_all"}"#;
 
 const HEALTHY: LevelConditions = LevelConditions {
     sump_low: false,
@@ -74,6 +80,13 @@ async fn pump_routes_require_the_token() {
                 body("POST", WATER_CHANGE, None, r#"{"drain_s":1,"refill_s":1}"#),
                 body("POST", "/api/water-change/resume", None, ""),
                 body("DELETE", WATER_CHANGE, None, ""),
+                body("POST", FULL_DRAIN, None, DRAIN_ALL),
+                body("POST", "/api/full-drain/resume", None, ""),
+                body("DELETE", FULL_DRAIN, None, ""),
+                body("DELETE", DRAINED, None, ""),
+                body("POST", FULL_FILL, None, FILL_ALL),
+                body("POST", "/api/full-fill/resume", None, ""),
+                body("DELETE", FULL_FILL, None, ""),
             ] {
                 assert_status(&raw(addr, &request).await, 401);
             }
@@ -300,6 +313,112 @@ async fn a_water_change_is_validated_started_and_cancelled() {
                 204,
             );
             assert_eq!(pumps.status().operation.state, OperationState::Idle);
+        })
+        .await;
+}
+
+async fn configure_full_operations(addr: SocketAddr) {
+    let patched = raw(
+        addr,
+        &body(
+            "PATCH",
+            SETTINGS,
+            Some(TOKEN),
+            r#"{"system_volume_l":900,"reservoir_ready_l":120,"flow_lph":{"makeup":600,"drain":1500}}"#,
+        ),
+    )
+    .await;
+    assert_status(&patched, 200);
+}
+
+async fn send(addr: SocketAddr, method: &str, path: &str, payload: &str) -> String {
+    raw(addr, &body(method, path, Some(TOKEN), payload)).await
+}
+
+#[tokio::test]
+async fn full_operations_need_their_confirmation() {
+    LocalSet::new()
+        .run_until(async {
+            let pumps = pumps();
+            let addr = start_with_pumps(Arc::clone(&pumps)).await;
+            configure_full_operations(addr).await;
+            pumps.observe(Some(HEALTHY), Duration::ZERO, Instant::now());
+
+            for (path, payload) in [
+                (FULL_DRAIN, "{}"),
+                (FULL_DRAIN, FILL_ALL),
+                (FULL_FILL, "{}"),
+                (FULL_FILL, DRAIN_ALL),
+            ] {
+                assert_status(&send(addr, "POST", path, payload).await, 400);
+            }
+            assert_eq!(pumps.status().operation.state, OperationState::Idle);
+            assert!(!pumps.status().system_drained);
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_full_drain_and_fill_report_progress_over_the_api() {
+    LocalSet::new()
+        .run_until(async {
+            let pumps = pumps();
+            let addr = start_with_pumps(Arc::clone(&pumps)).await;
+            configure_full_operations(addr).await;
+            pumps.observe(Some(HEALTHY), Duration::ZERO, Instant::now());
+
+            assert_status(&send(addr, "POST", FULL_DRAIN, DRAIN_ALL).await, 202);
+            let draining: PumpsStatus = parse(&raw(addr, &get(STATUS, Some(TOKEN))).await);
+            assert!(draining.system_drained);
+            assert_eq!(draining.operation.kind, Some(OperationKind::FullDrain));
+            assert_eq!(draining.operation.phase, Some(Phase::Emptying));
+            assert_eq!(draining.operation.batch, None);
+
+            assert_status(&send(addr, "DELETE", DRAINED, "").await, 409);
+            assert_status(&send(addr, "DELETE", FULL_DRAIN, "").await, 204);
+            assert_status(&send(addr, "POST", "/api/full-drain/resume", "").await, 409);
+
+            assert_status(&send(addr, "POST", FULL_FILL, FILL_ALL).await, 202);
+            let filling: PumpsStatus = parse(&raw(addr, &get(STATUS, Some(TOKEN))).await);
+            assert_eq!(filling.operation.kind, Some(OperationKind::FullFill));
+            assert_eq!(filling.operation.phase, Some(Phase::BatchPumping));
+            assert_eq!(filling.operation.batch, Some(1));
+            assert_eq!(filling.operation.planned_batches, Some(10));
+            assert_eq!(filling.operation.phase_remaining_s, None);
+            assert_eq!(
+                filling.last_full_drain.map(|record| record.result),
+                Some(OperationResult::Aborted)
+            );
+
+            assert_status(&send(addr, "DELETE", FULL_FILL, "").await, 204);
+            assert_status(&send(addr, "POST", "/api/full-fill/resume", "").await, 409);
+            assert_status(&send(addr, "DELETE", DRAINED, "").await, 204);
+
+            let cleared: PumpsStatus = parse(&raw(addr, &get(STATUS, Some(TOKEN))).await);
+            assert!(!cleared.system_drained);
+            assert_eq!(
+                cleared.last_full_fill.map(|record| record.result),
+                Some(OperationResult::Aborted)
+            );
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_blocked_full_operation_names_the_blocker() {
+    LocalSet::new()
+        .run_until(async {
+            let pumps = pumps();
+            let addr = start_with_pumps(Arc::clone(&pumps)).await;
+            configure_full_operations(addr).await;
+
+            let refused = send(addr, "POST", FULL_DRAIN, DRAIN_ALL).await;
+
+            assert_status(&refused, 423);
+            let payload = refused.split_once("\r\n\r\n").expect("a body").1;
+            let refusal: serde_json::Value = serde_json::from_str(payload.trim()).expect("json");
+            assert_eq!(refusal["blocked_by"], "levels_unavailable");
+            assert_eq!(refusal["reason"], "water level readings are unavailable");
         })
         .await;
 }

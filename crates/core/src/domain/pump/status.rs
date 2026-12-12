@@ -102,6 +102,12 @@ pub struct OperationStatus {
     pub kind: Option<OperationKind>,
     pub state: OperationState,
     #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub phase: Option<Phase>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub batch: Option<u32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub planned_batches: Option<u32>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub phase_remaining_s: Option<u32>,
     pub drain_ran_s: u32,
     pub settle_ran_s: u32,
@@ -116,6 +122,9 @@ impl OperationStatus {
     pub const IDLE: Self = Self {
         kind: None,
         state: OperationState::Idle,
+        phase: None,
+        batch: None,
+        planned_batches: None,
         phase_remaining_s: None,
         drain_ran_s: 0,
         settle_ran_s: 0,
@@ -163,6 +172,11 @@ pub struct PumpsStatus {
     pub last_top_off: Option<OperationRecord>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_water_change: Option<OperationRecord>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub last_full_drain: Option<OperationRecord>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub last_full_fill: Option<OperationRecord>,
+    pub system_drained: bool,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub last_skipped: Option<SkippedWindow>,
     pub circulation_starved: bool,
@@ -215,6 +229,10 @@ pub struct PumpsTelemetry {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
     pub refill_pending: bool,
+
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub system_drained: bool,
 }
 
 impl PumpsTelemetry {
@@ -232,6 +250,7 @@ impl PumpsTelemetry {
         invalidation_pending: false,
         supervision: Supervision::Off,
         refill_pending: false,
+        system_drained: false,
     };
 }
 

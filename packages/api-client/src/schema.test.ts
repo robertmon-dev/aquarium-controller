@@ -501,4 +501,19 @@ describe("heater faults", () => {
     const heater = { active: false, mode: "auto", fault: "probe_divergence", override_expires_in_s: null, target_celsius: 27 };
     expect(() => assertTelemetry({ ...valid, heaters: { tank: heater, sump: heater } })).not.toThrow();
   });
+
+  it("keeps the drained state and a full operation in the pump telemetry", () => {
+    const parsed = assertTelemetry({
+      ...valid,
+      pumps: {
+        ...valid.pumps,
+        operation_kind: "full_fill",
+        operation_state: "refilling",
+        system_drained: true,
+      },
+    });
+
+    expect(parsed.pumps.operation_kind).toBe("full_fill");
+    expect(parsed.pumps.system_drained).toBe(true);
+  });
 });

@@ -23,6 +23,11 @@ export type ApiPath =
   | "/api/pumps/top-off/resume"
   | "/api/water-change"
   | "/api/water-change/resume"
+  | "/api/full-drain"
+  | "/api/full-drain/resume"
+  | "/api/full-drain/state"
+  | "/api/full-fill"
+  | "/api/full-fill/resume"
   | "/api/heaters/settings"
   | `/api/heaters/${HeaterId}/override`
   | "/api/lighting/override"

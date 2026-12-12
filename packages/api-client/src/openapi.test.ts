@@ -55,6 +55,13 @@ const everyMethod: {
   startWaterChange: (c) => c.startWaterChange(body()),
   resumeWaterChange: (c) => c.resumeWaterChange(),
   cancelWaterChange: (c) => c.cancelWaterChange(),
+  startFullDrain: (c) => c.startFullDrain(body()),
+  resumeFullDrain: (c) => c.resumeFullDrain(),
+  cancelFullDrain: (c) => c.cancelFullDrain(),
+  clearDrained: (c) => c.clearDrained(),
+  startFullFill: (c) => c.startFullFill(body()),
+  resumeFullFill: (c) => c.resumeFullFill(),
+  cancelFullFill: (c) => c.cancelFullFill(),
 };
 
 const paths: Record<string, Record<string, unknown>> = spec.paths;

@@ -293,11 +293,15 @@ impl State {
         let flows = self.settings.flow_lph;
         let drain_ran_s = operation.drain_ran_s();
         let refill_ran_s = operation.refill_ran_s();
+        let full_fill = operation.plan.kind == OperationKind::FullFill;
 
         OperationStatus {
             kind: Some(operation.plan.kind),
             state,
-            phase_remaining_s: matches!(self.activity, Activity::Running(_))
+            phase: Some(operation.phase),
+            batch: full_fill.then_some(operation.batch),
+            planned_batches: full_fill.then_some(operation.planned_batches),
+            phase_remaining_s: (!full_fill && matches!(self.activity, Activity::Running(_)))
                 .then(|| operation.remaining_s()),
             drain_ran_s,
             settle_ran_s: operation.ran_s(Phase::Settling),
