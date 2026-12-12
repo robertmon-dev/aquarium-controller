@@ -5,6 +5,7 @@ use tokio::sync::{mpsc, Notify};
 use tokio::time::Instant;
 
 use super::records::checkpoint::Checkpoint;
+use super::records::drained::Drained;
 use super::records::history::History;
 use super::records::hold::Hold;
 use super::records::overrides::Overrides;
@@ -119,6 +120,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         load::<Overrides, S>(&store, &mut records, &mut state);
         load::<Runtime, S>(&store, &mut records, &mut state);
         load::<Hold, S>(&store, &mut records, &mut state);
+        load::<Drained, S>(&store, &mut records, &mut state);
         load::<Checkpoint, S>(&store, &mut records, &mut state);
         load::<History, S>(&store, &mut records, &mut state);
         state.started_before_boot = started_before_boot(&state);

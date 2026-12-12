@@ -2,6 +2,7 @@
 mod bench;
 mod control;
 mod controller;
+mod drained;
 #[cfg(test)]
 mod fixtures;
 mod flood;

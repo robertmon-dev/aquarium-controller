@@ -1,4 +1,5 @@
 pub(super) mod checkpoint;
+pub(super) mod drained;
 pub(super) mod history;
 pub(super) mod hold;
 pub(super) mod overrides;
@@ -18,13 +19,14 @@ use crate::application::stored_record::RecordStatus;
 use crate::domain::storage::StorageFault;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
-const TRACKED: [PumpRecord; 6] = [
+const TRACKED: [PumpRecord; 7] = [
     PumpRecord::Settings,
     PumpRecord::Overrides,
     PumpRecord::Checkpoint,
     PumpRecord::Runtime,
     PumpRecord::LastOperations,
     PumpRecord::ReturnHold,
+    PumpRecord::Drained,
 ];
 
 const PASS_RETRY: Duration = Duration::from_secs(10);
@@ -148,6 +150,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                 PumpRecord::Runtime => self.recover_one::<runtime::Runtime>(state),
                 PumpRecord::LastOperations => self.recover_one::<history::History>(state),
                 PumpRecord::ReturnHold => self.recover_one::<hold::Hold>(state),
+                PumpRecord::Drained => self.recover_one::<drained::Drained>(state),
                 PumpRecord::Flood => {}
             }
         }

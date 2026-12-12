@@ -63,6 +63,7 @@ pub(super) struct Pending {
     pub(super) overrides: bool,
     pub(super) override_retry: bool,
     pub(super) hold: bool,
+    pub(super) drained: bool,
     pub(super) events: Vec<OperationEvent>,
 }
 
@@ -122,6 +123,7 @@ pub(super) struct State {
     pub(super) pending_finish: Option<PendingFinish>,
     pub(super) water_change_ended: Option<(Instant, OperationResult)>,
     pub(super) return_held_after_drain: bool,
+    pub(super) system_drained: bool,
     pub(super) supervision: Supervision,
     pub(super) checkpoint_failed: bool,
     pub(super) started_before_boot: [Option<u64>; 2],
@@ -160,6 +162,7 @@ impl State {
             pending_finish: None,
             water_change_ended: None,
             return_held_after_drain: false,
+            system_drained: false,
             supervision: Supervision::Off,
             checkpoint_failed: false,
             started_before_boot: [None; 2],
