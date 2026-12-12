@@ -1,4 +1,4 @@
-use super::{Operation, OperationResult, Step};
+use super::{full_drain_timeout_s, Operation, OperationResult, Step};
 use crate::domain::floats::FloatConditions;
 use crate::domain::pump::{LevelConditions, Phase};
 
@@ -11,6 +11,7 @@ impl Operation {
         floats: FloatConditions,
     ) -> Step {
         match self.phase {
+            Phase::Emptying => self.advance_emptying(ran_ms, wall_ms, levels, floats),
             Phase::Draining if floats.sump_min => {
                 self.drain_wall_ms += wall_ms;
                 self.doubt(wall_ms, OperationResult::Aborted)
@@ -28,6 +29,37 @@ impl Operation {
                 });
                 self.advance(ran_ms, wall_ms, levels)
             }
+        }
+    }
+
+    fn advance_emptying(
+        &mut self,
+        ran_ms: u64,
+        wall_ms: u64,
+        levels: Option<LevelConditions>,
+        floats: FloatConditions,
+    ) -> Step {
+        self.ran_ms[Phase::Emptying.index()] += ran_ms;
+        self.drain_wall_ms += wall_ms;
+
+        let step = match levels {
+            _ if floats.sump_min => self.doubt(wall_ms, OperationResult::Emptied),
+            Some(levels) if levels.sump_low => self.doubt(wall_ms, OperationResult::Emptied),
+            None => self.doubt(wall_ms, OperationResult::Aborted),
+            Some(_) => {
+                self.doubt_ms = 0;
+                Step::Continue
+            }
+        };
+        if step != Step::Continue {
+            return step;
+        }
+
+        let timeout_ms = u64::from(full_drain_timeout_s(self.plan.drain_s)) * 1000;
+        if self.drain_wall_ms > timeout_ms {
+            Step::Finished(OperationResult::DrainTimeout)
+        } else {
+            Step::Continue
         }
     }
 }

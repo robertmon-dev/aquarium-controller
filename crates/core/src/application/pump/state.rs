@@ -259,7 +259,7 @@ impl State {
         };
 
         let flows = self.settings.flow_lph;
-        let drain_ran_s = operation.ran_s(Phase::Draining);
+        let drain_ran_s = operation.drain_ran_s();
         let refill_ran_s = operation.ran_s(Phase::Refilling);
 
         OperationStatus {
@@ -291,9 +291,7 @@ impl State {
         if self.flood.latched {
             return Err(StartError::Blocked(Blocker::Leak));
         }
-        if self.system_drained
-            && matches!(plan.kind, OperationKind::TopOff | OperationKind::WaterChange)
-        {
+        if self.drained_blocks(plan.kind) {
             return Err(StartError::Blocked(Blocker::SystemDrained));
         }
         match (&self.activity, plan.kind) {
@@ -354,6 +352,10 @@ impl State {
         }
 
         Ok(())
+    }
+
+    pub(super) fn drained_blocks(&self, kind: OperationKind) -> bool {
+        self.system_drained && matches!(kind, OperationKind::TopOff | OperationKind::WaterChange)
     }
 
     fn water_change_too_recent(&self, epoch: Option<u64>) -> bool {

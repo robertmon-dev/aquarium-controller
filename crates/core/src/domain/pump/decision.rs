@@ -179,7 +179,12 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
         None if input.return_locked_out => ChannelDecision::blocked(Blocker::SumpLow),
-        Some(_) if matches!(input.phase, Some(Phase::Draining | Phase::Settling)) => {
+        Some(_)
+            if matches!(
+                input.phase,
+                Some(Phase::Draining | Phase::Settling | Phase::Emptying)
+            ) =>
+        {
             ChannelDecision::blocked(Blocker::WaterChange)
         }
         Some(levels) if levels.sump_low => ChannelDecision::blocked(Blocker::SumpLow),
@@ -219,16 +224,17 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         Some(_) => ChannelDecision::running(input.phase == Some(Phase::Refilling)),
     };
 
+    let draining = matches!(input.phase, Some(Phase::Draining | Phase::Emptying));
     let drain = match input.levels {
         _ if input.system_drained && !input.drain_allowed_when_drained => {
             ChannelDecision::blocked(Blocker::SystemDrained)
         }
         _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
-        Some(_) if input.phase == Some(Phase::Draining) && input.checkpoint_failed => {
+        Some(_) if draining && input.checkpoint_failed => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
-        Some(_) => ChannelDecision::running(input.phase == Some(Phase::Draining)),
+        Some(_) => ChannelDecision::running(draining),
     };
 
     [return_pump, uv, makeup, drain]

@@ -417,3 +417,37 @@ fn flood_still_wins_over_drained() {
         .iter()
         .all(|decision| decision.blocked_by == Some(Blocker::Leak)));
 }
+
+#[test]
+fn emptying_runs_the_drain_and_keeps_the_return_pump_off() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        ..input(Some(HEALTHY))
+    });
+
+    assert_eq!(state(decisions), [false, false, false, true]);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::WaterChange));
+}
+
+#[test]
+fn a_drained_emptying_runs_the_drain() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        drain_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(state(decisions), [false, false, false, true]);
+}
+
+#[test]
+fn an_unrecorded_full_drain_stays_off_until_its_checkpoint_is_stored() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        checkpoint_failed: true,
+        ..input(Some(HEALTHY))
+    });
+
+    assert!(!decisions[3].on);
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::StorageUnavailable));
+}

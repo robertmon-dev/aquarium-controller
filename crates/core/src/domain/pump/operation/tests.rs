@@ -1,3 +1,4 @@
+use crate::domain::floats::FloatConditions;
 use crate::domain::pump::fixtures::*;
 use crate::domain::pump::*;
 
@@ -432,4 +433,148 @@ fn full_fill_plan_starts_in_batch_pumping() {
     assert_eq!(operation.phase, Phase::BatchPumping);
     assert_eq!(operation.remaining_s(), 0);
     assert_eq!(Phase::BarrelFilling.index(), 5);
+}
+
+fn empty_for(
+    operation: &mut Operation,
+    seconds: u64,
+    levels: Option<LevelConditions>,
+    floats: FloatConditions,
+) -> Step {
+    let mut last = Step::Continue;
+    for _ in 0..seconds {
+        last = operation.advance_floats(SECOND, SECOND, levels, floats);
+        if last != Step::Continue {
+            return last;
+        }
+    }
+    last
+}
+
+const DRY_SUMP: LevelConditions = LevelConditions {
+    sump_low: true,
+    ..HEALTHY
+};
+
+#[test]
+fn a_full_drain_estimate_needs_volume_and_drain_flow() {
+    assert_eq!(full_drain_estimate_s(Some(100), Some(3600)), Some(100));
+    assert_eq!(full_drain_estimate_s(Some(250), Some(600)), Some(1500));
+    assert_eq!(full_drain_estimate_s(None, Some(3600)), None);
+    assert_eq!(full_drain_estimate_s(Some(100), None), None);
+    assert_eq!(full_drain_estimate_s(Some(100), Some(0)), None);
+    assert_eq!(full_drain_timeout_s(100), 150);
+    assert_eq!(full_drain_timeout_s(101), 152);
+    assert_eq!(full_drain_timeout_s(u32::MAX), u32::MAX);
+}
+
+#[test]
+fn emptying_ends_emptied_once_the_dry_sump_held_for_thirty_seconds() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let floats = FloatConditions::default();
+
+    assert_eq!(
+        empty_for(&mut operation, 10, Some(HEALTHY), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 29, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(HEALTHY), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 29, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(DRY_SUMP), floats),
+        Step::Finished(OperationResult::Emptied)
+    );
+    assert_eq!(operation.record(OperationResult::Emptied).drain_ran_s, 70);
+}
+
+#[test]
+fn emptying_ends_emptied_on_a_held_sump_minimum_float() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let tripped = FloatConditions {
+        sump_min: true,
+        ..FloatConditions::default()
+    };
+
+    assert_eq!(
+        empty_for(&mut operation, 29, Some(HEALTHY), tripped),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, None, tripped),
+        Step::Finished(OperationResult::Emptied)
+    );
+}
+
+#[test]
+fn emptying_times_out_after_one_and_a_half_estimates() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(100), None);
+    let floats = FloatConditions::default();
+
+    assert_eq!(
+        empty_for(&mut operation, 150, Some(HEALTHY), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut operation, 1, Some(HEALTHY), floats),
+        Step::Finished(OperationResult::DrainTimeout)
+    );
+}
+
+#[test]
+fn emptying_aborts_after_thirty_seconds_without_levels() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let floats = FloatConditions::default();
+
+    assert_eq!(empty_for(&mut operation, 29, None, floats), Step::Continue);
+    assert_eq!(
+        empty_for(&mut operation, 1, None, floats),
+        Step::Finished(OperationResult::Aborted)
+    );
+}
+
+#[test]
+fn a_resumed_emptying_restarts_the_sump_minimum_debounce() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(1000), None);
+    let floats = FloatConditions::default();
+    assert_eq!(
+        empty_for(&mut operation, 20, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+
+    let stored = serde_json::to_string(&operation).expect("encode");
+    let mut restored: Operation = serde_json::from_str(&stored).expect("decode");
+    restored.resume();
+
+    assert_eq!(
+        empty_for(&mut restored, 29, Some(DRY_SUMP), floats),
+        Step::Continue
+    );
+    assert_eq!(
+        empty_for(&mut restored, 1, Some(DRY_SUMP), floats),
+        Step::Finished(OperationResult::Emptied)
+    );
+}
+
+#[test]
+fn a_full_drain_never_counts_as_a_water_change_drain() {
+    let mut last = LastOperations::default();
+    let mut operation = Operation::start(OperationPlan::full_drain_for(100), Some(500));
+    operation.ran_ms[Phase::Emptying.index()] = 60 * SECOND;
+    let record = operation.record(OperationResult::Emptied);
+
+    last.remember(&operation, record);
+
+    assert_eq!(last.full_drain, Some(record));
+    assert_eq!(last.water_change, None);
+    assert_eq!(last.drained_at, None);
+    assert_eq!(last.last_drain_started_at(), None);
 }

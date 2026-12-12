@@ -104,7 +104,7 @@ impl FloatConditions {
     }
 
     pub fn start_blocker(&self, kind: OperationKind) -> Option<Blocker> {
-        let change = kind == OperationKind::WaterChange;
+        let change = matches!(kind, OperationKind::WaterChange | OperationKind::FullDrain);
         first_blocker(&[
             (change && self.unavailable, Blocker::FloatsUnavailable),
             (change && self.sump_min, Blocker::FloatSumpMin),
@@ -114,7 +114,7 @@ impl FloatConditions {
     }
 
     pub fn resume_blocker(&self, kind: OperationKind, phase: Phase) -> Option<Blocker> {
-        let change = kind == OperationKind::WaterChange;
+        let change = matches!(kind, OperationKind::WaterChange | OperationKind::FullDrain);
         first_blocker(&[
             (change && self.unavailable, Blocker::FloatsUnavailable),
             (

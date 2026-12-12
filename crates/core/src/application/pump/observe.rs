@@ -69,11 +69,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             let channel_ran = |id: PumpId| state.outputs[id.index()].is_some_and(|o| o.on);
 
             let idle_channel = match operation.phase {
-                Phase::Draining => !channel_ran(PumpId::Drain),
+                Phase::Draining | Phase::Emptying => !channel_ran(PumpId::Drain),
                 Phase::Refilling => !channel_ran(PumpId::Makeup),
-                Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {
-                    false
-                }
+                Phase::Settling | Phase::BatchPumping | Phase::BarrelFilling => false,
             };
 
             if idle_channel {
@@ -102,7 +100,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                 state.resume_sync_epoch = epoch;
             }
 
-            let ready = checkpoint.operation.ready_to_resume(levels).is_ok()
+            let ready = !state.drained_blocks(checkpoint.operation.plan.kind)
+                && checkpoint.operation.ready_to_resume(levels).is_ok()
                 && state
                     .floats
                     .resume_blocker(checkpoint.operation.plan.kind, checkpoint.operation.phase)

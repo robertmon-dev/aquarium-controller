@@ -58,6 +58,13 @@ impl OperationPlan {
         }
     }
 
+    pub const fn full_drain_for(estimate_s: u32) -> Self {
+        Self {
+            drain_s: estimate_s,
+            ..Self::full_drain()
+        }
+    }
+
     pub const fn full_fill() -> Self {
         Self {
             kind: OperationKind::FullFill,
@@ -213,6 +220,21 @@ where
     Ok(ran_ms)
 }
 
+pub fn full_drain_estimate_s(volume_l: Option<u32>, drain_lph: Option<u32>) -> Option<u32> {
+    let volume = u64::from(volume_l?);
+    let flow = u64::from(drain_lph.filter(|&flow| flow > 0)?);
+    Some(u32::try_from((volume * 3600).div_ceil(flow)).unwrap_or(u32::MAX))
+}
+
+pub const fn full_drain_timeout_s(estimate_s: u32) -> u32 {
+    let scaled = (estimate_s as u64 * 3).div_ceil(2);
+    if scaled > u32::MAX as u64 {
+        u32::MAX
+    } else {
+        scaled as u32
+    }
+}
+
 pub const fn refill_timeout_s(refill_s: u32) -> u32 {
     phase_timeout_s(refill_s)
 }
@@ -250,6 +272,11 @@ impl Operation {
 
     pub const fn ran_s(&self, phase: Phase) -> u32 {
         (self.ran_ms[phase.index()] / 1000) as u32
+    }
+
+    pub const fn drain_ran_s(&self) -> u32 {
+        ((self.ran_ms[Phase::Draining.index()] + self.ran_ms[Phase::Emptying.index()]) / 1000)
+            as u32
     }
 
     pub fn remaining_s(&self) -> u32 {
@@ -389,7 +416,7 @@ impl Operation {
         OperationRecord {
             kind: self.plan.kind,
             started_at: self.started_at,
-            drain_ran_s: self.ran_s(Phase::Draining),
+            drain_ran_s: self.drain_ran_s(),
             settle_ran_s: self.ran_s(Phase::Settling),
             refill_ran_s: self.ran_s(Phase::Refilling),
             result,
@@ -475,6 +502,9 @@ pub struct LastOperations {
     pub top_off: Option<OperationRecord>,
     pub water_change: Option<OperationRecord>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_drain: Option<OperationRecord>,
+
     #[serde(default)]
     pub drained_at: Option<u64>,
 
@@ -496,7 +526,8 @@ impl LastOperations {
                 }
                 self.top_off = Some(record);
             }
-            OperationKind::FullDrain | OperationKind::FullFill => {}
+            OperationKind::FullDrain => self.full_drain = Some(record),
+            OperationKind::FullFill => {}
             OperationKind::WaterChange => {
                 if operation.drained() {
                     self.drained_at = record.started_at;

@@ -373,3 +373,62 @@ fn a_contradicted_refill_stop_aborts_the_change_and_preserves_the_blind_return_h
     assert!(rig.service.status().return_held_after_drain);
     assert!(!rig.pins()[PumpId::Return.index()]);
 }
+
+#[test]
+fn a_running_full_drain_lifts_only_the_drain_exception() {
+    let (service, _store) = service_and_store();
+    service
+        .apply_settings(crate::domain::pump::PumpSettingsPatch {
+            system_volume_l: Some(Some(100)),
+            flow_lph: Some(crate::domain::pump::FlowRates {
+                makeup: None,
+                drain: Some(3600),
+            }),
+            ..crate::domain::pump::PumpSettingsPatch::default()
+        })
+        .expect("valid");
+    let idle = service.observe(
+        Some(HEALTHY),
+        std::time::Duration::ZERO,
+        tokio::time::Instant::now(),
+    );
+    assert!(!idle.drain_allowed_when_drained);
+
+    service.start_full_drain().expect("idle");
+    let draining = service.observe(
+        Some(HEALTHY),
+        std::time::Duration::ZERO,
+        tokio::time::Instant::now(),
+    );
+
+    assert!(draining.system_drained);
+    assert!(draining.drain_allowed_when_drained);
+    assert!(!draining.makeup_allowed_when_drained);
+    assert_eq!(draining.phase, Some(crate::domain::pump::Phase::Emptying));
+}
+
+#[test]
+fn an_emptying_full_drain_keeps_the_return_pump_off_and_runs_the_drain() {
+    let mut rig = Rig::new();
+    rig.service
+        .apply_settings(crate::domain::pump::PumpSettingsPatch {
+            system_volume_l: Some(Some(100)),
+            flow_lph: Some(crate::domain::pump::FlowRates {
+                makeup: None,
+                drain: Some(3600),
+            }),
+            ..crate::domain::pump::PumpSettingsPatch::default()
+        })
+        .expect("valid");
+    let healthy = healthy();
+    rig.tick(Some(&healthy));
+    assert_eq!(rig.pins(), [true, true, false, false]);
+
+    rig.service.start_full_drain().expect("idle");
+    rig.run(3, Some(&healthy));
+
+    assert_eq!(rig.pins(), [false, false, false, true]);
+    let status = rig.service.status();
+    assert_eq!(status.operation.state, OperationState::Draining);
+    assert!(status.operation.drain_ran_s >= 2);
+}

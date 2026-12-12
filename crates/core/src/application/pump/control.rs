@@ -182,12 +182,38 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
         self.start(OperationPlan::water_change(plan))
     }
 
+    fn start_full_drain(&self) -> Result<(), StartError> {
+        self.start_full_drain_now()
+    }
+
+    fn clear_drained(&self) -> Result<(), CancelError> {
+        {
+            let mut state = self.lock();
+            self.recover(&mut state);
+            if !matches!(state.activity, Activity::Idle) {
+                return Err(CancelError::Conflict);
+            }
+            self.erase_drained_in(&mut state).map_err(|reason| {
+                tracing::error!(reason, "the drained state could not be cleared");
+                CancelError::NotPersisted(reason)
+            })?;
+            tracing::info!("the drained state was cleared");
+        }
+
+        self.notify.notify_one();
+
+        Ok(())
+    }
+
     fn resume(&self, kind: OperationKind) -> Result<(), StartError> {
         let epoch = self.clock.epoch_seconds();
         {
             let mut state = self.lock();
             if state.flood.latched {
                 return Err(StartError::Blocked(Blocker::Leak));
+            }
+            if state.drained_blocks(kind) {
+                return Err(StartError::Blocked(Blocker::SystemDrained));
             }
             let mut operation = match std::mem::replace(&mut state.activity, Activity::Idle) {
                 Activity::Suspended(operation) if operation.plan.kind == kind => operation,

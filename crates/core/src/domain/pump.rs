@@ -15,10 +15,10 @@ pub use decision::{
     STARVED_CLEAR_S, STARVED_LOCKOUTS, STARVED_WINDOW_S,
 };
 pub use operation::{
-    litres, phase_timeout_s, refill_timeout_s, resume_verdict, Checkpoint, LastOperations,
-    Operation, OperationEvent, OperationKind, OperationPlan, OperationRecord, OperationResult,
-    ResumeVerdict, RuntimeCounters, Step, StoredOverride, DOUBT_LIMIT_S, MIN_REFILL_SHARE_PCT,
-    REFILL_TIMEOUT_GRACE_S,
+    full_drain_estimate_s, full_drain_timeout_s, litres, phase_timeout_s, refill_timeout_s,
+    resume_verdict, Checkpoint, LastOperations, Operation, OperationEvent, OperationKind,
+    OperationPlan, OperationRecord, OperationResult, ResumeVerdict, RuntimeCounters, Step,
+    StoredOverride, DOUBT_LIMIT_S, MIN_REFILL_SHARE_PCT, REFILL_TIMEOUT_GRACE_S,
 };
 pub(crate) use settings::nullable;
 pub use settings::{
