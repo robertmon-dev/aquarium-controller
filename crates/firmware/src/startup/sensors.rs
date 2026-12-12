@@ -6,8 +6,7 @@ use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::{InMemoryFloatStore, InMemoryWaterLevelStore};
 use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
-    CalibrationService, DrainedFeed, FloatFeed, FloatSampler, TelemetryCollector,
-    WaterLevelSampler,
+    CalibrationService, DrainedFeed, FloatFeed, FloatSampler, TelemetryCollector, WaterLevelSampler,
 };
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::outbound::{

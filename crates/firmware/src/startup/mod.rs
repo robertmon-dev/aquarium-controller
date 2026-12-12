@@ -11,9 +11,7 @@ use anyhow::Context;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::inbound::http;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
-use aquarium_core::application::pump::{
-    startup_pump_outputs, stored_drained, stored_flood_latch,
-};
+use aquarium_core::application::pump::{startup_pump_outputs, stored_drained, stored_flood_latch};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::outbound::Supervised;

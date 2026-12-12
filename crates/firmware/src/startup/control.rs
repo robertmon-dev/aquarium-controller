@@ -19,11 +19,11 @@ use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemory
 use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
 use aquarium_core::application::heater::HeaterInputs;
 use aquarium_core::application::supervision::Heartbeat;
-use aquarium_core::application::{DrainedFeed, FloatFeed};
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
     PumpService, ReservoirController, ReservoirService,
 };
+use aquarium_core::application::{DrainedFeed, FloatFeed};
 use aquarium_core::domain::flood::FloodProbes;
 use aquarium_core::domain::pump::OperationEvent;
 use aquarium_core::domain::reservoir::FillEvent;
