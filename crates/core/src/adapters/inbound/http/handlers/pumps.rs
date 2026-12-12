@@ -178,6 +178,10 @@ fn cancelled(route: &'static str, result: Result<(), CancelError>) -> Result<Emp
                 "cancelled, but not recorded; the controller keeps retrying",
             ))
         }
+        Err(CancelError::Conflict) => {
+            tracing::warn!(route, "refused while a pump operation is active");
+            Err((StatusCode::CONFLICT, "a pump operation is active"))
+        }
     }
 }
 
