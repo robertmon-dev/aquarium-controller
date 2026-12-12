@@ -2,6 +2,7 @@
 
 mod barrel;
 mod floats;
+pub mod full_cycle;
 
 #[allow(unused_imports)]
 pub use barrel::{barrel_settings, BarrelRig, SimValves, BARREL_TARGET_PPM};
@@ -23,6 +24,7 @@ use aquarium_core::adapters::outbound::memory::{
     InMemoryFloatStore, InMemoryTelemetryStore, InMemoryWaterLevelStore, VolatilePumpStore,
     VolatileReservoirStore,
 };
+use aquarium_core::application::pump::{startup_pump_outputs, stored_drained, stored_flood_latch};
 use aquarium_core::application::supervision::Heartbeat;
 use aquarium_core::application::{
     pump_loop, reservoir_loop, FloatFeed, FloatSampler, PumpController, PumpService, PumpTiming,
@@ -1334,6 +1336,16 @@ async fn boot(
         Arc::clone(clock),
         None,
     ));
+
+    let hold_off = stored_flood_latch(store) || stored_drained(store);
+    let held = startup_pump_outputs(false, hold_off, || {
+        Ok::<_, ()>(SimOutputs {
+            water: Arc::clone(water),
+            store: Arc::clone(store),
+            relays: Arc::clone(relays),
+        })
+    });
+    assert!(held.is_ok());
 
     let fitted = water.lock().expect("aquarium poisoned").barrel.is_some();
     let barrel = fitted.then(|| {
