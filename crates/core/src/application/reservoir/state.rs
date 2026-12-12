@@ -6,9 +6,9 @@ use super::storage::Recovery;
 use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{
-    admit, inlet_blocker, DecisionInput, Demand, DutyMeter, FaultRecord, Fill, FillEvent,
-    FillRecord, Inlet, OverrideTarget, RefillDebounce, ReservoirBlocker, ReservoirConditions,
-    ReservoirSettings, SkipReason, SkippedFill, TDS_WAIT_MS,
+    admit, inlet_blocker, mixer_blocker, BarrelHold, DecisionInput, Demand, DutyMeter, FaultRecord,
+    Fill, FillEvent, FillRecord, Inlet, OverrideTarget, RefillDebounce, ReservoirBlocker,
+    ReservoirConditions, ReservoirSettings, SkipReason, SkippedFill, TDS_WAIT_MS,
 };
 use crate::ports::outbound::TdsSample;
 
@@ -25,6 +25,12 @@ pub(super) struct Output {
     pub(super) blocked_by: Option<ReservoirBlocker>,
 }
 
+impl Output {
+    pub(super) const fn confirmed_off(self) -> bool {
+        !self.on && !self.error
+    }
+}
+
 pub(super) struct State {
     pub(super) settings: StoredRecord<ReservoirSettings>,
     pub(super) fill: Option<Fill>,
@@ -39,7 +45,7 @@ pub(super) struct State {
     pub(super) runtime_reset: [bool; 4],
     pub(super) conditions: Option<ReservoirConditions>,
     pub(super) leak: Option<bool>,
-    pub(super) water_change_active: bool,
+    pub(super) hold: BarrelHold,
     pub(super) supervision: Supervision,
     pub(super) held_after_reboot: bool,
     pub(super) auto_latched: bool,
@@ -75,7 +81,7 @@ impl State {
             runtime_reset: [false; 4],
             conditions: None,
             leak: None,
-            water_change_active: false,
+            hold: BarrelHold::None,
             supervision: Supervision::Off,
             held_after_reboot: recovery.held_after_reboot,
             auto_latched: recovery.auto_latched,
@@ -144,7 +150,7 @@ impl State {
             supervision: self.supervision,
             fault: self.fault.is_some(),
             outputs_uncertain: self.outputs_uncertain,
-            water_change_active: self.water_change_active,
+            hold: self.hold,
             resting: self.duty.map(|meter| meter.resting()),
             demand: self.demand(),
             ro_valve_open_ms,
@@ -175,7 +181,7 @@ impl State {
         let input = self.decision_input(0);
         let conditions = admit(&input)?;
         let refusal = match target.inlet() {
-            None => conditions.empty.then_some(ReservoirBlocker::ReservoirEmpty),
+            None => mixer_blocker(&input, conditions),
             Some(inlet) if self.override_on(inlet.other().target()) => {
                 Some(ReservoirBlocker::Interlock)
             }
@@ -197,7 +203,7 @@ impl State {
             Err(ReservoirBlocker::SupervisionUnavailable) => {
                 Some(SkipReason::SupervisionUnavailable)
             }
-            _ if self.water_change_active => Some(SkipReason::WaterChange),
+            _ if self.hold.holds_inlets() => Some(SkipReason::WaterChange),
             _ => None,
         }
     }

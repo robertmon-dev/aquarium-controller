@@ -74,6 +74,7 @@ const reservoirChannelGuard = z.object({
       "duty_rest",
       "reservoir_empty",
       "tds_unavailable",
+      "full_drain",
     ])
     .nullable(),
   output_error: z.boolean(),

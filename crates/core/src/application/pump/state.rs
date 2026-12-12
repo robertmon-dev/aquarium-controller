@@ -9,6 +9,7 @@ use crate::domain::pump::{
     OperationResult, OperationState, OperationStatus, Phase, PumpId, PumpSettings, RuntimeCounters,
     SkippedWindow, StoredOverride, Supervision,
 };
+use crate::domain::reservoir::BarrelHold;
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot};
 use crate::ports::inbound::StartError;
 
@@ -132,6 +133,22 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn barrel_hold(&self) -> BarrelHold {
+        let (operation, running) = match &self.activity {
+            Activity::Idle => return BarrelHold::None,
+            Activity::Running(operation) => (operation, true),
+            Activity::Suspended(operation) => (operation, false),
+            Activity::Resuming(checkpoint) => (&checkpoint.operation, false),
+        };
+        match operation.plan.kind {
+            OperationKind::FullDrain => BarrelHold::FullDrain,
+            OperationKind::FullFill if running && operation.phase == Phase::BarrelFilling => {
+                BarrelHold::Granted
+            }
+            _ => BarrelHold::WaterOperation,
+        }
+    }
+
     pub(super) fn set_system_drained(&mut self, drained: bool) {
         self.system_drained = drained;
         self.drained_feed.set(drained);

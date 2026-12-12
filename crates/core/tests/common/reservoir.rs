@@ -13,7 +13,7 @@ use aquarium_core::adapters::outbound::memory::{
 use aquarium_core::application::reservoir::Observation;
 use aquarium_core::application::{CalibrationService, ReservoirService, ReservoirTiming};
 use aquarium_core::domain::pump::Supervision;
-use aquarium_core::domain::reservoir::{ReservoirConditions, ReservoirSettings};
+use aquarium_core::domain::reservoir::{BarrelHold, ReservoirConditions, ReservoirSettings};
 use aquarium_core::ports::inbound::ReservoirControl;
 use aquarium_core::ports::outbound::{
     Clock, RecordError, ReservoirRecord, ReservoirStore, TdsSample,
@@ -127,11 +127,11 @@ pub const HALF_BARREL: ReservoirConditions = ReservoirConditions {
 pub fn observe_barrel<S: ReservoirStore, C: Clock>(
     reservoir: &ReservoirService<S, C>,
     conditions: Option<ReservoirConditions>,
-    water_change_active: bool,
+    hold: BarrelHold,
 ) {
     let now = Instant::now();
     reservoir.observe(Observation {
-        water_change_active,
+        hold,
         tds: Some(TdsSample {
             ppm: Some(150.0),
             measured_at: now,
@@ -143,7 +143,7 @@ pub fn observe_barrel<S: ReservoirStore, C: Clock>(
 pub fn ready_barrel() -> Arc<TestReservoir> {
     let reservoir = reservoir();
     reservoir.set_supervision(Supervision::Active);
-    observe_barrel(&reservoir, Some(HALF_BARREL), false);
+    observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
     reservoir
 }
 

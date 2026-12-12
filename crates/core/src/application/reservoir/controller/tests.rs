@@ -58,7 +58,7 @@ fn a_booster_stuck_on_still_closes_the_ro_valve_and_ends_the_fill() {
     assert!(rig.relays.pin(Booster));
 
     rig.relays.refuse_off(Some(Booster));
-    rig.water_change = true;
+    rig.hold = BarrelHold::WaterOperation;
     rig.run(2);
 
     assert!(!rig.relays.pin(RoValve));
@@ -75,7 +75,7 @@ fn a_water_change_closes_both_inlets_and_keeps_the_mixer() {
     rig.start_fill().expect("started");
     rig.run(5);
 
-    rig.water_change = true;
+    rig.hold = BarrelHold::WaterOperation;
     rig.run(3);
     assert_eq!(rig.relays.pins(), [false, false, false, true]);
     let status = rig.status();
@@ -85,10 +85,42 @@ fn a_water_change_closes_both_inlets_and_keeps_the_mixer() {
     );
     assert!(status.fill.is_some());
 
-    rig.water_change = false;
+    rig.hold = BarrelHold::None;
     rig.run(4);
     assert!(rig.relays.pin(RoValve));
     assert!(rig.relays.pin(Booster));
+}
+
+#[test]
+fn running_fill_is_interrupted_not_faulted_when_hold_starts() {
+    let mut rig = Rig::new(RO_ONLY);
+    rig.start_fill().expect("started");
+    rig.run(5);
+    assert_eq!(rig.relays.pins(), [true, true, false, true]);
+
+    rig.hold = BarrelHold::FullDrain;
+    rig.run(3);
+    assert_eq!(rig.relays.pins(), [false; 4]);
+    let status = rig.status();
+    assert_eq!(
+        status.channels.ro_valve.blocked_by,
+        Some(ReservoirBlocker::WaterChange)
+    );
+    assert_eq!(
+        status.channels.mixer.blocked_by,
+        Some(ReservoirBlocker::FullDrain)
+    );
+    assert!(status.water_change_active);
+    assert!(status.fill.is_some());
+    assert!(status.fault.is_none());
+    assert!(status.last.is_none());
+
+    rig.hold = BarrelHold::None;
+    rig.run(4);
+    assert!(rig.relays.pin(RoValve));
+    assert!(rig.relays.pin(Booster));
+    assert!(rig.relays.pin(Mixer));
+    assert!(rig.status().fault.is_none());
 }
 
 #[test]

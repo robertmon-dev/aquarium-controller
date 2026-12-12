@@ -198,5 +198,6 @@ const fn blocker_reason(blocker: ReservoirBlocker) -> &'static str {
         ReservoirBlocker::DutyRest => "the inlet is resting after a long run",
         ReservoirBlocker::ReservoirEmpty => "the barrel is empty, the mixer would run dry",
         ReservoirBlocker::TdsUnavailable => "no fresh TDS reading for the target",
+        ReservoirBlocker::FullDrain => "a full drain is running; the mixer waits until it ends",
     }
 }

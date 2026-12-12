@@ -17,7 +17,7 @@ use crate::domain::reservoir::{
 };
 use crate::domain::supervision::LoopName;
 use crate::ports::inbound::ReservoirControl;
-use crate::ports::outbound::{LevelSample, TdsSample, WaterChangeActivity};
+use crate::ports::outbound::{BarrelHoldSource, LevelSample, TdsSample};
 
 const TIMING: ReservoirTiming = ReservoirTiming {
     level_stale: Duration::from_secs(3),
@@ -26,9 +26,9 @@ const TIMING: ReservoirTiming = ReservoirTiming {
 
 struct NoWaterChange;
 
-impl WaterChangeActivity for NoWaterChange {
-    fn water_change_active(&self) -> bool {
-        false
+impl BarrelHoldSource for NoWaterChange {
+    fn barrel_hold(&self) -> BarrelHold {
+        BarrelHold::None
     }
 }
 

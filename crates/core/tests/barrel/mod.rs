@@ -20,14 +20,13 @@ use aquarium_core::application::{
 use aquarium_core::domain::cron::CivilTime;
 use aquarium_core::domain::pump::Supervision;
 use aquarium_core::domain::reservoir::{
-    FillRecord, ReservoirChannel, ReservoirSettings, ReservoirStatus,
+    BarrelHold, FillRecord, ReservoirChannel, ReservoirSettings, ReservoirStatus,
 };
 
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::inbound::ReservoirControl;
 use aquarium_core::ports::outbound::{
-    Clock, LeakSource, ReservoirOutputs, TdsSample, TdsSampleSink, WaterChangeActivity,
-    WaterLevelSink,
+    BarrelHoldSource, Clock, LeakSource, ReservoirOutputs, TdsSample, TdsSampleSink, WaterLevelSink,
 };
 
 pub const STEP: Duration = Duration::from_secs(1);
@@ -68,9 +67,13 @@ impl LeakSource for FakeLeak {
 
 struct FakeWaterChange(Shared);
 
-impl WaterChangeActivity for FakeWaterChange {
-    fn water_change_active(&self) -> bool {
-        self.0.lock().expect("barrel poisoned").water_change_active
+impl BarrelHoldSource for FakeWaterChange {
+    fn barrel_hold(&self) -> BarrelHold {
+        if self.0.lock().expect("barrel poisoned").water_change_active {
+            BarrelHold::WaterOperation
+        } else {
+            BarrelHold::None
+        }
     }
 }
 

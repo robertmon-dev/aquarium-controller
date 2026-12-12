@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::domain::reservoir::{ReservoirChannel, ReservoirTelemetry};
+use crate::domain::reservoir::{BarrelHold, ReservoirChannel, ReservoirTelemetry};
 use crate::ports::outbound::RecordError;
 
 pub trait ReservoirOutputs {
@@ -80,19 +80,34 @@ impl<T: LeakSource + ?Sized> LeakSource for Arc<T> {
     }
 }
 
-pub trait WaterChangeActivity {
-    fn water_change_active(&self) -> bool;
+pub trait BarrelHoldSource {
+    fn barrel_hold(&self) -> BarrelHold;
 }
 
-impl<T: WaterChangeActivity + ?Sized> WaterChangeActivity for Arc<T> {
-    fn water_change_active(&self) -> bool {
-        self.as_ref().water_change_active()
+impl<T: BarrelHoldSource + ?Sized> BarrelHoldSource for Arc<T> {
+    fn barrel_hold(&self) -> BarrelHold {
+        self.as_ref().barrel_hold()
     }
 }
 
-impl<T: WaterChangeActivity> WaterChangeActivity for Option<T> {
-    fn water_change_active(&self) -> bool {
+impl<T: BarrelHoldSource> BarrelHoldSource for Option<T> {
+    fn barrel_hold(&self) -> BarrelHold {
         self.as_ref()
-            .is_some_and(WaterChangeActivity::water_change_active)
+            .map_or(BarrelHold::None, BarrelHoldSource::barrel_hold)
+    }
+}
+
+pub trait BarrelOffConfirmation {
+    fn inlets_confirmed_off(&self) -> bool;
+    fn mixer_confirmed_off(&self) -> bool;
+}
+
+impl<T: BarrelOffConfirmation + ?Sized> BarrelOffConfirmation for Arc<T> {
+    fn inlets_confirmed_off(&self) -> bool {
+        self.as_ref().inlets_confirmed_off()
+    }
+
+    fn mixer_confirmed_off(&self) -> bool {
+        self.as_ref().mixer_confirmed_off()
     }
 }

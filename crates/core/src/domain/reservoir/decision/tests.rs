@@ -8,7 +8,7 @@ fn input(demand: Demand) -> DecisionInput {
         supervision: Supervision::Active,
         fault: false,
         outputs_uncertain: false,
-        water_change_active: false,
+        hold: BarrelHold::None,
         resting: [false; 2],
         demand,
         ro_valve_open_ms: 0,
@@ -131,7 +131,7 @@ fn inlet_blockers_close_the_valves_but_keep_the_mixer() {
                 DecisionInput {
                     outputs_uncertain: true,
                     conditions: full(),
-                    water_change_active: true,
+                    hold: BarrelHold::WaterOperation,
                     resting: [true; 2],
                     ..input(demand)
                 },
@@ -140,7 +140,7 @@ fn inlet_blockers_close_the_valves_but_keep_the_mixer() {
             (
                 DecisionInput {
                     conditions: full(),
-                    water_change_active: true,
+                    hold: BarrelHold::WaterOperation,
                     resting: [true; 2],
                     ..input(demand)
                 },
@@ -148,7 +148,7 @@ fn inlet_blockers_close_the_valves_but_keep_the_mixer() {
             ),
             (
                 DecisionInput {
-                    water_change_active: true,
+                    hold: BarrelHold::WaterOperation,
                     resting: [true; 2],
                     ..input(demand)
                 },
@@ -184,7 +184,7 @@ fn inlet_blockers_close_the_valves_but_keep_the_mixer() {
 #[test]
 fn a_water_change_closes_the_tap_valve_too() {
     let decisions = decide(DecisionInput {
-        water_change_active: true,
+        hold: BarrelHold::WaterOperation,
         ..input(TAP)
     });
     assert_eq!(on(decisions), [false, false, false, true]);
@@ -246,5 +246,69 @@ fn the_mixer_never_runs_in_an_empty_barrel() {
     assert_eq!(
         decisions[ReservoirChannel::Mixer.index()].blocked_by,
         Some(ReservoirBlocker::ReservoirEmpty)
+    );
+}
+
+fn blockers(decisions: [ChannelDecision; 4]) -> [Option<ReservoirBlocker>; 4] {
+    decisions.map(|decision| decision.blocked_by)
+}
+
+#[test]
+fn top_off_holds_inlets() {
+    for demand in [RO, TAP] {
+        let decisions = decide(DecisionInput {
+            hold: BarrelHold::WaterOperation,
+            ro_valve_open_ms: BOOSTER_LEAD_MS,
+            ..input(demand)
+        });
+        assert_eq!(on(decisions), [false, false, false, true]);
+        assert_eq!(
+            blockers(decisions),
+            [
+                Some(ReservoirBlocker::WaterChange),
+                Some(ReservoirBlocker::WaterChange),
+                Some(ReservoirBlocker::WaterChange),
+                None
+            ]
+        );
+    }
+}
+
+#[test]
+fn full_drain_holds_inlets_and_mixer() {
+    for demand in [RO, TAP] {
+        let decisions = decide(DecisionInput {
+            hold: BarrelHold::FullDrain,
+            ro_valve_open_ms: BOOSTER_LEAD_MS,
+            ..input(demand)
+        });
+        assert_eq!(on(decisions), [false; 4]);
+        assert_eq!(
+            blockers(decisions),
+            [
+                Some(ReservoirBlocker::WaterChange),
+                Some(ReservoirBlocker::WaterChange),
+                Some(ReservoirBlocker::WaterChange),
+                Some(ReservoirBlocker::FullDrain)
+            ]
+        );
+    }
+}
+
+#[test]
+fn granted_hold_allows_inlets() {
+    let led = DecisionInput {
+        hold: BarrelHold::Granted,
+        ro_valve_open_ms: BOOSTER_LEAD_MS,
+        ..input(RO)
+    };
+    assert_eq!(on(decide(led)), [true, true, false, true]);
+    assert_eq!(blockers(decide(led)), [None; 4]);
+    assert_eq!(
+        on(decide(DecisionInput {
+            hold: BarrelHold::Granted,
+            ..input(TAP)
+        })),
+        [false, false, true, true]
     );
 }

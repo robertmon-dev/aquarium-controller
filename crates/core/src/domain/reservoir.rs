@@ -14,8 +14,8 @@ pub use channels::{validate_override, Inlet, OverrideTarget, ReservoirChannel, M
 pub use conditions::ReservoirConditions;
 pub use debounce::RefillDebounce;
 pub use decision::{
-    admit, decide, global_blocker, inlet_blocker, ChannelDecision, DecisionInput, Demand,
-    ReservoirBlocker, BOOSTER_LEAD_MS,
+    admit, decide, global_blocker, inlet_blocker, mixer_blocker, BarrelHold, ChannelDecision,
+    DecisionInput, Demand, ReservoirBlocker, BOOSTER_LEAD_MS,
 };
 pub use duty::{DutyLimits, DutyMeter};
 pub use fill::{Fill, FillInput, FillPhase, FillPlan, FillStep, EMPTY_AGAIN_MS, TDS_WAIT_MS};

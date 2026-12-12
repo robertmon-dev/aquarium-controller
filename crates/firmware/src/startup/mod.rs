@@ -147,6 +147,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         relays,
         &levels,
         float_feed.clone(),
+        reservoir.service.clone(),
         heartbeats.heartbeat(LoopName::Pumps),
     );
     let (reservoir_task, _idle_barrel_relays) = reservoir.task(

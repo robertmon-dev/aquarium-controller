@@ -4854,7 +4854,8 @@
           "water_change",
           "duty_rest",
           "reservoir_empty",
-          "tds_unavailable"
+          "tds_unavailable",
+          "full_drain"
         ]
       },
       "ReservoirChannel": {

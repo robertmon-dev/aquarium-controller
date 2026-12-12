@@ -9,7 +9,9 @@ use tokio::time::Instant;
 
 use aquarium_core::application::reservoir::Observation;
 use aquarium_core::domain::pump::Supervision;
-use aquarium_core::domain::reservoir::{ReservoirConditions, ReservoirSettings, ReservoirStatus};
+use aquarium_core::domain::reservoir::{
+    BarrelHold, ReservoirConditions, ReservoirSettings, ReservoirStatus,
+};
 use aquarium_core::ports::inbound::ReservoirControl;
 
 use common::{
@@ -89,7 +91,7 @@ async fn every_refusal_of_a_manual_fill_has_its_code_and_reason() {
     LocalSet::new()
         .run_until(async {
             let unsupervised = reservoir();
-            observe_barrel(&unsupervised, Some(HALF_BARREL), false);
+            observe_barrel(&unsupervised, Some(HALF_BARREL), BarrelHold::None);
             let addr = start_with_reservoir(unsupervised).await;
             assert_refused(
                 &post_fill(addr).await,
@@ -111,7 +113,7 @@ async fn every_refusal_of_a_manual_fill_has_its_code_and_reason() {
                 leak: Some(true),
                 ..HALF_BARREL
             };
-            observe_barrel(&leaking, Some(wet), false);
+            observe_barrel(&leaking, Some(wet), BarrelHold::None);
             let addr = start_with_reservoir(leaking).await;
             assert_refused(&post_fill(addr).await, 423, FAULT_LOCK);
             assert_refused(
@@ -139,13 +141,13 @@ async fn every_refusal_of_a_manual_fill_has_its_code_and_reason() {
                     full: true,
                     ..HALF_BARREL
                 }),
-                false,
+                BarrelHold::None,
             );
             let addr = start_with_reservoir(full).await;
             assert_refused(&post_fill(addr).await, 423, "the barrel is full");
 
             let changing = ready_barrel();
-            observe_barrel(&changing, Some(HALF_BARREL), true);
+            observe_barrel(&changing, Some(HALF_BARREL), BarrelHold::WaterOperation);
             let addr = start_with_reservoir(changing).await;
             assert_refused(
                 &post_fill(addr).await,
@@ -180,7 +182,7 @@ async fn a_full_barrel_is_reported_before_a_water_change() {
                     full: true,
                     ..HALF_BARREL
                 }),
-                true,
+                BarrelHold::WaterOperation,
             );
             let addr = start_with_reservoir(reservoir).await;
             assert_refused(&post_fill(addr).await, 423, "the barrel is full");
@@ -201,7 +203,7 @@ async fn clearing_a_fault_needs_a_dry_leak_sensor() {
                 leak: Some(true),
                 ..HALF_BARREL
             };
-            observe_barrel(&reservoir, Some(wet), false);
+            observe_barrel(&reservoir, Some(wet), BarrelHold::None);
             assert_refused(&post_fill(addr).await, 423, FAULT_LOCK);
             assert_refused(
                 &delete_at(addr, RESERVOIR_FAULT).await,
@@ -209,7 +211,7 @@ async fn clearing_a_fault_needs_a_dry_leak_sensor() {
                 "the leak sensor is wet",
             );
 
-            observe_barrel(&reservoir, Some(HALF_BARREL), false);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             assert_refused(&post_fill(addr).await, 423, FAULT_LOCK);
             assert_eq!(status_of(&delete_at(addr, RESERVOIR_FAULT).await), 204);
             assert!(reservoir.status().fault.is_none());
@@ -250,7 +252,7 @@ async fn storage_failures_answer_service_unavailable() {
         .run_until(async {
             let (reservoir, store) = refusing_reservoir();
             reservoir.set_supervision(Supervision::Active);
-            observe_barrel(&reservoir, Some(HALF_BARREL), false);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             let addr = start_with_reservoir(Arc::clone(&reservoir)).await;
             let patch = body(
                 "PATCH",
@@ -284,8 +286,8 @@ async fn storage_failures_answer_service_unavailable() {
                 leak: Some(true),
                 ..HALF_BARREL
             };
-            observe_barrel(&reservoir, Some(wet), false);
-            observe_barrel(&reservoir, Some(HALF_BARREL), false);
+            observe_barrel(&reservoir, Some(wet), BarrelHold::None);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             assert!(reservoir.status().fault.is_some());
             store.refuse(true);
             assert_refused(

@@ -6,8 +6,8 @@ use super::service::ReservoirService;
 use super::state::State;
 use super::storage::load_valid_settings;
 use crate::domain::reservoir::{
-    admit, DecisionInput, Fill, FillFault, FillInput, FillPhase, FillResult, FillStep, FillTrigger,
-    Inlet, ReservoirChannel, ReservoirConditions, SkipReason,
+    admit, BarrelHold, DecisionInput, Fill, FillFault, FillInput, FillPhase, FillResult, FillStep,
+    FillTrigger, Inlet, ReservoirChannel, ReservoirConditions, SkipReason,
 };
 use crate::ports::outbound::{Clock, ReservoirStore, TdsSample};
 
@@ -15,7 +15,7 @@ use crate::ports::outbound::{Clock, ReservoirStore, TdsSample};
 pub struct Observation {
     pub conditions: Option<ReservoirConditions>,
     pub leak: Option<bool>,
-    pub water_change_active: bool,
+    pub hold: BarrelHold,
     pub tds: Option<TdsSample>,
     pub ran: [bool; 4],
     pub uncertain: bool,
@@ -30,7 +30,7 @@ impl Observation {
         Self {
             conditions,
             leak: conditions.and_then(|conditions| conditions.leak),
-            water_change_active: false,
+            hold: BarrelHold::None,
             tds: None,
             ran: [false; 4],
             uncertain: false,
@@ -61,10 +61,7 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         state.conditions = observation.conditions;
         state.leak = observation.leak;
         state.outputs_uncertain = observation.uncertain;
-        changed |= std::mem::replace(
-            &mut state.water_change_active,
-            observation.water_change_active,
-        ) != observation.water_change_active;
+        changed |= std::mem::replace(&mut state.hold, observation.hold) != observation.hold;
         if observation.tds.is_some() {
             state.tds = observation.tds;
         }

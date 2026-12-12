@@ -9,6 +9,7 @@ use super::{ReservoirController, ReservoirService, ReservoirTiming};
 use crate::adapters::outbound::memory::VolatileReservoirStore;
 use crate::domain::cron::CivilTime;
 use crate::domain::pump::Supervision;
+pub(super) use crate::domain::reservoir::BarrelHold;
 use crate::domain::reservoir::{
     OverrideTarget, ReservoirChannel, ReservoirSettings, ReservoirStatus,
 };
@@ -192,7 +193,7 @@ pub(super) struct Rig {
     pub(super) levels_fresh: bool,
     pub(super) tds: Option<f32>,
     pub(super) leak: Option<bool>,
-    pub(super) water_change: bool,
+    pub(super) hold: BarrelHold,
 }
 
 impl Rig {
@@ -231,7 +232,7 @@ impl Rig {
             levels_fresh: true,
             tds: None,
             leak: None,
-            water_change: false,
+            hold: BarrelHold::None,
         };
         rig.tick();
         rig
@@ -253,7 +254,7 @@ impl Rig {
         let levels = self.levels_fresh.then_some(&self.levels);
         let changed = self
             .controller
-            .tick(levels, tds, self.leak, self.water_change, self.now);
+            .tick(levels, tds, self.leak, self.hold, self.now);
         self.check_invariants();
         changed
     }

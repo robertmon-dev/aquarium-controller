@@ -9,7 +9,7 @@ use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{FillEvent, ReservoirBlocker, ReservoirChannel, ReservoirSettings};
 use crate::domain::storage::StorageFault;
-use crate::ports::outbound::{Clock, ReservoirRecord, ReservoirStore};
+use crate::ports::outbound::{BarrelOffConfirmation, Clock, ReservoirRecord, ReservoirStore};
 use crate::ports::outbound::{StorageFaultSource, Supervised};
 
 pub struct ReservoirService<S, C> {
@@ -193,6 +193,23 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
 
     pub(super) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect("reservoir mutex poisoned")
+    }
+}
+
+impl<S: ReservoirStore, C: Clock> BarrelOffConfirmation for ReservoirService<S, C> {
+    fn inlets_confirmed_off(&self) -> bool {
+        let state = self.lock();
+        [
+            ReservoirChannel::RoValve,
+            ReservoirChannel::Booster,
+            ReservoirChannel::TapValve,
+        ]
+        .iter()
+        .all(|channel| state.outputs[channel.index()].confirmed_off())
+    }
+
+    fn mixer_confirmed_off(&self) -> bool {
+        self.lock().outputs[ReservoirChannel::Mixer.index()].confirmed_off()
     }
 }
 

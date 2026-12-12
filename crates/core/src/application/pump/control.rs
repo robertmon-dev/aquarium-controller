@@ -13,11 +13,12 @@ use crate::domain::pump::{
     OperationRecord, OperationResult, OverrideError, PumpId, PumpSettings, PumpSettingsPatch,
     PumpsStatus, PumpsTelemetry, Supervision, WaterChangePlan,
 };
+use crate::domain::reservoir::BarrelHold;
 use crate::domain::water::WaterLevelRole;
 use crate::ports::inbound::{
     CancelError, FloodResetError, PumpControl, PumpSettingsError, StartError,
 };
-use crate::ports::outbound::{Clock, PumpRecord, PumpStatusSource, PumpStore, WaterChangeActivity};
+use crate::ports::outbound::{BarrelHoldSource, Clock, PumpRecord, PumpStatusSource, PumpStore};
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     fn store_overrides(
@@ -312,15 +313,9 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
     }
 }
 
-impl<S: PumpStore, C: Clock> WaterChangeActivity for PumpService<S, C> {
-    fn water_change_active(&self) -> bool {
-        match &self.lock().activity {
-            Activity::Running(operation) => operation.plan.kind == OperationKind::WaterChange,
-            Activity::Resuming(checkpoint) => {
-                checkpoint.operation.plan.kind == OperationKind::WaterChange
-            }
-            Activity::Idle | Activity::Suspended(_) => false,
-        }
+impl<S: PumpStore, C: Clock> BarrelHoldSource for PumpService<S, C> {
+    fn barrel_hold(&self) -> BarrelHold {
+        self.lock().barrel_hold()
     }
 }
 

@@ -33,8 +33,8 @@ pub use probe::ProbeVoltageSink;
 pub use pump::{PumpOutputs, PumpRecord, PumpStatusSource, PumpStore};
 pub use record::RecordError;
 pub use reservoir::{
-    LeakSource, ReservoirOutputs, ReservoirRecord, ReservoirStatusSource, ReservoirStore,
-    WaterChangeActivity,
+    BarrelHoldSource, BarrelOffConfirmation, LeakSource, ReservoirOutputs, ReservoirRecord,
+    ReservoirStatusSource, ReservoirStore,
 };
 pub use storage::StorageFaultSource;
 pub use sump_light::{SumpLightOutputs, SumpLightStatusSource};

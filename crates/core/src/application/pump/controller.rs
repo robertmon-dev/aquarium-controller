@@ -13,7 +13,9 @@ use crate::application::supervision::Heartbeat;
 use crate::domain::floats::{FloatConditions, FloatWatch, SumpMinHold};
 use crate::domain::pump::{decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, PumpId};
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
-use crate::ports::outbound::{Clock, LevelSample, PumpOutputs, PumpStore};
+use crate::ports::outbound::{
+    BarrelHoldSource, BarrelOffConfirmation, Clock, LevelSample, PumpOutputs, PumpStore,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct PumpTiming {
@@ -42,6 +44,7 @@ pub struct PumpController<O, S, C> {
     circulation: CirculationWatch,
     harness: HarnessWatch,
     floats: FloatFeed,
+    barrel: Option<Arc<dyn BarrelOffConfirmation + Send + Sync>>,
     float_hold: SumpMinHold,
     float_watch: FloatWatch,
     follow_up: FollowUpWatch,
@@ -69,6 +72,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             circulation: CirculationWatch::default(),
             harness: HarnessWatch::default(),
             floats: FloatFeed::default(),
+            barrel: None,
             float_hold: SumpMinHold::default(),
             float_watch: FloatWatch::default(),
             follow_up: FollowUpWatch::default(),
@@ -81,6 +85,11 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
 
     pub fn with_floats(mut self, floats: FloatFeed) -> Self {
         self.floats = floats;
+        self
+    }
+
+    pub fn with_barrel(mut self, barrel: Arc<dyn BarrelOffConfirmation + Send + Sync>) -> Self {
+        self.barrel = Some(barrel);
         self
     }
 
@@ -158,6 +167,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             makeup_allowed_when_drained: observed.makeup_allowed_when_drained,
         });
 
+        let barrel_busy = self.barrel_busy();
         let mut driven: [(bool, Option<ChannelFault>); 4] = [(false, None); 4];
         for id in PumpId::ALL {
             if !decisions[id.index()].on {
@@ -177,7 +187,8 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
                 let (on, fault) = driven[other.index()];
                 on || fault.is_some()
             };
-            let interlocked = opposite_mover(id).is_some_and(still_running)
+            let interlocked = (barrel_busy && opposite_mover(id).is_some())
+                || opposite_mover(id).is_some_and(still_running)
                 || (id == PumpId::Drain && still_running(PumpId::Return))
                 || (id == PumpId::Return && still_running(PumpId::Drain));
 
@@ -257,6 +268,14 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             changed |= self.service.record(id, on, fault, blocked_by).changed;
         }
         changed
+    }
+
+    fn barrel_busy(&self) -> bool {
+        let hold = self.service.barrel_hold();
+        self.barrel.as_ref().is_some_and(|barrel| {
+            (hold.holds_inlets() && !barrel.inlets_confirmed_off())
+                || (hold.holds_mixer() && !barrel.mixer_confirmed_off())
+        })
     }
 
     fn drive(&mut self, id: PumpId, on: bool) -> (bool, Option<ChannelFault>) {

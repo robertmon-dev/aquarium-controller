@@ -9,7 +9,9 @@ use tokio::task::LocalSet;
 use tokio::time::Instant;
 
 use aquarium_core::application::reservoir::Observation;
-use aquarium_core::domain::reservoir::{ChannelMode, ReservoirConditions, ReservoirStatus};
+use aquarium_core::domain::reservoir::{
+    BarrelHold, ChannelMode, ReservoirConditions, ReservoirStatus,
+};
 use aquarium_core::ports::inbound::ReservoirControl;
 
 use common::{
@@ -89,7 +91,7 @@ async fn overrides_are_validated_and_refused_with_reasons() {
             );
             assert_eq!(reservoir.status().channels.ro_valve.mode, ChannelMode::Auto);
 
-            observe_barrel(&reservoir, Some(HALF_BARREL), true);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::WaterOperation);
             assert_refused(
                 &raw(addr, &put("tap", on)).await,
                 423,
@@ -101,7 +103,7 @@ async fn overrides_are_validated_and_refused_with_reasons() {
                     full: true,
                     ..HALF_BARREL
                 }),
-                false,
+                BarrelHold::None,
             );
             assert_refused(&raw(addr, &put("ro", on)).await, 423, "the barrel is full");
             let empty = ReservoirConditions {
@@ -109,7 +111,7 @@ async fn overrides_are_validated_and_refused_with_reasons() {
                 ready: false,
                 ..HALF_BARREL
             };
-            observe_barrel(&reservoir, Some(empty), false);
+            observe_barrel(&reservoir, Some(empty), BarrelHold::None);
             assert_refused(
                 &raw(addr, &put("mixer", on)).await,
                 423,
@@ -120,7 +122,7 @@ async fn overrides_are_validated_and_refused_with_reasons() {
             let status: ReservoirStatus = parse_body(&off);
             assert_eq!(status.channels.mixer.mode, ChannelMode::ManualOff);
 
-            observe_barrel(&reservoir, Some(HALF_BARREL), false);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             assert_eq!(status_of(&post_fill(addr).await), 202);
             assert_refused(
                 &raw(addr, &put("mixer", on)).await,
@@ -167,7 +169,7 @@ async fn an_on_override_is_refused_by_a_global_blocker() {
     LocalSet::new()
         .run_until(async {
             let reservoir = reservoir();
-            observe_barrel(&reservoir, Some(HALF_BARREL), false);
+            observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             let addr = start_with_reservoir(Arc::clone(&reservoir)).await;
             let put = |json: &str| body("PUT", "/api/reservoir/mixer/override", Some(TOKEN), json);
 
