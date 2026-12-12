@@ -11,7 +11,9 @@ use anyhow::Context;
 use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::inbound::http;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
-use aquarium_core::application::pump::{startup_pump_outputs, stored_flood_latch};
+use aquarium_core::application::pump::{
+    startup_pump_outputs, stored_drained, stored_flood_latch,
+};
 use aquarium_core::application::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use aquarium_core::domain::supervision::LoopName;
 use aquarium_core::ports::outbound::Supervised;
@@ -64,11 +66,10 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
     let nvs_partition = partition.clone().map(NvsWorker::spawn).transpose()?;
     let pump_store = Pumps::open_store(nvs_partition.clone());
     let flood_latched = stored_flood_latch(&pump_store);
+    let hold_off = flood_latched || stored_drained(&pump_store);
     let relays = match pump_pins {
         Some(pins) => {
-            startup_pump_outputs(components.pumps.is_initialized(), flood_latched, || {
-                pins.open()
-            })?
+            startup_pump_outputs(components.pumps.is_initialized(), hold_off, || pins.open())?
         }
         None => early_relays,
     };

@@ -3,6 +3,14 @@ use super::state::State;
 use crate::application::drained::DrainedFeed;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
+pub fn stored_drained(store: &impl PumpStore) -> bool {
+    match store.load(PumpRecord::Drained) {
+        Ok(None) => false,
+        Ok(Some(bytes)) => serde_json::from_slice::<bool>(&bytes).unwrap_or(true),
+        Err(_) => true,
+    }
+}
+
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn system_drained(&self) -> bool {
         self.lock().system_drained

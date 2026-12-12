@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
-use crate::application::pump::PumpService;
+use crate::application::pump::{stored_drained, PumpService};
 use crate::domain::pump::PumpSettings;
 use crate::ports::outbound::{PumpRecord, PumpStore, RecordError};
 
@@ -186,4 +186,20 @@ async fn the_drained_feed_follows_the_flag() {
 
     service.set_drained(true).unwrap();
     assert!(feed.get());
+}
+
+#[test]
+fn the_startup_hold_follows_the_stored_drained_record() {
+    let store = VolatilePumpStore::default();
+    assert!(!stored_drained(&store));
+
+    store.put(PumpRecord::Drained, b"true".to_vec());
+    assert!(stored_drained(&store));
+    store.put(PumpRecord::Drained, b"false".to_vec());
+    assert!(!stored_drained(&store));
+    store.put(PumpRecord::Drained, b"not json".to_vec());
+    assert!(stored_drained(&store));
+    store.put(PumpRecord::Drained, b"false".to_vec());
+    store.fail_reads(PumpRecord::Drained, true);
+    assert!(stored_drained(&store));
 }
