@@ -231,8 +231,6 @@ fn a_recovered_drained_flag_is_taken_over() {
 
 #[test]
 fn a_drained_flag_never_lifts_the_boot_fallback_and_stores_it() {
-    // The boot fallback (true, the record was unreadable) found missing on
-    // recovery is kept and made durable rather than silently dropped.
     let mut state = fresh_state();
     state.system_drained = true;
 
