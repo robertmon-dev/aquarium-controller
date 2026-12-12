@@ -1,6 +1,7 @@
 use tokio::time::Instant;
 
 use super::schedule::Schedule;
+use crate::application::drained::DrainedFeed;
 use crate::domain::floats::FloatConditions;
 use crate::domain::pump::{
     litres, Blocker, ChannelFault, ChannelMode, ChannelStatus, ChannelsStatus, Checkpoint,
@@ -124,12 +125,18 @@ pub(super) struct State {
     pub(super) water_change_ended: Option<(Instant, OperationResult)>,
     pub(super) return_held_after_drain: bool,
     pub(super) system_drained: bool,
+    pub(super) drained_feed: DrainedFeed,
     pub(super) supervision: Supervision,
     pub(super) checkpoint_failed: bool,
     pub(super) started_before_boot: [Option<u64>; 2],
 }
 
 impl State {
+    pub(super) fn set_system_drained(&mut self, drained: bool) {
+        self.system_drained = drained;
+        self.drained_feed.set(drained);
+    }
+
     pub(super) fn fresh(settings: PumpSettings, flood_latched: bool) -> Self {
         Self {
             flood: crate::domain::flood::FloodStatus {
@@ -163,6 +170,7 @@ impl State {
             water_change_ended: None,
             return_held_after_drain: false,
             system_drained: false,
+            drained_feed: DrainedFeed::default(),
             supervision: Supervision::Off,
             checkpoint_failed: false,
             started_before_boot: [None; 2],

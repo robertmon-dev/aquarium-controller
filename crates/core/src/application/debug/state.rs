@@ -1,7 +1,7 @@
 use tokio::time::Instant;
 
 use crate::domain::debug::{
-    blocker, dependent, DebugBlockedDto, DebugBlocker, DebugConditions, DebugInterlocksDto,
+    blocker, dependent, drained_blocker, DebugBlockedDto, DebugBlocker, DebugConditions, DebugInterlocksDto,
     DebugOutput, DebugOutputDto, DebugStateDto, Running,
 };
 use crate::domain::pump::PumpId;
@@ -55,7 +55,7 @@ impl<W: DebugHardware> Inner<W> {
         if self.interlocks {
             blocker(output, &self.conditions, self.running())
         } else {
-            None
+            drained_blocker(output, &self.conditions)
         }
     }
 
@@ -133,9 +133,6 @@ impl<W: DebugHardware> Inner<W> {
     }
 
     pub(super) fn enforce(&mut self) {
-        if !self.interlocks {
-            return;
-        }
         for output in DebugOutput::ALL {
             if self.is_on(output) && self.blocker(output).is_some() {
                 if let Err(reason) = self.switch_off(output) {

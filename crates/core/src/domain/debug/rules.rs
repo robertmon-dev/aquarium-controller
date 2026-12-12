@@ -34,6 +34,7 @@ pub enum DebugBlocker {
     FloatSumpMax,
     FloatReservoirMin,
     FloatReservoirMax,
+    SystemDrained,
 }
 
 impl DebugBlocker {
@@ -57,6 +58,7 @@ impl DebugBlocker {
             Self::FloatSumpMax => "float_sump_max",
             Self::FloatReservoirMin => "float_reservoir_min",
             Self::FloatReservoirMax => "float_reservoir_max",
+            Self::SystemDrained => "system_drained",
         }
     }
 }
@@ -71,6 +73,7 @@ pub struct DebugConditions {
     pub cutoff_celsius: f32,
     pub ph: Option<f32>,
     pub ph_floor: f32,
+    pub system_drained: bool,
 }
 
 impl DebugConditions {
@@ -90,6 +93,7 @@ impl DebugConditions {
             cutoff_celsius: 0.0,
             ph: None,
             ph_floor: f32::INFINITY,
+            system_drained: true,
         }
     }
 
@@ -119,6 +123,14 @@ pub fn blocker(
         return Some(float);
     }
 
+    output_blocker(output, conditions, running).or_else(|| drained_blocker(output, conditions))
+}
+
+fn output_blocker(
+    output: DebugOutput,
+    conditions: &DebugConditions,
+    running: Running,
+) -> Option<DebugBlocker> {
     match output {
         DebugOutput::Pump(PumpId::Return) => pump_levels(conditions, |levels| {
             levels.sump_low.then_some(DebugBlocker::SumpLow)
@@ -138,6 +150,16 @@ pub fn blocker(
         DebugOutput::Co2 => co2(conditions, running),
         DebugOutput::Rgbw(_) | DebugOutput::SumpLight => None,
     }
+}
+
+pub fn drained_blocker(output: DebugOutput, conditions: &DebugConditions) -> Option<DebugBlocker> {
+    let held = matches!(
+        output,
+        DebugOutput::Heater(_)
+            | DebugOutput::Co2
+            | DebugOutput::Pump(PumpId::Return | PumpId::Uv)
+    );
+    (held && conditions.system_drained).then_some(DebugBlocker::SystemDrained)
 }
 
 fn float_blocker(output: DebugOutput, floats: FloatConditions) -> Option<DebugBlocker> {

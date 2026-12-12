@@ -55,6 +55,7 @@ pub fn safe_debug_conditions() -> DebugConditions {
         cutoff_celsius: 30.0,
         ph: Some(7.0),
         ph_floor: 6.4,
+        system_drained: false,
     }
 }
 

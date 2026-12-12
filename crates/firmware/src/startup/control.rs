@@ -19,7 +19,7 @@ use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, InMemory
 use aquarium_core::adapters::outbound::unavailable::UnavailablePumpStore;
 use aquarium_core::application::heater::HeaterInputs;
 use aquarium_core::application::supervision::Heartbeat;
-use aquarium_core::application::FloatFeed;
+use aquarium_core::application::{DrainedFeed, FloatFeed};
 use aquarium_core::application::{
     heater_loop, pump_loop, reservoir_loop, HeaterController, HeaterService, PumpController,
     PumpService, ReservoirController, ReservoirService,
@@ -73,6 +73,7 @@ impl Heaters {
         pins: HeaterPins,
         store: &InMemoryTelemetryStore,
         floats: FloatFeed,
+        drained: DrainedFeed,
         heartbeat: Heartbeat,
     ) -> anyhow::Result<(
         Option<impl Future<Output = ()>>,
@@ -90,7 +91,8 @@ impl Heaters {
                 (
                     Some(heater_loop(
                         HeaterController::new(outputs, Arc::clone(&self.service))
-                            .with_floats(floats),
+                            .with_floats(floats)
+                            .with_drained(drained),
                         HeaterInputs {
                             temperatures: store.subscribe_temperature(),
                             snapshots: store.subscribe(),

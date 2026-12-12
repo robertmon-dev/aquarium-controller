@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::application::FloatFeed;
+use crate::application::{DrainedFeed, FloatFeed};
 use crate::domain::debug::DebugConditions;
 use crate::domain::floats::FloatConditions;
 use crate::ports::outbound::{FloodProbeSource, PhSample, TemperatureSample, WaterLevelSource};
@@ -20,6 +20,7 @@ pub struct DebugSources<F, L> {
     pub flood: F,
     pub levels: L,
     pub floats: FloatFeed,
+    pub drained: DrainedFeed,
     pub temperature: watch::Receiver<Option<TemperatureSample>>,
     pub cutoff_celsius: f32,
     pub ph: watch::Receiver<Option<PhSample>>,
@@ -51,6 +52,7 @@ impl<F: FloodProbeSource, L: WaterLevelSource> DebugSources<F, L> {
             cutoff_celsius: self.cutoff_celsius,
             ph,
             ph_floor: self.ph_floor,
+            system_drained: self.drained.get(),
         }
     }
 }

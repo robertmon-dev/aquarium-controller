@@ -200,3 +200,59 @@ async fn re_enabling_interlocks_switches_blocked_outputs_off_at_once() {
 
     assert!(!output(&state, RETURN).on);
 }
+
+fn drained() -> DebugConditions {
+    DebugConditions {
+        system_drained: true,
+        ..safe()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn system_drained_blocks_heater_and_uv_in_debug() {
+    let (service, hardware) = service();
+    service.set(RETURN, FULL_LEVEL, None).unwrap();
+    service.set(UV, FULL_LEVEL, None).unwrap();
+    service.set(TANK_HEATER, FULL_LEVEL, None).unwrap();
+    hardware.clear();
+
+    service.observe(drained());
+    service.tick(Instant::now());
+
+    let state = service.state();
+    for blocked in [RETURN, UV, TANK_HEATER, CO2] {
+        assert!(!output(&state, blocked).on);
+    }
+    for blocked in [RETURN, TANK_HEATER] {
+        assert_eq!(
+            service.set(blocked, FULL_LEVEL, None),
+            Err(DebugError::Blocked(DebugBlocker::SystemDrained))
+        );
+    }
+    assert!(service.set(UV, FULL_LEVEL, None).is_err());
+    assert!(service.set(WHITE, 30, None).is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn system_drained_holds_when_debug_interlocks_are_off() {
+    let (service, _) = service();
+    service.set_interlocks(false);
+    service.set(UV, FULL_LEVEL, None).unwrap();
+    service.set(TANK_HEATER, FULL_LEVEL, None).unwrap();
+
+    service.observe(drained());
+    service.tick(Instant::now());
+
+    let state = service.state();
+    assert!(!output(&state, UV).on);
+    assert!(!output(&state, TANK_HEATER).on);
+    for blocked in [RETURN, UV, TANK_HEATER, CO2] {
+        assert_eq!(
+            service.set(blocked, FULL_LEVEL, None),
+            Err(DebugError::Blocked(DebugBlocker::SystemDrained))
+        );
+    }
+    assert!(service
+        .set(DebugOutput::Pump(PumpId::Makeup), FULL_LEVEL, None)
+        .is_ok());
+}

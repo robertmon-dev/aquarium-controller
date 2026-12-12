@@ -172,3 +172,18 @@ async fn an_unread_record_that_reads_back_missing_makes_the_fallback_durable() {
         Some(&b"true"[..])
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_drained_feed_follows_the_flag() {
+    let store = Arc::new(VolatilePumpStore::default());
+    store.put(PumpRecord::Drained, b"true".to_vec());
+    let service = service_on(&store, TestClock::synced(EPOCH));
+    let feed = service.drained_feed();
+    assert!(feed.get());
+
+    service.set_drained(false).unwrap();
+    assert!(!feed.get());
+
+    service.set_drained(true).unwrap();
+    assert!(feed.get());
+}

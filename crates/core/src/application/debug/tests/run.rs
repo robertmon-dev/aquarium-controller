@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use super::{output, snapshot, FakeHardware, LIMITS};
 use crate::application::debug::{debug_loop, DebugOutputs, DebugSources, DebugTiming};
 use crate::application::supervision::BeatProbe;
-use crate::application::FloatFeed;
+use crate::application::{DrainedFeed, FloatFeed};
 use crate::domain::debug::{DebugBlocker, DebugOutput, FULL_LEVEL};
 use crate::domain::floats::{FloatRole, FloatSnapshot};
 use crate::domain::flood::FloodProbes;
@@ -90,6 +90,7 @@ async fn the_loop_feeds_fresh_readings_and_counts_heartbeats() {
                     flood: Flood::default(),
                     levels: levels.clone(),
                     floats: FloatFeed::default(),
+                    drained: DrainedFeed::default(),
                     temperature,
                     cutoff_celsius: 30.0,
                     ph,
@@ -128,6 +129,7 @@ async fn stale_levels_and_temperatures_count_as_unavailable() {
                     flood: Flood::default(),
                     levels,
                     floats: FloatFeed::default(),
+                    drained: DrainedFeed::default(),
                     temperature,
                     cutoff_celsius: 30.0,
                     ph,
@@ -171,6 +173,7 @@ async fn a_leak_seen_by_the_loop_switches_the_return_pump_off() {
                     flood: flood.clone(),
                     levels,
                     floats: FloatFeed::default(),
+                    drained: DrainedFeed::default(),
                     temperature,
                     cutoff_celsius: 30.0,
                     ph,
@@ -211,6 +214,7 @@ async fn a_low_ph_seen_by_the_loop_closes_the_co2_valve() {
                     flood: Flood::default(),
                     levels,
                     floats: FloatFeed::default(),
+                    drained: DrainedFeed::default(),
                     temperature,
                     cutoff_celsius: 30.0,
                     ph,
@@ -260,6 +264,7 @@ async fn a_float_tripped_mid_run_switches_the_return_pump_off() {
                     flood: Flood::default(),
                     levels: levels.clone(),
                     floats: FloatFeed::new(floats, Duration::from_secs(10)),
+                    drained: DrainedFeed::default(),
                     temperature,
                     cutoff_celsius: 30.0,
                     ph,

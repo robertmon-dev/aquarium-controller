@@ -3310,7 +3310,8 @@
           "float_sump_min",
           "float_sump_max",
           "float_reservoir_min",
-          "float_reservoir_max"
+          "float_reservoir_max",
+          "system_drained"
         ]
       },
       "DebugDutyRequest": {
@@ -3832,7 +3833,8 @@
           "over_temperature",
           "unavailable",
           "output_error",
-          "low_water"
+          "low_water",
+          "system_drained"
         ]
       },
       "HeaterId": {

@@ -3,6 +3,7 @@ mod divergence;
 pub use divergence::Divergence;
 use divergence::DivergenceWatch;
 
+use super::drained::DrainedFeed;
 use super::floats::FloatFeed;
 use super::sleep_until_some;
 use super::stored_record::StoredRecord;
@@ -289,6 +290,7 @@ pub struct HeaterController<O, P> {
     cross_cutoff: [bool; 2],
     divergence: DivergenceWatch,
     floats: FloatFeed,
+    drained: DrainedFeed,
     float_hold: SumpMinHold,
     floats_checked: Option<Instant>,
 }
@@ -303,6 +305,7 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             cross_cutoff: [false; 2],
             divergence: DivergenceWatch::default(),
             floats: FloatFeed::default(),
+            drained: DrainedFeed::default(),
             float_hold: SumpMinHold::default(),
             floats_checked: None,
         }
@@ -310,6 +313,11 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
 
     pub fn with_floats(mut self, floats: FloatFeed) -> Self {
         self.floats = floats;
+        self
+    }
+
+    pub fn with_drained(mut self, drained: DrainedFeed) -> Self {
+        self.drained = drained;
         self
     }
 
@@ -323,13 +331,19 @@ impl<O: HeaterOutputs, P: HeaterPersistence> HeaterController<O, P> {
             .float_hold
             .apply(FloatConditions::from_input(self.floats.input(now)), elapsed)
             .sump_min;
+        let drained = self.drained.get();
         let settings = self.service.settings();
         let mut changed = false;
 
         for id in HeaterId::ALL {
             let own = sample.and_then(|sample| reading(sample, id));
             let other = sample.and_then(|sample| reading(sample, id.other()));
-            let decision = if low_water && id == HeaterId::Sump {
+            let decision = if drained {
+                Decision {
+                    on: false,
+                    fault: Some(HeaterFault::SystemDrained),
+                }
+            } else if low_water && id == HeaterId::Sump {
                 Decision {
                     on: false,
                     fault: Some(HeaterFault::LowWater),

@@ -1,10 +1,15 @@
 use super::service::PumpService;
 use super::state::State;
+use crate::application::drained::DrainedFeed;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
 impl<S: PumpStore, C: Clock> PumpService<S, C> {
     pub fn system_drained(&self) -> bool {
         self.lock().system_drained
+    }
+
+    pub fn drained_feed(&self) -> DrainedFeed {
+        self.lock().drained_feed.clone()
     }
 
     #[cfg(test)]
@@ -16,7 +21,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
     }
 
     pub(super) fn mark_drained(&self, state: &mut State) -> Result<(), &'static str> {
-        state.system_drained = true;
+        state.set_system_drained(true);
         match self.write(PumpRecord::Drained, &true) {
             Ok(()) => Ok(()),
             Err(reason) => {
@@ -28,7 +33,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
 
     pub(super) fn erase_drained_in(&self, state: &mut State) -> Result<(), &'static str> {
         self.erase(PumpRecord::Drained)?;
-        state.system_drained = false;
+        state.set_system_drained(false);
         state.pending.drained = false;
         Ok(())
     }

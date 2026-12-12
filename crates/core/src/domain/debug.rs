@@ -11,7 +11,7 @@ use super::pump::PumpId;
 use super::reservoir::ReservoirChannel;
 
 pub use dto::{DebugBlockedDto, DebugInterlocksDto, DebugOutputDto, DebugStateDto};
-pub use rules::{blocker, dependent, DebugBlocker, DebugConditions, Running};
+pub use rules::{blocker, dependent, drained_blocker, DebugBlocker, DebugConditions, Running};
 
 pub const FULL_LEVEL: u8 = 100;
 

@@ -121,6 +121,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         board.heaters,
         &store,
         float_feed.clone(),
+        pumps.service.drained_feed(),
         heartbeats.heartbeat(LoopName::Heaters),
     )?;
     let co2 = Co2::load(nvs_partition.clone());

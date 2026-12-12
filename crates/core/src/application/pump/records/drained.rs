@@ -10,13 +10,14 @@ impl Codec for Drained {
     type Stored = bool;
 
     fn restore(state: &mut State, stored: Option<bool>, status: RecordStatus) {
-        state.system_drained = match status {
+        let drained = match status {
             RecordStatus::Stored => stored.unwrap_or(false),
             RecordStatus::Unread | RecordStatus::Damaged => {
                 tracing::error!("drained flag not loaded, treating the system as drained");
                 true
             }
         };
+        state.set_system_drained(drained);
     }
 
     fn merge(state: &mut State, stored: Option<bool>, _epoch: Option<u64>) {
@@ -24,7 +25,7 @@ impl Codec for Drained {
             return;
         }
         let stored = stored.unwrap_or(false);
-        state.system_drained |= stored;
+        state.set_system_drained(state.system_drained | stored);
         state.pending.drained |= state.system_drained != stored;
     }
 }

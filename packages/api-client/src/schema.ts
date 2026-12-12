@@ -20,6 +20,7 @@ const heaterStatusGuard = z.object({
       "unavailable",
       "output_error",
       "low_water",
+      "system_drained",
     ])
     .nullable(),
   override_expires_in_s: z.number().nullable(),
