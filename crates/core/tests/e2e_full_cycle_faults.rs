@@ -3,7 +3,6 @@
 mod common;
 mod sim;
 
-
 use tokio::task::LocalSet;
 
 use aquarium_core::domain::flood::FloodProbes;
