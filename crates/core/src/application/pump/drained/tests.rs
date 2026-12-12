@@ -129,3 +129,46 @@ async fn failed_erase_keeps_drained_true() {
     assert!(service.clear_drained().is_err());
     assert!(service.system_drained());
 }
+
+#[tokio::test(start_paused = true)]
+async fn set_drained_on_an_unread_record_fails_but_stays_drained_and_pending() {
+    let store = Arc::new(VolatilePumpStore::default());
+    store.fail_reads(PumpRecord::Drained, true);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+
+    assert!(service.set_drained(true).is_err());
+
+    assert!(service.system_drained());
+    assert!(service.lock().pending.drained);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unread_record_that_reads_back_true_stays_drained() {
+    let store = Arc::new(VolatilePumpStore::default());
+    store.put(PumpRecord::Drained, b"true".to_vec());
+    store.fail_reads(PumpRecord::Drained, true);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+    assert!(service.system_drained());
+
+    store.fail_reads(PumpRecord::Drained, false);
+    service.persist_pending();
+
+    assert!(service.system_drained());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unread_record_that_reads_back_missing_makes_the_fallback_durable() {
+    let store = Arc::new(VolatilePumpStore::default());
+    store.fail_reads(PumpRecord::Drained, true);
+    let service = service_on(&store, TestClock::synced(EPOCH));
+    assert!(service.system_drained());
+
+    store.fail_reads(PumpRecord::Drained, false);
+    service.persist_pending();
+
+    assert!(service.system_drained());
+    assert_eq!(
+        store.get(PumpRecord::Drained).as_deref(),
+        Some(&b"true"[..])
+    );
+}

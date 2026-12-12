@@ -114,3 +114,13 @@ fn a_barrel_patch_without_nvs_is_not_stored() {
     ));
     assert_eq!(service.settings(), ReservoirSettings::DEFAULT);
 }
+
+#[test]
+fn degraded_mode_keeps_the_system_not_drained() {
+    let service = service();
+
+    assert!(!service.system_drained());
+    let faults = service.storage_faults();
+    assert_eq!(faults.len(), 1);
+    assert_eq!(faults[0].record, "pump_op");
+}

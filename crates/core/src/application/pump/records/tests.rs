@@ -1,4 +1,5 @@
 use super::checkpoint::Checkpoint;
+use super::drained::Drained;
 use super::history::History;
 use super::hold::Hold;
 use super::overrides::Overrides;
@@ -217,6 +218,39 @@ fn a_hold_released_while_unread_stays_released() {
 
     assert!(!state.return_held_after_drain);
     assert!(state.pending.hold);
+}
+
+#[test]
+fn a_recovered_drained_flag_is_taken_over() {
+    let mut state = fresh_state();
+
+    Drained::merge(&mut state, Some(true), None);
+
+    assert!(state.system_drained);
+}
+
+#[test]
+fn a_drained_flag_never_lifts_the_boot_fallback_and_stores_it() {
+    // The boot fallback (true, the record was unreadable) found missing on
+    // recovery is kept and made durable rather than silently dropped.
+    let mut state = fresh_state();
+    state.system_drained = true;
+
+    Drained::merge(&mut state, None, None);
+
+    assert!(state.system_drained);
+    assert!(state.pending.drained);
+}
+
+#[test]
+fn a_drained_flag_cleared_while_unread_stays_cleared() {
+    let mut state = fresh_state();
+    state.pending.drained = true;
+
+    Drained::merge(&mut state, Some(true), None);
+
+    assert!(!state.system_drained);
+    assert!(state.pending.drained);
 }
 
 #[test]
