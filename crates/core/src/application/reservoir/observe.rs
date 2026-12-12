@@ -117,7 +117,7 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         epoch: Option<u64>,
     ) -> bool {
         let just_started = std::mem::take(&mut state.just_started);
-        let elapsed_ms = if just_started {
+        let elapsed_ms = if just_started || state.hold.holds_inlets() {
             0
         } else {
             observation.elapsed.as_millis() as u64
