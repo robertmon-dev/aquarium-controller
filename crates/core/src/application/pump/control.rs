@@ -187,6 +187,10 @@ impl<S: PumpStore, C: Clock> PumpControl for PumpService<S, C> {
         self.start_full_drain_now()
     }
 
+    fn start_full_fill(&self, force: bool) -> Result<(), StartError> {
+        self.start_full_fill_now(force)
+    }
+
     fn clear_drained(&self) -> Result<(), CancelError> {
         {
             let mut state = self.lock();

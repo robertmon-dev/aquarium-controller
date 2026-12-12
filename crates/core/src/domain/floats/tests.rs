@@ -63,6 +63,29 @@ fn the_maximum_and_reservoir_floats_refuse_both_operations() {
 }
 
 #[test]
+fn a_full_fill_starts_over_a_low_sump_and_an_empty_barrel_but_needs_readable_floats() {
+    let kind = OperationKind::FullFill;
+    assert_eq!(tripped(&[FloatRole::SumpMin]).start_blocker(kind), None);
+    assert_eq!(
+        tripped(&[FloatRole::ReservoirMin]).start_blocker(kind),
+        None
+    );
+    assert_eq!(
+        tripped(&[FloatRole::SumpMax]).start_blocker(kind),
+        Some(Blocker::FloatSumpMax)
+    );
+    let unavailable = FloatConditions::from_input(FloatInput::Unavailable);
+    assert_eq!(
+        unavailable.start_blocker(kind),
+        Some(Blocker::FloatsUnavailable)
+    );
+    assert_eq!(
+        unavailable.resume_blocker(kind, Phase::BatchPumping),
+        Some(Blocker::FloatsUnavailable)
+    );
+}
+
+#[test]
 fn resuming_checks_what_the_phase_needs() {
     let low = tripped(&[FloatRole::SumpMin]);
     let kind = OperationKind::WaterChange;

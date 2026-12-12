@@ -163,6 +163,7 @@ pub struct DecisionInput {
     pub system_drained: bool,
     pub drain_allowed_when_drained: bool,
     pub makeup_allowed_when_drained: bool,
+    pub return_allowed_when_drained: bool,
 }
 
 pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
@@ -170,7 +171,9 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         return [ChannelDecision::blocked(Blocker::Leak); 4];
     }
     let return_pump = match input.levels {
-        _ if input.system_drained => ChannelDecision::blocked(Blocker::SystemDrained),
+        _ if input.system_drained && !input.return_allowed_when_drained => {
+            ChannelDecision::blocked(Blocker::SystemDrained)
+        }
         _ if input.floats.sump_min => ChannelDecision::blocked(Blocker::FloatSumpMin),
         _ if input.return_held_after_drain => {
             ChannelDecision::blocked(Blocker::LevelsUnavailableAfterDrain)
@@ -200,6 +203,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         ChannelDecision::running(!input.uv_forced_off)
     };
 
+    let refilling = matches!(input.phase, Some(Phase::Refilling | Phase::BatchPumping));
     let makeup = match input.levels {
         _ if input.system_drained && !input.makeup_allowed_when_drained => {
             ChannelDecision::blocked(Blocker::SystemDrained)
@@ -207,7 +211,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         _ if input.floats.sump_max => ChannelDecision::blocked(Blocker::FloatSumpMax),
         _ if input.floats.reservoir_min => ChannelDecision::blocked(Blocker::FloatReservoirMin),
         None => ChannelDecision::blocked(Blocker::LevelsUnavailable),
-        Some(_) if input.phase == Some(Phase::Refilling) && input.checkpoint_failed => {
+        Some(_) if refilling && input.checkpoint_failed => {
             ChannelDecision::blocked(Blocker::StorageUnavailable)
         }
         Some(_) if input.supervision_unavailable => {
@@ -221,7 +225,7 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         Some(levels) if levels.sump_full => ChannelDecision::blocked(Blocker::SumpFull),
         Some(levels) if levels.sump_high => ChannelDecision::blocked(Blocker::SumpHigh),
         Some(_) if input.return_forced_off => ChannelDecision::blocked(Blocker::ReturnOff),
-        Some(_) => ChannelDecision::running(input.phase == Some(Phase::Refilling)),
+        Some(_) => ChannelDecision::running(refilling),
     };
 
     let draining = matches!(input.phase, Some(Phase::Draining | Phase::Emptying));

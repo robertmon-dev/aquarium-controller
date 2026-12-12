@@ -7,7 +7,9 @@ use super::storage::{load_valid_settings, recover, stored_runtime_ms, write, Sav
 use super::timing::ReservoirTiming;
 use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
-use crate::domain::reservoir::{FillEvent, ReservoirBlocker, ReservoirChannel, ReservoirSettings};
+use crate::domain::reservoir::{
+    BarrelBatch, FillEvent, ReservoirBlocker, ReservoirChannel, ReservoirSettings,
+};
 use crate::domain::storage::StorageFault;
 use crate::ports::outbound::{BarrelOffConfirmation, Clock, ReservoirRecord, ReservoirStore};
 use crate::ports::outbound::{StorageFaultSource, Supervised};
@@ -210,6 +212,10 @@ impl<S: ReservoirStore, C: Clock> BarrelOffConfirmation for ReservoirService<S, 
 
     fn mixer_confirmed_off(&self) -> bool {
         self.lock().outputs[ReservoirChannel::Mixer.index()].confirmed_off()
+    }
+
+    fn batch(&self) -> BarrelBatch {
+        self.lock().batch()
     }
 }
 

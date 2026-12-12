@@ -29,6 +29,7 @@ pub struct Observation {
     pub(super) system_drained: bool,
     pub(super) drain_allowed_when_drained: bool,
     pub(super) makeup_allowed_when_drained: bool,
+    pub(super) return_allowed_when_drained: bool,
     pub(super) changed: bool,
 }
 
@@ -70,8 +71,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
 
             let idle_channel = match operation.phase {
                 Phase::Draining | Phase::Emptying => !channel_ran(PumpId::Drain),
-                Phase::Refilling => !channel_ran(PumpId::Makeup),
-                Phase::Settling | Phase::BatchPumping | Phase::BarrelFilling => false,
+                Phase::Refilling | Phase::BatchPumping => !channel_ran(PumpId::Makeup),
+                Phase::Settling | Phase::BarrelFilling => false,
             };
 
             if idle_channel {
@@ -162,9 +163,18 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut phase_changed = false;
 
         let floats = state.floats;
+        let barrel = state.barrel;
         if let Activity::Running(operation) = &mut state.activity {
             let drain = state.outputs[PumpId::Drain.index()];
-            let step = if operation.phase == Phase::Settling
+            let step = if operation.plan.kind == OperationKind::FullFill {
+                operation.advance_batch(
+                    operation_elapsed_ms,
+                    wall_elapsed_ms,
+                    levels,
+                    floats,
+                    barrel,
+                )
+            } else if operation.phase == Phase::Settling
                 && levels.is_some()
                 && !drain.is_some_and(|output| !output.on && output.fault.is_none())
             {
@@ -208,13 +218,16 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             Activity::Running(operation) => Some(operation.plan.kind),
             _ => None,
         };
+        let phase = state.phase();
         Observation {
             drain_history_unknown,
             system_drained: state.system_drained,
             drain_allowed_when_drained: running == Some(OperationKind::FullDrain),
             makeup_allowed_when_drained: running == Some(OperationKind::FullFill),
+            return_allowed_when_drained: running == Some(OperationKind::FullFill)
+                && phase == Some(Phase::BatchPumping),
             flood_locked: state.flood.latched,
-            phase: state.phase(),
+            phase,
             return_forced_off,
             uv_forced_off,
             supervision_unavailable: state.supervision == Supervision::Unavailable,

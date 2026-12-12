@@ -405,6 +405,47 @@ fn full_fill_permits_makeup_only() {
 }
 
 #[test]
+fn batch_pumping_runs_the_makeup_and_lets_the_return_pump_batch() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::BatchPumping),
+        makeup_allowed_when_drained: true,
+        return_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(state(decisions), [true, false, true, false]);
+    assert_eq!(decisions[1].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn the_return_exception_still_follows_the_sump_level() {
+    let decisions = decide(DecisionInput {
+        levels: Some(LevelConditions {
+            sump_low: true,
+            ..HEALTHY
+        }),
+        phase: Some(Phase::BatchPumping),
+        return_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SumpLow));
+}
+
+#[test]
+fn barrel_filling_keeps_the_makeup_off() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::BarrelFilling),
+        makeup_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert!(!decisions[2].on);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
 fn flood_still_wins_over_drained() {
     let decisions = decide(DecisionInput {
         flood_locked: true,

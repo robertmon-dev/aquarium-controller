@@ -45,6 +45,14 @@ impl BarrelHold {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarrelBatch {
+    #[default]
+    Waiting,
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Demand {
     pub inlet: Option<Inlet>,
     pub mixer: bool,

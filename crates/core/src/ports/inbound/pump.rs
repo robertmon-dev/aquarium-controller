@@ -46,6 +46,7 @@ pub trait PumpControl {
     fn start_top_off(&self, duration_s: u32) -> Result<(), StartError>;
     fn start_water_change(&self, plan: WaterChangePlan) -> Result<(), StartError>;
     fn start_full_drain(&self) -> Result<(), StartError>;
+    fn start_full_fill(&self, force: bool) -> Result<(), StartError>;
     fn clear_drained(&self) -> Result<(), CancelError>;
     fn resume(&self, kind: OperationKind) -> Result<(), StartError>;
     fn cancel(&self, kind: OperationKind) -> Result<(), CancelError>;

@@ -12,6 +12,7 @@ use crate::application::floats::FloatFeed;
 use crate::application::supervision::Heartbeat;
 use crate::domain::floats::{FloatConditions, FloatWatch, SumpMinHold};
 use crate::domain::pump::{decide, Blocker, ChannelDecision, ChannelFault, DecisionInput, PumpId};
+use crate::domain::reservoir::BarrelBatch;
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
 use crate::ports::outbound::{
     BarrelHoldSource, BarrelOffConfirmation, Clock, LevelSample, PumpOutputs, PumpStore,
@@ -27,6 +28,8 @@ pub struct PumpTiming {
 }
 
 impl PumpTiming {
+    pub const BARREL_PHASE_CEILING: Duration = Duration::from_secs(4 * 3600);
+
     pub const DEFAULT: Self = Self {
         return_restart_delay: Duration::from_secs(30),
         level_stale: Duration::from_secs(1),
@@ -107,9 +110,14 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             .map_or(LevelInput::Conditions(None), LevelInput::Snapshot);
         let raw_floats = FloatConditions::from_input(self.floats.input(now));
         let floats = self.float_hold.apply(raw_floats, elapsed);
+        let barrel = self
+            .barrel
+            .as_ref()
+            .map_or(BarrelBatch::Waiting, |barrel| barrel.batch());
         let (started, levels, observed, suspects_changed) = {
             let mut state = self.service.lock();
             state.floats = floats;
+            state.barrel = barrel;
             let suspects = self.float_watch.update(
                 raw_floats,
                 snapshot.filter(|_| !suspect),
@@ -165,6 +173,7 @@ impl<O: PumpOutputs, S: PumpStore, C: Clock> PumpController<O, S, C> {
             system_drained: observed.system_drained,
             drain_allowed_when_drained: observed.drain_allowed_when_drained,
             makeup_allowed_when_drained: observed.makeup_allowed_when_drained,
+            return_allowed_when_drained: observed.return_allowed_when_drained,
         });
 
         let barrel_busy = self.barrel_busy();

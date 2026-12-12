@@ -61,7 +61,12 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         state.conditions = observation.conditions;
         state.leak = observation.leak;
         state.outputs_uncertain = observation.uncertain;
-        changed |= std::mem::replace(&mut state.hold, observation.hold) != observation.hold;
+        let previous = std::mem::replace(&mut state.hold, observation.hold);
+        changed |= previous != observation.hold;
+        if observation.hold == BarrelHold::Granted && previous != BarrelHold::Granted {
+            state.grant_fill_due = state.fill.is_none();
+            state.batch_ready = false;
+        }
         if observation.tds.is_some() {
             state.tds = observation.tds;
         }
@@ -163,6 +168,9 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
             self.raise(state, FillFault::Leak, epoch);
             return true;
         }
+        if state.hold == BarrelHold::Granted {
+            return self.begin_granted(state, epoch);
+        }
         if !state.settings.auto_fill || !state.debounce.due(state.settings.refill_debounce_s) {
             return false;
         }
@@ -175,6 +183,19 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
                     state.skip(SkipReason::Storage, epoch)
                 }
             },
+        }
+    }
+
+    fn begin_granted(&self, state: &mut State, epoch: Option<u64>) -> bool {
+        if !state.grant_fill_due || admit(&state.decision_input(0)).is_err() {
+            return false;
+        }
+        match self.begin(state, FillTrigger::Auto, epoch) {
+            Ok(()) => {
+                state.grant_fill_due = false;
+                true
+            }
+            Err(_) => state.skip(SkipReason::Storage, epoch),
         }
     }
 }

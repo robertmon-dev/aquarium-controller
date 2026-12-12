@@ -9,7 +9,7 @@ use crate::domain::pump::{
     OperationResult, OperationState, OperationStatus, Phase, PumpId, PumpSettings, RuntimeCounters,
     SkippedWindow, StoredOverride, Supervision,
 };
-use crate::domain::reservoir::BarrelHold;
+use crate::domain::reservoir::{BarrelBatch, BarrelHold};
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot};
 use crate::ports::inbound::StartError;
 
@@ -130,6 +130,7 @@ pub(super) struct State {
     pub(super) supervision: Supervision,
     pub(super) checkpoint_failed: bool,
     pub(super) started_before_boot: [Option<u64>; 2],
+    pub(super) barrel: BarrelBatch,
 }
 
 impl State {
@@ -191,6 +192,7 @@ impl State {
             supervision: Supervision::Off,
             checkpoint_failed: false,
             started_before_boot: [None; 2],
+            barrel: BarrelBatch::Waiting,
         }
     }
 
@@ -285,7 +287,7 @@ impl State {
 
         let flows = self.settings.flow_lph;
         let drain_ran_s = operation.drain_ran_s();
-        let refill_ran_s = operation.ran_s(Phase::Refilling);
+        let refill_ran_s = operation.refill_ran_s();
 
         OperationStatus {
             kind: Some(operation.plan.kind),
@@ -358,7 +360,7 @@ impl State {
 
         if matches!(
             plan.kind,
-            OperationKind::WaterChange | OperationKind::FullDrain
+            OperationKind::WaterChange | OperationKind::FullDrain | OperationKind::FullFill
         ) && levels.tank_overflow
         {
             return Err(StartError::Blocked(Blocker::TankOverflow));

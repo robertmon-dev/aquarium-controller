@@ -5,7 +5,7 @@ use super::state::State;
 use super::storage::{next_cycle_id, write, SavedMarker};
 use crate::domain::pump::litres;
 use crate::domain::reservoir::{
-    FaultRecord, Fill, FillEvent, FillFault, FillResult, FillTrigger, RunningMarker,
+    BarrelHold, FaultRecord, Fill, FillEvent, FillFault, FillResult, FillTrigger, RunningMarker,
 };
 use crate::ports::outbound::{Clock, ReservoirRecord, ReservoirStore};
 
@@ -77,6 +77,9 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         state.mixed_at = None;
         state.last = Some(record);
         state.debounce.reset();
+        if state.hold == BarrelHold::Granted {
+            state.batch_ready = result == FillResult::Completed;
+        }
 
         if let Some(fault) = result.fault() {
             self.raise(state, fault, epoch);

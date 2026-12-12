@@ -1,3 +1,4 @@
+mod batches;
 #[cfg(test)]
 mod bench;
 mod control;

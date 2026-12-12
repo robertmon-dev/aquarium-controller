@@ -8,6 +8,7 @@ use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
 use crate::application::pump::{PumpController, PumpService};
 use crate::domain::pump::{PumpId, PumpSettings};
+use crate::domain::reservoir::BarrelBatch;
 use crate::domain::water::WaterLevelSnapshot;
 use crate::ports::outbound::{
     BarrelOffConfirmation, PumpOutputs, PumpRecord, PumpStore, RecordError,
@@ -119,6 +120,7 @@ impl PumpOutputs for StickyOutputs {
 pub(super) struct FakeBarrel {
     pub(super) inlets_on: AtomicBool,
     pub(super) mixer_on: AtomicBool,
+    pub(super) batch: Mutex<BarrelBatch>,
 }
 
 impl BarrelOffConfirmation for FakeBarrel {
@@ -128,6 +130,10 @@ impl BarrelOffConfirmation for FakeBarrel {
 
     fn mixer_confirmed_off(&self) -> bool {
         !self.mixer_on.load(Ordering::Relaxed)
+    }
+
+    fn batch(&self) -> BarrelBatch {
+        *self.batch.lock().unwrap()
     }
 }
 

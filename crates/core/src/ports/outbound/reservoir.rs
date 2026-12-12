@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::domain::reservoir::{BarrelHold, ReservoirChannel, ReservoirTelemetry};
+use crate::domain::reservoir::{BarrelBatch, BarrelHold, ReservoirChannel, ReservoirTelemetry};
 use crate::ports::outbound::RecordError;
 
 pub trait ReservoirOutputs {
@@ -100,6 +100,7 @@ impl<T: BarrelHoldSource> BarrelHoldSource for Option<T> {
 pub trait BarrelOffConfirmation {
     fn inlets_confirmed_off(&self) -> bool;
     fn mixer_confirmed_off(&self) -> bool;
+    fn batch(&self) -> BarrelBatch;
 }
 
 impl<T: BarrelOffConfirmation + ?Sized> BarrelOffConfirmation for Arc<T> {
@@ -109,5 +110,9 @@ impl<T: BarrelOffConfirmation + ?Sized> BarrelOffConfirmation for Arc<T> {
 
     fn mixer_confirmed_off(&self) -> bool {
         self.as_ref().mixer_confirmed_off()
+    }
+
+    fn batch(&self) -> BarrelBatch {
+        self.as_ref().batch()
     }
 }

@@ -50,7 +50,7 @@ pub(super) fn started_before_boot(state: &State) -> [Option<u64>; 2] {
             OperationKind::TopOff => state.last.top_off,
             OperationKind::WaterChange => state.last.water_change,
             OperationKind::FullDrain => state.last.full_drain,
-            OperationKind::FullFill => None,
+            OperationKind::FullFill => state.last.full_fill,
         }
         .and_then(|record| record.started_at);
         resumed.max(recorded)

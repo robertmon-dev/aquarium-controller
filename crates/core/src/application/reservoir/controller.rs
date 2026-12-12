@@ -256,6 +256,8 @@ pub async fn reservoir_loop<O, S, C, L, W>(
 }
 
 #[cfg(test)]
+mod granted_tests;
+#[cfg(test)]
 mod loop_tests;
 #[cfg(test)]
 mod tests;

@@ -6,9 +6,9 @@ use super::storage::Recovery;
 use crate::application::stored_record::{RecordStatus, StoredRecord};
 use crate::domain::pump::Supervision;
 use crate::domain::reservoir::{
-    admit, inlet_blocker, mixer_blocker, BarrelHold, DecisionInput, Demand, DutyMeter, FaultRecord,
-    Fill, FillEvent, FillRecord, Inlet, OverrideTarget, RefillDebounce, ReservoirBlocker,
-    ReservoirConditions, ReservoirSettings, SkipReason, SkippedFill, TDS_WAIT_MS,
+    admit, inlet_blocker, mixer_blocker, BarrelBatch, BarrelHold, DecisionInput, Demand, DutyMeter,
+    FaultRecord, Fill, FillEvent, FillRecord, Inlet, OverrideTarget, RefillDebounce,
+    ReservoirBlocker, ReservoirConditions, ReservoirSettings, SkipReason, SkippedFill, TDS_WAIT_MS,
 };
 use crate::ports::outbound::TdsSample;
 
@@ -46,6 +46,8 @@ pub(super) struct State {
     pub(super) conditions: Option<ReservoirConditions>,
     pub(super) leak: Option<bool>,
     pub(super) hold: BarrelHold,
+    pub(super) grant_fill_due: bool,
+    pub(super) batch_ready: bool,
     pub(super) supervision: Supervision,
     pub(super) held_after_reboot: bool,
     pub(super) auto_latched: bool,
@@ -82,6 +84,8 @@ impl State {
             conditions: None,
             leak: None,
             hold: BarrelHold::None,
+            grant_fill_due: false,
+            batch_ready: false,
             supervision: Supervision::Off,
             held_after_reboot: recovery.held_after_reboot,
             auto_latched: recovery.auto_latched,
@@ -112,6 +116,20 @@ impl State {
         self.reading(now, stale)
             .filter(|sample| sample.measured_at >= mixed_at)
             .and_then(|sample| sample.ppm)
+    }
+
+    pub(super) fn batch(&self) -> BarrelBatch {
+        if self.hold != BarrelHold::Granted {
+            BarrelBatch::Waiting
+        } else if self.fault.is_some() {
+            BarrelBatch::Failed
+        } else if self.fill.is_some() || self.grant_fill_due {
+            BarrelBatch::Waiting
+        } else if self.batch_ready {
+            BarrelBatch::Ready
+        } else {
+            BarrelBatch::Failed
+        }
     }
 
     pub(super) fn leaking(&self) -> bool {

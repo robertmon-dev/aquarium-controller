@@ -185,10 +185,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         now: Instant,
         epoch: Option<u64>,
     ) -> Result<(), StartError> {
+        self.begin_operation(state, Operation::start(plan, epoch), now, epoch)
+    }
+
+    pub(super) fn begin_operation(
+        &self,
+        state: &mut State,
+        operation: Operation,
+        now: Instant,
+        epoch: Option<u64>,
+    ) -> Result<(), StartError> {
+        let plan = operation.plan;
         self.records_allow(plan.kind)?;
         state.admit(&plan, now, epoch)?;
 
-        let operation = Operation::start(plan, epoch);
         if let Err(reason) = self.record_ahead(state, &operation, epoch) {
             tracing::error!(kind = ?plan.kind, reason, "pump operation not started, its checkpoint could not be stored");
             return Err(StartError::NotPersisted(reason));
@@ -213,8 +223,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let unread = |record| records.get(record) == RecordStatus::Unread;
 
         if unread(PumpRecord::Checkpoint)
-            || (matches!(kind, OperationKind::WaterChange | OperationKind::FullDrain)
-                && unread(PumpRecord::LastOperations))
+            || (kind != OperationKind::TopOff && unread(PumpRecord::LastOperations))
         {
             return Err(StartError::Blocked(Blocker::StorageUnavailable));
         }
@@ -241,6 +250,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
 
         if record.kind == OperationKind::WaterChange {
             state.water_change_ended = Some((now, result));
+        }
+        if record.kind == OperationKind::FullFill && operation.fills_system(result) {
+            self.release_drained(state);
         }
 
         state.activity = Activity::Idle;
