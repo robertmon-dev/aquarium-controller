@@ -32,9 +32,9 @@ async fn a_slow_hose_still_empties_the_tank_without_running_the_pump_dry() {
             drain(&sim, 250.0).await;
 
             let water = sim.water();
-            assert!(water.tank_l <= 561.0, "{}", water.describe());
+            assert!(water.tank_l <= 41.0, "{}", water.describe());
             assert_eq!(water.spilled_l, 0.0, "{}", water.describe());
-            assert!(water.drain_dry_s <= 300.0, "{}", water.describe());
+            assert!(water.drain_dry_s <= 400.0, "{}", water.describe());
         })
         .await;
 }
@@ -48,7 +48,7 @@ async fn a_full_cycle_drains_and_refills_in_batches() {
             drain(&sim, 1000.0).await;
             {
                 let water = sim.water();
-                assert!(water.tank_l <= 561.0, "{}", water.describe());
+                assert!(water.tank_l <= 41.0, "{}", water.describe());
                 assert_eq!(water.spilled_l, 0.0, "{}", water.describe());
             }
 

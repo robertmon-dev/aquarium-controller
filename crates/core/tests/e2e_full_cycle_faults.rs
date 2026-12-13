@@ -380,3 +380,11 @@ scenario!(a_refill_stop_sensor_stuck_dry_never_floods_the_sump, sim, {
     );
     assert_eq!(water.tank_spilled_l, 0.0, "{}", water.describe());
 });
+
+scenario!(a_dead_return_pump_never_ends_the_fill_as_done, sim, {
+    drain(&sim, HOSE).await;
+    sim.water().dead[PumpId::Return.index()] = true;
+    post(&sim, "/api/full-fill", FILL_ALL).await;
+    let status = assert_aborted_fill(&sim).await;
+    assert_eq!(fill_result(&status), Some(OperationResult::Incomplete));
+});

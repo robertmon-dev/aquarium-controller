@@ -52,6 +52,15 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             let now = Instant::now();
             state.admit(&operation.plan, now, epoch)?;
             fill_allowed(&state, force)?;
+            if !state.system_drained {
+                if let Err(reason) = self.mark_drained(&mut state) {
+                    tracing::error!(
+                        reason,
+                        "full fill not started, the drained flag could not be stored"
+                    );
+                    return Err(StartError::NotPersisted(reason));
+                }
+            }
             self.begin_operation(&mut state, operation, now, epoch)?;
             self.flush_pending(&mut state);
         }

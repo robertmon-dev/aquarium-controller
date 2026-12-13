@@ -105,7 +105,7 @@ impl Operation {
         }
         self.doubt_ms += wall_ms;
 
-        let high = levels.is_some_and(|levels| levels.sump_high);
+        let high = floats.sump_max || levels.is_some_and(|levels| levels.sump_high);
         let limit_s = if seen.is_some() {
             DRAIN_EMPTIED_S
         } else {

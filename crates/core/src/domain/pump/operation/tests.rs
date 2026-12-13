@@ -719,3 +719,19 @@ fn a_dry_sump_does_not_count_towards_the_missing_levels_abort() {
         Step::Finished(OperationResult::Aborted)
     );
 }
+
+#[test]
+fn a_tripped_sump_maximum_float_ends_the_drain_pause() {
+    let mut operation = Operation::start(OperationPlan::full_drain_for(600), None);
+    operation.phase = Phase::Settling;
+    let floats = FloatConditions {
+        sump_max: true,
+        ..FloatConditions::default()
+    };
+
+    assert_eq!(
+        operation.advance_floats(SECOND, SECOND, Some(HEALTHY), floats),
+        Step::PhaseChanged
+    );
+    assert_eq!(operation.phase, Phase::Emptying);
+}

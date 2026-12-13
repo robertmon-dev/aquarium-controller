@@ -107,6 +107,7 @@ pub struct Layout {
     pub tank_max_l: f64,
     pub weir_skim_l: f64,
     pub drain_intake_l: f64,
+    pub hose_floor_l: f64,
     pub chamber_widths_cm: [f64; 5],
     pub chamber_depth_cm: f64,
     pub sump_height_cm: f64,
@@ -138,6 +139,7 @@ impl Layout {
         tank_max_l: 720.0,
         weir_skim_l: 3.0,
         drain_intake_l: 560.0,
+        hose_floor_l: 40.0,
         chamber_widths_cm: [27.0, 27.0, 27.0, 27.0, 12.0],
         chamber_depth_cm: 43.0,
         sump_height_cm: 40.0,
@@ -520,8 +522,7 @@ impl Aquarium {
             self.return_dry_s += dt * (1.0 - moved / capacity);
         }
 
-        let hosed =
-            (self.hose_lph * dt / 3600.0).min((self.tank_l - layout.drain_intake_l).max(0.0));
+        let hosed = (self.hose_lph * dt / 3600.0).min((self.tank_l - layout.hose_floor_l).max(0.0));
         self.tank_l -= hosed;
         self.sump[RETURN_COMPARTMENT] += hosed;
 

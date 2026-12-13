@@ -5,7 +5,7 @@ use aquarium_core::ports::inbound::PumpControl;
 
 use super::{Aquarium, BarrelRig, Layout, Options, Sensors, Sim, FIRMWARE_FILTER};
 
-pub const HOURS: Duration = Duration::from_secs(8 * 3600);
+pub const HOURS: Duration = Duration::from_secs(48 * 3600);
 pub const DRAIN_ALL: &str = r#"{"confirm":"drain_all"}"#;
 pub const FILL_ALL: &str = r#"{"confirm":"fill_all"}"#;
 

@@ -24,6 +24,12 @@ impl Operation {
             )
     }
 
+    fn pumped_enough(&self) -> bool {
+        let batches = u64::from(self.planned_batches.saturating_sub(2));
+        let half_the_system_ms = u64::from(self.plan.refill_s) * batches * 500;
+        self.ran_ms[Phase::BatchPumping.index()] >= half_the_system_ms
+    }
+
     fn fill_budget_ms(&self) -> u64 {
         let per_batch_s =
             u64::from(phase_timeout_s(self.plan.refill_s)) + u64::from(self.plan.settle_s);
@@ -100,6 +106,9 @@ impl Operation {
 
         if let Some(levels) = levels {
             if filled {
+                if !self.pumped_enough() {
+                    return Step::Finished(OperationResult::Incomplete);
+                }
                 self.reached_full = true;
                 return Step::Finished(if levels.tank_overflow_confirmed {
                     OperationResult::Overflow

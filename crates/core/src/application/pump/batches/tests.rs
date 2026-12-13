@@ -88,6 +88,15 @@ fn drained_rig() -> (Rig, Arc<FakeBarrel>) {
     drained_rig_on(Arc::new(VolatilePumpStore::default()))
 }
 
+fn shrink_system(rig: &Rig) {
+    rig.service
+        .apply_settings(PumpSettingsPatch {
+            system_volume_l: Some(Some(120)),
+            ..PumpSettingsPatch::default()
+        })
+        .expect("valid");
+}
+
 fn to_barrel_filling(rig: &mut Rig) {
     rig.run(5, Some(&low_sump()));
     rig.run(30, Some(&empty_barrel()));
@@ -138,7 +147,7 @@ fn full_fill_refused_unless_drained_or_forced() {
         Err(StartError::Invalid(_))
     ));
     assert_eq!(service.start_full_fill(true), Ok(()));
-    assert!(!service.system_drained());
+    assert!(service.system_drained());
     service.cancel(OperationKind::FullFill).expect("cancelled");
 
     service.set_drained(true).expect("stored");
@@ -323,6 +332,7 @@ fn a_failed_barrel_aborts_the_fill_and_stays_drained() {
 #[test]
 fn fill_completes_on_refill_stop_sensor_after_pump_ran() {
     let (mut rig, _barrel) = drained_rig();
+    shrink_system(&rig);
     rig.service.start_full_fill(false).expect("drained");
 
     rig.run(5, Some(&full_sump()));
@@ -332,7 +342,7 @@ fn fill_completes_on_refill_stop_sensor_after_pump_ran() {
     );
     assert!(!rig.pins()[PumpId::Makeup.index()]);
 
-    rig.run(5, Some(&healthy()));
+    rig.run(400, Some(&healthy()));
     assert!(rig.pins()[PumpId::Makeup.index()]);
     rig.run(1, Some(&full_sump()));
 
@@ -461,8 +471,9 @@ fn fill_aborts_on_flood_and_stays_drained() {
 #[test]
 fn completed_fill_clears_drained() {
     let (mut rig, _barrel) = drained_rig();
+    shrink_system(&rig);
     rig.service.start_full_fill(false).expect("drained");
-    rig.run(5, Some(&healthy()));
+    rig.run(400, Some(&healthy()));
     rig.run(1, Some(&overflowing()));
 
     assert_eq!(running(&rig.service), None);
@@ -507,8 +518,9 @@ fn a_completed_fill_keeps_drained_when_the_flag_cannot_be_erased() {
     store.fail_reads(PumpRecord::Drained, true);
     let (mut rig, _barrel) = drained_rig_on(store);
     assert!(rig.service.system_drained());
+    shrink_system(&rig);
     rig.service.start_full_fill(false).expect("drained");
-    rig.run(5, Some(&healthy()));
+    rig.run(400, Some(&healthy()));
     rig.run(1, Some(&full_sump()));
 
     let record = last_full_fill(&rig.service).expect("recorded");
@@ -751,17 +763,18 @@ fn next_batch(rig: &mut Rig) {
 fn a_refill_stop_reading_before_the_batch_pumped_does_not_finish() {
     let (mut rig, barrel) = drained_rig();
     set_barrel(&barrel, BarrelBatch::Ready);
+    shrink_system(&rig);
     rig.service.start_full_fill(false).expect("drained");
     rig.run(5, Some(&healthy()));
     rig.run(30, Some(&empty_barrel()));
     rig.run(1, Some(&full_sump()));
-    assert_eq!(running(&rig.service), Some((Phase::BatchPumping, 2, 10)));
+    assert_eq!(running(&rig.service), Some((Phase::BatchPumping, 2, 3)));
 
     rig.run(5, Some(&full_sump()));
-    assert_eq!(running(&rig.service), Some((Phase::BatchPumping, 2, 10)));
+    assert_eq!(running(&rig.service), Some((Phase::BatchPumping, 2, 3)));
     assert!(!rig.pins()[PumpId::Makeup.index()]);
 
-    rig.run(5, Some(&healthy()));
+    rig.run(400, Some(&healthy()));
     rig.run(1, Some(&full_sump()));
     let record = last_full_fill(&rig.service).expect("recorded");
     assert_eq!(record.result, OperationResult::SumpFull);
@@ -774,19 +787,32 @@ fn a_900_litre_system_fills_in_eight_batches() {
     set_barrel(&barrel, BarrelBatch::Ready);
     rig.service.start_full_fill(false).expect("drained");
     for batch in 1..8 {
-        rig.run(60, Some(&healthy()));
+        rig.run(400, Some(&healthy()));
         assert_eq!(
             running(&rig.service),
             Some((Phase::BatchPumping, batch, 10))
         );
         next_batch(&mut rig);
     }
-    rig.run(60, Some(&healthy()));
+    rig.run(400, Some(&healthy()));
     rig.run(1, Some(&full_sump()));
 
     let record = last_full_fill(&rig.service).expect("recorded");
     assert_eq!(record.result, OperationResult::SumpFull);
-    assert!(record.refill_ran_s >= 8 * 59);
+    assert!(record.refill_ran_s >= 8 * 399);
     assert!(!rig.service.system_drained());
     assert!(rig.store.get(PumpRecord::Drained).is_none());
+}
+
+#[test]
+fn a_full_sump_after_little_water_does_not_clear_drained() {
+    let (mut rig, _barrel) = drained_rig();
+    rig.service.start_full_fill(false).expect("drained");
+    rig.run(10, Some(&healthy()));
+    rig.run(1, Some(&full_sump()));
+
+    let record = last_full_fill(&rig.service).expect("recorded");
+    assert_eq!(record.result, OperationResult::Incomplete);
+    assert!(rig.service.system_drained());
+    assert!(rig.store.get(PumpRecord::Drained).is_some());
 }
