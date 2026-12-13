@@ -13,4 +13,3 @@ opt-level = "z"
 esp-idf-sys = { git = "https://github.com/esp-rs/esp-idf.git" }
 esp-idf-hal = { git = "https://github.com/esp-rs/esp-idf.git" }
 esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git" }
-bullmq-official = { git = "https://github.com/taskforcesh/bullmq", branch = "master" }
