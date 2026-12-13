@@ -473,7 +473,7 @@ Every success returns the full state. `400` is a bad `duration_s` or a `duty_per
 ## Installation
 
 ### Requirements
-* The Espressif Rust toolchain — `espup` + `. ~/export-esp.sh` (the `esp` channel is pinned in `rust-toolchain.toml`)
+* The Espressif Rust toolchain 1.97.0.0 — `espup install --toolchain-version 1.97.0.0` + `. ~/export-esp.sh` (`rust-toolchain.toml` selects the `esp` channel, `rust_ci.yml` pins the same version). Newer toolchains nest cargo's build script out dirs one level deeper, which breaks the relative partition table path in `sdkconfig.defaults`
 * `ldproxy` and `espflash` (`cargo install ldproxy espflash`)
 * `python3` and `make`
 * An ESP32-S3 with 8 MiB flash and PSRAM, on `/dev/ttyACM0` (override with `PORT=`)
