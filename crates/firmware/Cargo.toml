@@ -24,7 +24,7 @@ tokio = { version = "1.40", default-features = false, features = ["rt", "macros"
 embassy-time = { version = "0.5", features = ["generic-queue-8"] }
 
 picoserve = { version = "0.20.1", features = ["alloc", "tokio", "json"] }
-serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+serde = { version = "=1.0.230", default-features = false, features = ["derive", "alloc"] }
 serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
 anyhow = "1.0"
 thiserror = "2.0.21"
