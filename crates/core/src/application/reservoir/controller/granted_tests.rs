@@ -158,3 +158,22 @@ fn a_fill_paused_by_the_operation_becomes_the_batch_fill() {
     assert_eq!(rig.service.batch(), BarrelBatch::Ready);
     assert_eq!(rig.store.marker_writes.load(Ordering::Relaxed), markers);
 }
+
+#[test]
+fn a_fill_released_over_an_emptied_barrel_primes_again() {
+    let mut rig = Rig::new(RO_ONLY);
+    rig.levels = barrel(&HALF);
+    rig.start_fill().expect("started");
+    rig.run(3);
+    rig.hold = BarrelHold::WaterOperation;
+    rig.run(3);
+
+    rig.levels = barrel(&[]);
+    rig.run(3);
+    rig.hold = BarrelHold::Granted;
+    rig.run(30);
+
+    assert!(rig.status().fill.is_some());
+    assert!(rig.relays.pin(RoValve));
+    assert_eq!(rig.service.batch(), BarrelBatch::Waiting);
+}

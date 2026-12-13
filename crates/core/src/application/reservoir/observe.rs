@@ -132,13 +132,20 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
             FillStep::Finished(FillResult::Leak)
         } else {
             match admit(&state.decision_input(observation.ro_valve_open_ms)) {
-                Ok(conditions) if healthy => fill.advance(FillInput {
-                    conditions,
-                    elapsed_ms,
-                    delivered: Inlet::ALL.map(|inlet| observation.ran[inlet.valve().index()]),
-                    mixed: observation.ran[ReservoirChannel::Mixer.index()],
-                    tds: state.mixed_tds(observation.now, self.timing.tds_stale),
-                }),
+                Ok(conditions) if healthy => {
+                    if state.hold.holds_inlets() {
+                        fill.hold();
+                    } else {
+                        fill.release(conditions.empty);
+                    }
+                    fill.advance(FillInput {
+                        conditions,
+                        elapsed_ms,
+                        delivered: Inlet::ALL.map(|inlet| observation.ran[inlet.valve().index()]),
+                        mixed: observation.ran[ReservoirChannel::Mixer.index()],
+                        tds: state.mixed_tds(observation.now, self.timing.tds_stale),
+                    })
+                }
                 _ => FillStep::Finished(FillResult::Blocked),
             }
         };
