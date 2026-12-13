@@ -49,6 +49,7 @@ fn safe() -> DebugConditions {
         cutoff_celsius: 30.0,
         ph: Some(7.0),
         ph_floor: 6.4,
+        system_drained: false,
     }
 }
 
@@ -691,4 +692,22 @@ fn every_float_tripped_blocks_each_guarded_output_by_its_own_float() {
             "{output:?}"
         );
     }
+}
+
+#[test]
+fn system_drained_blocks_heaters_co2_return_and_uv_only() {
+    let conditions = DebugConditions {
+        system_drained: true,
+        ..safe()
+    };
+
+    for output in [TANK_HEATER, SUMP_HEATER, RETURN, UV, DebugOutput::Co2] {
+        assert_eq!(
+            blocker(output, &conditions, ALL_RUNNING),
+            Some(DebugBlocker::SystemDrained)
+        );
+    }
+    assert_eq!(blocker(MAKEUP, &conditions, ALL_RUNNING), None);
+    assert_eq!(DebugBlocker::SystemDrained.name(), "system_drained");
+    assert!(DebugConditions::unknown().system_drained);
 }

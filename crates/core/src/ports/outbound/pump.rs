@@ -18,10 +18,11 @@ pub enum PumpRecord {
     LastOperations,
     ReturnHold,
     Flood,
+    Drained,
 }
 
 impl PumpRecord {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
 
     pub const fn index(self) -> usize {
         match self {
@@ -32,6 +33,7 @@ impl PumpRecord {
             Self::LastOperations => 4,
             Self::ReturnHold => 5,
             Self::Flood => 6,
+            Self::Drained => 7,
         }
     }
 
@@ -44,6 +46,7 @@ impl PumpRecord {
             Self::LastOperations => "pump_last",
             Self::ReturnHold => "pump_hold",
             Self::Flood => "flood_alarm",
+            Self::Drained => "pump_drain",
         }
     }
 }

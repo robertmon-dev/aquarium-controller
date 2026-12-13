@@ -38,6 +38,7 @@ const fn clear() -> Co2Conditions {
         leak: false,
         flood_known: true,
         snapshot_fresh: true,
+        system_drained: false,
     }
 }
 
@@ -51,7 +52,7 @@ const LATCH: PhLatch = PhLatch {
     ph: 6.31,
 };
 
-fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 13] {
+fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 14] {
     [
         (
             Co2Lockout {
@@ -60,6 +61,14 @@ fn blocked_cases() -> [(Co2Lockout, Co2Conditions, Co2Reason); 13] {
             },
             clear(),
             Co2Reason::ManualLock,
+        ),
+        (
+            UNLOCKED,
+            Co2Conditions {
+                system_drained: true,
+                ..clear()
+            },
+            Co2Reason::SystemDrained,
         ),
         (
             Co2Lockout {
@@ -309,8 +318,22 @@ fn the_safe_lockout_blocks_with_a_manual_lock() {
 #[test]
 fn stale_conditions_block_as_a_stale_snapshot() {
     assert_eq!(
-        blocker(&UNLOCKED, &Co2Conditions::STALE),
+        blocker(
+            &UNLOCKED,
+            &Co2Conditions {
+                system_drained: false,
+                ..Co2Conditions::STALE
+            }
+        ),
         Some(Co2Reason::SnapshotStale)
+    );
+}
+
+#[test]
+fn unknown_conditions_count_as_drained() {
+    assert_eq!(
+        blocker(&UNLOCKED, &Co2Conditions::STALE),
+        Some(Co2Reason::SystemDrained)
     );
 }
 
@@ -332,10 +355,12 @@ fn blockers_win_in_the_spec_order() {
         leak: true,
         flood_known: false,
         snapshot_fresh: false,
+        system_drained: true,
     };
 
     for expected in [
         Co2Reason::ManualLock,
+        Co2Reason::SystemDrained,
         Co2Reason::PhLow,
         Co2Reason::Leak,
         Co2Reason::SnapshotStale,
@@ -351,6 +376,7 @@ fn blockers_win_in_the_spec_order() {
 
         match expected {
             Co2Reason::ManualLock => lockout.manual_lock = false,
+            Co2Reason::SystemDrained => conditions.system_drained = false,
             Co2Reason::PhLow => lockout.ph_latch = None,
             Co2Reason::Leak => conditions.leak = false,
             Co2Reason::SnapshotStale => conditions.snapshot_fresh = true,
@@ -462,7 +488,10 @@ fn stale_conditions_close_even_an_on_override() {
             Some(NOON),
             &SETTINGS,
             &UNLOCKED,
-            &Co2Conditions::STALE,
+            &Co2Conditions {
+                system_drained: false,
+                ..Co2Conditions::STALE
+            },
             Some(Co2OverrideState::On)
         ),
         closed(Co2Reason::SnapshotStale)
@@ -497,4 +526,75 @@ fn an_override_lasts_between_one_second_and_four_hours() {
     assert_eq!(validate_override(MAX_OVERRIDE_S), Ok(()));
     assert!(validate_override(0).is_err());
     assert!(validate_override(MAX_OVERRIDE_S + 1).is_err());
+}
+
+#[test]
+fn co2_closed_with_reason_system_drained() {
+    let conditions = Co2Conditions {
+        system_drained: true,
+        ..clear()
+    };
+
+    assert_eq!(
+        decide(Some(NOON), &SETTINGS, &UNLOCKED, &conditions, None),
+        closed(Co2Reason::SystemDrained)
+    );
+    assert_eq!(
+        decide(
+            Some(NOON),
+            &SETTINGS,
+            &UNLOCKED,
+            &conditions,
+            Some(Co2OverrideState::On)
+        ),
+        closed(Co2Reason::SystemDrained)
+    );
+}
+
+#[test]
+fn co2_does_not_reopen_by_itself_when_window_open_and_ph_unavailable() {
+    let drained = Co2Conditions {
+        ph: None,
+        system_drained: true,
+        ..clear()
+    };
+    let cleared = Co2Conditions {
+        system_drained: false,
+        ..drained
+    };
+
+    assert_eq!(
+        decide(Some(NOON), &SETTINGS, &UNLOCKED, &drained, None),
+        closed(Co2Reason::SystemDrained)
+    );
+    assert_eq!(
+        decide(Some(NOON), &SETTINGS, &UNLOCKED, &cleared, None),
+        closed(Co2Reason::PhUnavailable)
+    );
+    assert_eq!(
+        decide(
+            Some(NOON),
+            &SETTINGS,
+            &UNLOCKED,
+            &Co2Conditions {
+                ph: Some(6.8),
+                ..cleared
+            },
+            None
+        ),
+        OPEN
+    );
+    assert_eq!(
+        decide(
+            Some(MIDNIGHT),
+            &SETTINGS,
+            &UNLOCKED,
+            &Co2Conditions {
+                ph: Some(6.8),
+                ..cleared
+            },
+            None
+        ),
+        closed(Co2Reason::OutsideWindow)
+    );
 }

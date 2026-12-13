@@ -89,6 +89,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             }
         }
 
+        if pending.drained {
+            let flushed = if state.system_drained {
+                self.write(PumpRecord::Drained, &true)
+            } else {
+                self.erase(PumpRecord::Drained)
+            };
+            if let Err(reason) = flushed {
+                if reason != UNREAD {
+                    tracing::warn!(reason, "the drained flag will be retried");
+                }
+                state.pending.drained = true;
+            }
+        }
+
         if let Some(events) = &self.events {
             for event in pending.events {
                 let _ = events.send(event);
@@ -180,7 +194,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         Ok(())
     }
 
-    fn erase(&self, record: PumpRecord) -> Result<(), &'static str> {
+    pub(super) fn erase(&self, record: PumpRecord) -> Result<(), &'static str> {
         self.writable(record)?;
         self.store.erase(record)?;
         self.records().set(record, RecordStatus::Stored);

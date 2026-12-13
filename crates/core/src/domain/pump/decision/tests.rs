@@ -335,3 +335,160 @@ fn the_maximum_and_reservoir_floats_stop_the_makeup() {
         assert!(decisions[0].on);
     }
 }
+
+fn drained() -> DecisionInput {
+    DecisionInput {
+        system_drained: true,
+        ..input(Some(HEALTHY))
+    }
+}
+
+#[test]
+fn drained_blocks_return_and_uv() {
+    let decisions = decide(drained());
+
+    for index in [0, 1] {
+        assert!(!decisions[index].on);
+        assert_eq!(decisions[index].blocked_by, Some(Blocker::SystemDrained));
+    }
+}
+
+#[test]
+fn drained_blocks_makeup_without_full_fill() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Refilling),
+        ..drained()
+    });
+
+    assert!(!decisions[2].on);
+    assert_eq!(decisions[2].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn drained_blocks_drain_without_full_drain() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Draining),
+        ..drained()
+    });
+
+    assert!(!decisions[3].on);
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn full_drain_permits_drain_only() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        drain_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(decisions[3].blocked_by, None);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[1].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[2].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn full_fill_permits_makeup_only() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Refilling),
+        makeup_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert!(decisions[2].on);
+    assert_eq!(decisions[2].blocked_by, None);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[1].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn batch_pumping_runs_the_makeup_and_lets_the_return_pump_batch() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::BatchPumping),
+        makeup_allowed_when_drained: true,
+        return_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(state(decisions), [true, false, true, false]);
+    assert_eq!(decisions[1].blocked_by, Some(Blocker::SystemDrained));
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn the_return_exception_still_follows_the_sump_level() {
+    let decisions = decide(DecisionInput {
+        levels: Some(LevelConditions {
+            sump_low: true,
+            ..HEALTHY
+        }),
+        phase: Some(Phase::BatchPumping),
+        return_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SumpLow));
+}
+
+#[test]
+fn barrel_filling_keeps_the_makeup_off() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::BarrelFilling),
+        makeup_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert!(!decisions[2].on);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::SystemDrained));
+}
+
+#[test]
+fn flood_still_wins_over_drained() {
+    let decisions = decide(DecisionInput {
+        flood_locked: true,
+        drain_allowed_when_drained: true,
+        makeup_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert!(decisions
+        .iter()
+        .all(|decision| decision.blocked_by == Some(Blocker::Leak)));
+}
+
+#[test]
+fn emptying_runs_the_drain_and_keeps_the_return_pump_off() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        ..input(Some(HEALTHY))
+    });
+
+    assert_eq!(state(decisions), [false, false, false, true]);
+    assert_eq!(decisions[0].blocked_by, Some(Blocker::WaterChange));
+}
+
+#[test]
+fn a_drained_emptying_runs_the_drain() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        drain_allowed_when_drained: true,
+        ..drained()
+    });
+
+    assert_eq!(state(decisions), [false, false, false, true]);
+}
+
+#[test]
+fn an_unrecorded_full_drain_stays_off_until_its_checkpoint_is_stored() {
+    let decisions = decide(DecisionInput {
+        phase: Some(Phase::Emptying),
+        checkpoint_failed: true,
+        ..input(Some(HEALTHY))
+    });
+
+    assert!(!decisions[3].on);
+    assert_eq!(decisions[3].blocked_by, Some(Blocker::StorageUnavailable));
+}

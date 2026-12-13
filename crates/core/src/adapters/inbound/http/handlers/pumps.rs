@@ -1,6 +1,8 @@
 use picoserve::extract::State;
-use picoserve::response::{Json, NoContent, StatusCode};
-use serde::Deserialize;
+use picoserve::io::Read;
+use picoserve::response::{Connection, IntoResponse, Json, NoContent, ResponseWriter, StatusCode};
+use picoserve::ResponseSent;
+use serde::{Deserialize, Serialize};
 
 use crate::adapters::inbound::http::routes::PumpState;
 use crate::domain::pump::{
@@ -13,6 +15,67 @@ use crate::ports::inbound::{
 
 type Rejection = (StatusCode, &'static str);
 type Empty = (StatusCode, NoContent);
+
+const DRAIN_CONFIRMATION: &str = "drain_all";
+const FILL_CONFIRMATION: &str = "fill_all";
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct StartFullDrainRequest {
+    #[serde(default)]
+    pub confirm: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct StartFullFillRequest {
+    #[serde(default)]
+    pub confirm: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, as = "Option<bool>"))]
+    pub force: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct BlockedResponse {
+    pub blocked_by: Blocker,
+    pub reason: &'static str,
+}
+
+pub enum Refusal {
+    Text(Rejection),
+    Blocked(Blocker),
+}
+
+impl IntoResponse for Refusal {
+    async fn write_to<R: Read, W: ResponseWriter<Error = R::Error>>(
+        self,
+        connection: Connection<'_, R>,
+        response_writer: W,
+    ) -> Result<ResponseSent, W::Error> {
+        match self {
+            Self::Text(rejection) => rejection.write_to(connection, response_writer).await,
+            Self::Blocked(blocked_by) => {
+                let body = BlockedResponse {
+                    blocked_by,
+                    reason: blocker_reason(blocked_by),
+                };
+                Json(body)
+                    .into_response()
+                    .with_status_code(StatusCode::LOCKED)
+                    .write_to(connection, response_writer)
+                    .await
+            }
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -165,6 +228,86 @@ pub async fn cancel_water_change<P: PumpControl>(
     )
 }
 
+pub async fn start_full_drain<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+    Json(request): Json<StartFullDrainRequest>,
+) -> Result<Empty, Refusal> {
+    confirmed(&request.confirm, DRAIN_CONFIRMATION)?;
+    full_accepted("POST /api/full-drain", pumps.start_full_drain())
+}
+
+pub async fn resume_full_drain<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+) -> Result<Empty, Refusal> {
+    full_accepted(
+        "POST /api/full-drain/resume",
+        pumps.resume(OperationKind::FullDrain),
+    )
+}
+
+pub async fn cancel_full_drain<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+) -> Result<Empty, Rejection> {
+    cancelled(
+        "DELETE /api/full-drain",
+        pumps.cancel(OperationKind::FullDrain),
+    )
+}
+
+pub async fn clear_drained<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+) -> Result<Empty, Rejection> {
+    cancelled("DELETE /api/full-drain/state", pumps.clear_drained())
+}
+
+pub async fn start_full_fill<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+    Json(request): Json<StartFullFillRequest>,
+) -> Result<Empty, Refusal> {
+    confirmed(&request.confirm, FILL_CONFIRMATION)?;
+    full_accepted("POST /api/full-fill", pumps.start_full_fill(request.force))
+}
+
+pub async fn resume_full_fill<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+) -> Result<Empty, Refusal> {
+    full_accepted(
+        "POST /api/full-fill/resume",
+        pumps.resume(OperationKind::FullFill),
+    )
+}
+
+pub async fn cancel_full_fill<P: PumpControl>(
+    State(PumpState(pumps)): State<PumpState<P>>,
+) -> Result<Empty, Rejection> {
+    cancelled(
+        "DELETE /api/full-fill",
+        pumps.cancel(OperationKind::FullFill),
+    )
+}
+
+fn confirmed(given: &str, expected: &str) -> Result<(), Refusal> {
+    if given == expected {
+        Ok(())
+    } else {
+        tracing::warn!(expected, "refused without its confirmation");
+        Err(Refusal::Text((
+            StatusCode::BAD_REQUEST,
+            "the confirm field is missing or wrong",
+        )))
+    }
+}
+
+fn full_accepted(route: &'static str, result: Result<(), StartError>) -> Result<Empty, Refusal> {
+    match result {
+        Err(StartError::Blocked(blocker)) => {
+            tracing::warn!(route, ?blocker, "blocked");
+            Err(Refusal::Blocked(blocker))
+        }
+        other => accepted(route, other).map_err(Refusal::Text),
+    }
+}
+
 fn cancelled(route: &'static str, result: Result<(), CancelError>) -> Result<Empty, Rejection> {
     match result {
         Ok(()) => {
@@ -177,6 +320,10 @@ fn cancelled(route: &'static str, result: Result<(), CancelError>) -> Result<Emp
                 StatusCode::SERVICE_UNAVAILABLE,
                 "cancelled, but not recorded; the controller keeps retrying",
             ))
+        }
+        Err(CancelError::Conflict) => {
+            tracing::warn!(route, "refused while a pump operation is active");
+            Err((StatusCode::CONFLICT, "a pump operation is active"))
         }
     }
 }
@@ -263,5 +410,6 @@ const fn blocker_reason(blocker: Blocker) -> &'static str {
         Blocker::FloatSumpMax => "the sump maximum float is tripped",
         Blocker::FloatReservoirMin => "the reservoir minimum float is tripped",
         Blocker::FloatsUnavailable => "the float switches cannot be read",
+        Blocker::SystemDrained => "the system is drained; refill it first",
     }
 }

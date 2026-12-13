@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tokio::task::LocalSet;
 
 use aquarium_core::adapters::outbound::memory::{InMemoryTelemetryStore, VolatileCalibrationStore};
-use aquarium_core::application::CalibrationService;
+use aquarium_core::application::{CalibrationService, DrainedFeed};
 use aquarium_core::domain::calibration::Calibration;
 
 use common::{
@@ -206,6 +206,36 @@ async fn an_empty_patch_is_accepted_and_changes_nothing() {
             let response = parse(&raw(addr, &body("PATCH", PATH, Some(TOKEN), "{}")).await);
 
             assert_eq!(response, calibration_defaults());
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn calibration_refused_with_423_while_drained() {
+    LocalSet::new()
+        .run_until(async {
+            let drained = DrainedFeed::default();
+            let calibration = Arc::new(
+                CalibrationService::new(
+                    calibration_defaults(),
+                    VolatileCalibrationStore::default(),
+                )
+                .with_drained(drained.clone()),
+            );
+            let addr = serve(Arc::clone(&calibration)).await;
+            let patch = body("PATCH", PATH, Some(TOKEN), r#"{"tds_factor":1.2}"#);
+
+            drained.set(true);
+            let refused = raw(addr, &patch).await;
+            assert!(refused.starts_with("HTTP/1.1 423"), "got: {refused}");
+            assert!(refused.contains("drained"), "got: {refused}");
+
+            let read = raw(addr, &get(PATH, Some(TOKEN))).await;
+            assert_eq!(parse(&read), calibration_defaults());
+
+            drained.set(false);
+            let accepted = raw(addr, &patch).await;
+            assert!(accepted.starts_with("HTTP/1.1 200"), "got: {accepted}");
         })
         .await;
 }

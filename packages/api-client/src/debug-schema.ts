@@ -30,6 +30,7 @@ const reason = z.enum([
   "float_sump_max",
   "float_reservoir_min",
   "float_reservoir_max",
+  "system_drained",
 ]);
 
 const debugStateGuard = z.object({

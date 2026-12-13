@@ -5,16 +5,17 @@ use super::state::{Activity, FinishWrite, LevelInput, PendingFinish, State};
 use crate::application::stored_record::RecordStatus;
 use crate::domain::cron::CivilTime;
 use crate::domain::pump::{
-    litres, Blocker, LevelConditions, Operation, OperationEvent, OperationKind, OperationPlan,
-    OperationResult, SkipReason, SkippedWindow,
+    full_drain_estimate_s, litres, Blocker, LevelConditions, Operation, OperationEvent,
+    OperationKind, OperationPlan, OperationResult, SkipReason, SkippedWindow,
 };
 use crate::ports::inbound::StartError;
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
-const fn kind_slot(kind: OperationKind) -> usize {
+const fn kind_slot(kind: OperationKind) -> Option<usize> {
     match kind {
-        OperationKind::TopOff => 0,
-        OperationKind::WaterChange => 1,
+        OperationKind::TopOff => Some(0),
+        OperationKind::WaterChange => Some(1),
+        OperationKind::FullDrain | OperationKind::FullFill => None,
     }
 }
 
@@ -76,7 +77,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         }
 
         due.retain(|(kind, _, _)| {
-            state.started_before_boot[kind_slot(*kind)].is_none_or(|started| started / 60 != minute)
+            kind_slot(*kind)
+                .and_then(|slot| state.started_before_boot[slot])
+                .is_none_or(|started| started / 60 != minute)
         });
 
         let mut started = false;
@@ -142,6 +145,39 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         Ok(())
     }
 
+    pub(super) fn start_full_drain_now(&self) -> Result<(), StartError> {
+        let epoch = self.clock.epoch_seconds();
+        {
+            let mut state = self.lock();
+            let estimate_s = full_drain_estimate_s(
+                state.settings.system_volume_l,
+                state.settings.flow_lph.drain,
+            )
+            .ok_or(StartError::Invalid(
+                "a full drain needs system_volume_l and flow_lph.drain",
+            ))?;
+            let plan = OperationPlan::full_drain_for(estimate_s);
+            self.recover(&mut state);
+
+            let now = Instant::now();
+            self.records_allow(plan.kind)?;
+            state.admit(&plan, now, epoch)?;
+
+            if let Err(reason) = self.mark_drained(&mut state) {
+                tracing::error!(
+                    reason,
+                    "full drain not started, the drained flag could not be stored"
+                );
+                return Err(StartError::NotPersisted(reason));
+            }
+
+            self.begin(&mut state, plan, now, epoch)?;
+            self.flush_pending(&mut state);
+        }
+        self.notify.notify_one();
+        Ok(())
+    }
+
     pub(super) fn begin(
         &self,
         state: &mut State,
@@ -149,10 +185,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         now: Instant,
         epoch: Option<u64>,
     ) -> Result<(), StartError> {
+        self.begin_operation(state, Operation::start(plan, epoch), now, epoch)
+    }
+
+    pub(super) fn begin_operation(
+        &self,
+        state: &mut State,
+        operation: Operation,
+        now: Instant,
+        epoch: Option<u64>,
+    ) -> Result<(), StartError> {
+        let plan = operation.plan;
         self.records_allow(plan.kind)?;
         state.admit(&plan, now, epoch)?;
 
-        let operation = Operation::start(plan, epoch);
         if let Err(reason) = self.record_ahead(state, &operation, epoch) {
             tracing::error!(kind = ?plan.kind, reason, "pump operation not started, its checkpoint could not be stored");
             return Err(StartError::NotPersisted(reason));
@@ -177,7 +223,7 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let unread = |record| records.get(record) == RecordStatus::Unread;
 
         if unread(PumpRecord::Checkpoint)
-            || (kind == OperationKind::WaterChange && unread(PumpRecord::LastOperations))
+            || (kind != OperationKind::TopOff && unread(PumpRecord::LastOperations))
         {
             return Err(StartError::Blocked(Blocker::StorageUnavailable));
         }
@@ -205,6 +251,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         if record.kind == OperationKind::WaterChange {
             state.water_change_ended = Some((now, result));
         }
+        if record.kind == OperationKind::FullFill && operation.fills_system(result) {
+            self.release_drained(state);
+        }
 
         state.activity = Activity::Idle;
         state.pending.last = false;
@@ -226,6 +275,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
     }
 }
 
+#[cfg(test)]
+mod full_drain_tests;
 #[cfg(test)]
 mod gap_tests;
 #[cfg(test)]

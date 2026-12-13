@@ -4,6 +4,7 @@ use crate::domain::calibration::{Calibration, CalibrationPatch};
 pub enum CalibrationError {
     Invalid(&'static str),
     NotPersisted(&'static str),
+    SystemDrained,
 }
 
 impl From<&'static str> for CalibrationError {

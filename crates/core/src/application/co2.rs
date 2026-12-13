@@ -19,6 +19,7 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use self::state::{Report, State, StoredOverride};
+use crate::application::drained::DrainedFeed;
 use crate::application::stored_record::StoredRecord;
 use crate::domain::co2::{
     blocker, decide, validate_override, Co2Fault, Co2Lockout, Co2Mode, Co2OverrideState, Co2Reason,
@@ -89,6 +90,11 @@ impl<P: Co2Persistence> Co2Service<P> {
             persistence,
             notify: Arc::new(Notify::new()),
         }
+    }
+
+    pub fn with_drained(self, drained: DrainedFeed) -> Self {
+        self.lock().drained = drained;
+        self
     }
 
     pub fn change_signal(&self) -> Arc<Notify> {

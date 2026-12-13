@@ -22,6 +22,34 @@ pub enum ReservoirBlocker {
     DutyRest,
     ReservoirEmpty,
     TdsUnavailable,
+    FullDrain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarrelHold {
+    #[default]
+    None,
+    WaterOperation,
+    FullDrain,
+    Granted,
+}
+
+impl BarrelHold {
+    pub const fn holds_inlets(self) -> bool {
+        matches!(self, Self::WaterOperation | Self::FullDrain)
+    }
+
+    pub const fn holds_mixer(self) -> bool {
+        matches!(self, Self::FullDrain)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarrelBatch {
+    #[default]
+    Waiting,
+    Ready,
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,7 +88,7 @@ pub struct DecisionInput {
     pub supervision: Supervision,
     pub fault: bool,
     pub outputs_uncertain: bool,
-    pub water_change_active: bool,
+    pub hold: BarrelHold,
     pub resting: [bool; 2],
     pub demand: Demand,
     pub ro_valve_open_ms: u64,
@@ -95,12 +123,23 @@ pub fn inlet_blocker(
         Some(ReservoirBlocker::Interlock)
     } else if conditions.full {
         Some(ReservoirBlocker::ReservoirFull)
-    } else if input.water_change_active {
+    } else if input.hold.holds_inlets() {
         Some(ReservoirBlocker::WaterChange)
     } else if input.resting[inlet.index()] {
         Some(ReservoirBlocker::DutyRest)
     } else {
         None
+    }
+}
+
+pub fn mixer_blocker(
+    input: &DecisionInput,
+    conditions: ReservoirConditions,
+) -> Option<ReservoirBlocker> {
+    if input.hold.holds_mixer() {
+        Some(ReservoirBlocker::FullDrain)
+    } else {
+        conditions.empty.then_some(ReservoirBlocker::ReservoirEmpty)
     }
 }
 
@@ -125,12 +164,10 @@ pub fn decide(input: DecisionInput) -> [ChannelDecision; 4] {
         blocked_by: ro_valve.blocked_by,
     };
 
-    decisions[ReservoirChannel::Mixer.index()] = if conditions.empty {
-        ChannelDecision::blocked(ReservoirBlocker::ReservoirEmpty)
-    } else if input.demand.mixer {
-        ChannelDecision::ON
-    } else {
-        ChannelDecision::OFF
+    decisions[ReservoirChannel::Mixer.index()] = match mixer_blocker(&input, conditions) {
+        Some(blocker) => ChannelDecision::blocked(blocker),
+        None if input.demand.mixer => ChannelDecision::ON,
+        None => ChannelDecision::OFF,
     };
 
     decisions

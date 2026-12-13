@@ -89,7 +89,7 @@ fn automation_waits_ten_dry_minutes_and_skips_during_a_water_change() {
     );
 
     let mut busy = Rig::new(auto);
-    busy.water_change = true;
+    busy.hold = BarrelHold::WaterOperation;
     busy.run(700);
     assert!(busy.status().fill.is_none());
     assert_eq!(
@@ -97,7 +97,7 @@ fn automation_waits_ten_dry_minutes_and_skips_during_a_water_change() {
         Some(SkipReason::WaterChange)
     );
 
-    busy.water_change = false;
+    busy.hold = BarrelHold::None;
     busy.run(2);
     assert!(busy.status().fill.is_some());
 }

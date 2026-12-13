@@ -400,6 +400,7 @@ export const pl: DeepString<typeof en> = {
     },
     reasons: {
       manual_lock: "ręczna blokada",
+      system_drained: "układ opróżniony",
       ph_low: "pH poniżej progu",
       leak: "zalanie",
       snapshot_stale: "nieaktualna telemetria",
@@ -553,6 +554,7 @@ export const pl: DeepString<typeof en> = {
       float_sump_max: "zadziałał pływak max w sumpie",
       float_reservoir_min: "zadziałał pływak min w beczce",
       float_reservoir_max: "zadziałał pływak max w beczce",
+      system_drained: "układ opróżniony",
     },
   },
 

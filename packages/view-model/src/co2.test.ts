@@ -200,6 +200,7 @@ describe("co2CardState", () => {
     ["blocked", view({ reason: "pumps_unsupervised" })],
     ["blocked", view({ reason: "flood_unavailable" })],
     ["blocked", view({ reason: "water_moving", mode: "manual_on" })],
+    ["blocked", view({ reason: "system_drained" })],
     ["closed", view({ reason: "outside_window" })],
     ["closed", view({ reason: "outside_window" }, { open: true, reason: null })],
     ["closed", view({ reason: "manual_off", mode: "manual_off" })],
@@ -238,7 +239,8 @@ describe("reasons", () => {
     expect(isCo2Reason("water_moving")).toBe(true);
     expect(isCo2Reason("pumps_unsupervised")).toBe(true);
     expect(isCo2Reason("flood_unavailable")).toBe(true);
-    expect(CO2_REASONS).toHaveLength(14);
+    expect(isCo2Reason("system_drained")).toBe(true);
+    expect(CO2_REASONS).toHaveLength(15);
     expect(CO2_REASONS.indexOf("flood_unavailable")).toBe(
       CO2_REASONS.indexOf("snapshot_stale") + 1,
     );
@@ -252,8 +254,8 @@ describe("reasons", () => {
     expect(isCo2Reason(undefined)).toBe(false);
   });
 
-  it("treats rules one to eleven as blockers", () => {
-    for (const reason of CO2_REASONS.slice(0, 11)) {
+  it("treats rules one to twelve as blockers", () => {
+    for (const reason of CO2_REASONS.slice(0, 12)) {
       expect(isCo2Blocker(reason)).toBe(true);
     }
     expect(isCo2Blocker("pumps_unsupervised")).toBe(true);

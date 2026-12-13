@@ -5,6 +5,7 @@ use aquarium_controller::adapters::outbound::nvs_worker::NvsWorker;
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 use aquarium_core::application::co2::{co2_loop, Co2Controller, Co2Service, Co2Timing};
 use aquarium_core::application::supervision::Heartbeat;
+use aquarium_core::application::DrainedFeed;
 use aquarium_core::ports::inbound::TelemetryQuery;
 use tracing::{info, warn};
 
@@ -18,9 +19,10 @@ use crate::SETTINGS;
 pub(super) type Co2 = Control<Co2Service<NvsCo2Store>>;
 
 impl Co2 {
-    pub fn load(nvs_partition: Option<NvsWorker>) -> Self {
+    pub fn load(nvs_partition: Option<NvsWorker>, drained: DrainedFeed) -> Self {
         let components = &SETTINGS.components;
-        let service = Co2Service::new(SETTINGS.co2.defaults, NvsCo2Store::new(nvs_partition));
+        let service = Co2Service::new(SETTINGS.co2.defaults, NvsCo2Store::new(nvs_partition))
+            .with_drained(drained);
         let automated = components.co2.is_running() && components.telemetry.is_running();
         if components.co2.is_running() && !automated {
             warn!("CO2 control needs running telemetry, the solenoid stays closed");

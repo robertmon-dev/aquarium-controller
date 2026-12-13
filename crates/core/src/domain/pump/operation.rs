@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
 
-use super::decision::{Blocker, LevelConditions, Phase};
+use super::decision::{Blocker, LevelConditions, Phase, PHASE_COUNT};
 use super::settings::{FlowRates, WaterChangePlan, MAX_TOP_OFF_S};
 
 pub const REFILL_TIMEOUT_GRACE_S: u32 = 300;
 pub const MIN_REFILL_SHARE_PCT: u64 = 70;
 pub const DOUBT_LIMIT_S: u32 = 30;
+pub const DRAIN_EMPTIED_S: u32 = 900;
+pub const DRAIN_RESUME_S: u32 = 120;
+pub const DRAIN_PAUSE_LIMIT_S: u32 = 4 * 3600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -15,6 +18,8 @@ pub const DOUBT_LIMIT_S: u32 = 30;
 pub enum OperationKind {
     TopOff,
     WaterChange,
+    FullDrain,
+    FullFill,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +51,38 @@ impl OperationPlan {
         }
     }
 
+    pub const fn full_drain() -> Self {
+        Self {
+            kind: OperationKind::FullDrain,
+            drain_s: 0,
+            settle_s: 0,
+            refill_s: 0,
+            follow_up: false,
+        }
+    }
+
+    pub const fn full_drain_for(estimate_s: u32) -> Self {
+        Self {
+            drain_s: estimate_s,
+            ..Self::full_drain()
+        }
+    }
+
+    pub const fn full_fill() -> Self {
+        Self {
+            kind: OperationKind::FullFill,
+            ..Self::full_drain()
+        }
+    }
+
+    pub const fn full_fill_for(batch_s: u32, barrel_ceiling_s: u32) -> Self {
+        Self {
+            settle_s: barrel_ceiling_s,
+            refill_s: batch_s,
+            ..Self::full_fill()
+        }
+    }
+
     pub const fn water_change(plan: WaterChangePlan) -> Self {
         Self {
             kind: OperationKind::WaterChange,
@@ -61,6 +98,7 @@ impl OperationPlan {
             Phase::Draining => self.drain_s,
             Phase::Settling => self.settle_s,
             Phase::Refilling => self.refill_s,
+            Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => 0,
         }
     }
 
@@ -68,6 +106,8 @@ impl OperationPlan {
         match self.kind {
             OperationKind::TopOff => Phase::Refilling,
             OperationKind::WaterChange => Phase::Draining,
+            OperationKind::FullDrain => Phase::Emptying,
+            OperationKind::FullFill => Phase::BatchPumping,
         }
     }
 }
@@ -87,6 +127,7 @@ pub enum OperationResult {
     RefillTimeout,
     Incomplete,
     DrainTimeout,
+    Emptied,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,7 +194,8 @@ pub enum Step {
 pub struct Operation {
     pub plan: OperationPlan,
     pub phase: Phase,
-    pub ran_ms: [u64; 3],
+    #[serde(deserialize_with = "ran_ms_padded")]
+    pub ran_ms: [u64; PHASE_COUNT],
     pub started_at: Option<u64>,
     pub resumed: bool,
 
@@ -166,11 +208,57 @@ pub struct Operation {
     #[serde(default)]
     pub drain_wall_ms: u64,
 
+    #[serde(default)]
+    pub batch: u32,
+
+    #[serde(default)]
+    pub planned_batches: u32,
+
+    #[serde(default)]
+    pub phase_wall_ms: u64,
+
     #[serde(skip)]
     pub refill_armed: bool,
 
     #[serde(skip)]
     pub doubt_ms: u64,
+
+    #[serde(skip)]
+    pub doubted: Option<OperationResult>,
+
+    #[serde(skip)]
+    pub reached_full: bool,
+}
+
+fn ran_ms_padded<'de, D>(deserializer: D) -> Result<[u64; PHASE_COUNT], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let stored = Vec::<u64>::deserialize(deserializer)?;
+    if stored.len() > PHASE_COUNT {
+        return Err(serde::de::Error::invalid_length(
+            stored.len(),
+            &"at most six phase counters",
+        ));
+    }
+    let mut ran_ms = [0; PHASE_COUNT];
+    ran_ms[..stored.len()].copy_from_slice(&stored);
+    Ok(ran_ms)
+}
+
+pub fn full_drain_estimate_s(volume_l: Option<u32>, drain_lph: Option<u32>) -> Option<u32> {
+    let volume = u64::from(volume_l?);
+    let flow = u64::from(drain_lph.filter(|&flow| flow > 0)?);
+    Some(u32::try_from((volume * 3600).div_ceil(flow)).unwrap_or(u32::MAX))
+}
+
+pub const fn full_drain_timeout_s(estimate_s: u32) -> u32 {
+    let scaled = (estimate_s as u64 * 3).div_ceil(2);
+    if scaled > u32::MAX as u64 {
+        u32::MAX
+    } else {
+        scaled as u32
+    }
 }
 
 pub const fn refill_timeout_s(refill_s: u32) -> u32 {
@@ -193,15 +281,31 @@ impl Operation {
         Self {
             phase: plan.first_phase(),
             plan,
-            ran_ms: [0; 3],
+            ran_ms: [0; PHASE_COUNT],
             started_at,
             resumed: false,
             refill_wall_ms: 0,
             drain_switched: false,
             drain_wall_ms: 0,
+            batch: 0,
+            planned_batches: 0,
+            phase_wall_ms: 0,
             refill_armed: false,
             doubt_ms: 0,
+            doubted: None,
+            reached_full: false,
         }
+    }
+
+    pub fn start_full_fill(
+        plan: OperationPlan,
+        started_at: Option<u64>,
+        planned_batches: u32,
+    ) -> Self {
+        let mut operation = Self::start(plan, started_at);
+        operation.batch = 1;
+        operation.planned_batches = planned_batches;
+        operation
     }
 
     pub fn drained(&self) -> bool {
@@ -210,6 +314,16 @@ impl Operation {
 
     pub const fn ran_s(&self, phase: Phase) -> u32 {
         (self.ran_ms[phase.index()] / 1000) as u32
+    }
+
+    pub const fn drain_ran_s(&self) -> u32 {
+        ((self.ran_ms[Phase::Draining.index()] + self.ran_ms[Phase::Emptying.index()]) / 1000)
+            as u32
+    }
+
+    pub const fn refill_ran_s(&self) -> u32 {
+        ((self.ran_ms[Phase::Refilling.index()] + self.ran_ms[Phase::BatchPumping.index()]) / 1000)
+            as u32
     }
 
     pub fn remaining_s(&self) -> u32 {
@@ -225,7 +339,7 @@ impl Operation {
             match self.phase {
                 Phase::Draining => self.drain_wall_ms += wall_ms,
                 Phase::Refilling => self.refill_wall_ms += wall_ms,
-                Phase::Settling => {}
+                Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {}
             }
             if self.phase != Phase::Settling {
                 self.ran_ms[slot] += ran_ms;
@@ -242,7 +356,7 @@ impl Operation {
                 self.refill_wall_ms += wall_ms;
                 self.refill_armed |= ran_ms > 0;
             }
-            Phase::Settling => {}
+            Phase::Settling | Phase::Emptying | Phase::BatchPumping | Phase::BarrelFilling => {}
         }
 
         let timed_out =
@@ -301,7 +415,9 @@ impl Operation {
 
     pub(crate) fn wait_for_drain_off(&mut self, elapsed_ms: u64, drain_on: bool) -> Step {
         self.doubt_ms = 0;
-        self.ran_ms[Phase::Settling.index()] = 0;
+        if self.plan.kind != OperationKind::FullDrain {
+            self.ran_ms[Phase::Settling.index()] = 0;
+        }
         if drain_on {
             self.ran_ms[Phase::Draining.index()] += elapsed_ms;
         }
@@ -316,6 +432,7 @@ impl Operation {
     pub fn resume(&mut self) {
         if self.phase == Phase::Settling {
             self.ran_ms[Phase::Settling.index()] = 0;
+            self.doubt_ms = 0;
         }
 
         self.resumed = true;
@@ -349,9 +466,9 @@ impl Operation {
         OperationRecord {
             kind: self.plan.kind,
             started_at: self.started_at,
-            drain_ran_s: self.ran_s(Phase::Draining),
+            drain_ran_s: self.drain_ran_s(),
             settle_ran_s: self.ran_s(Phase::Settling),
-            refill_ran_s: self.ran_s(Phase::Refilling),
+            refill_ran_s: self.refill_ran_s(),
             result,
             resumed: self.resumed,
             finished_at: None,
@@ -435,6 +552,12 @@ pub struct LastOperations {
     pub top_off: Option<OperationRecord>,
     pub water_change: Option<OperationRecord>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_drain: Option<OperationRecord>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_fill: Option<OperationRecord>,
+
     #[serde(default)]
     pub drained_at: Option<u64>,
 
@@ -456,6 +579,8 @@ impl LastOperations {
                 }
                 self.top_off = Some(record);
             }
+            OperationKind::FullDrain => self.full_drain = Some(record),
+            OperationKind::FullFill => self.full_fill = Some(record),
             OperationKind::WaterChange => {
                 if operation.drained() {
                     self.drained_at = record.started_at;
@@ -494,7 +619,10 @@ impl LastOperations {
     }
 }
 
+mod batches;
 mod floats;
+
+pub use batches::{batch_estimate_s, planned_batches};
 #[cfg(test)]
 mod record_tests;
 #[cfg(test)]

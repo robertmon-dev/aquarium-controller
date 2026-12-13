@@ -5,6 +5,7 @@ use tokio::time::Instant;
 
 use super::{TelemetryCollector, TelemetryConfig, TelemetrySources};
 use crate::adapters::outbound::memory::NoReservoir;
+use crate::application::drained::DrainedFeed;
 use crate::domain::calibration::{ActiveCalibration, Calibration, PhCalibration};
 use crate::domain::co2::Co2StatusDto;
 use crate::domain::cron::CivilTime;

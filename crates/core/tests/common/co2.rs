@@ -62,6 +62,7 @@ pub fn ready_conditions(ph: f32) -> Co2Conditions {
         return_on: true,
         flood_known: true,
         snapshot_fresh: true,
+        system_drained: false,
         ..Co2Conditions::STALE
     }
 }

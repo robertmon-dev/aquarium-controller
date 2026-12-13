@@ -143,6 +143,9 @@ pub struct PumpSettings {
 
     #[serde(default)]
     pub sump_buffer_l: Option<u32>,
+
+    #[serde(default)]
+    pub system_volume_l: Option<u32>,
 }
 
 impl PumpSettings {
@@ -158,6 +161,7 @@ impl PumpSettings {
         min_water_change_gap_h: DEFAULT_WATER_CHANGE_GAP_H,
         reservoir_ready_l: None,
         sump_buffer_l: None,
+        system_volume_l: None,
     };
 
     pub fn drain_fits_reservoir(&self, drain_s: u32) -> bool {
@@ -264,6 +268,13 @@ impl PumpSettings {
             return Err("a water-change window drains more than sump_buffer_l holds");
         }
 
+        if self
+            .system_volume_l
+            .is_some_and(|litres| !(1..=MAX_RESERVOIR_L).contains(&litres))
+        {
+            return Err("system_volume_l must be between 1 and 10000");
+        }
+
         Ok(())
     }
 }
@@ -299,6 +310,10 @@ pub struct PumpSettingsPatch {
     #[serde(default, deserialize_with = "nullable")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub sump_buffer_l: Option<Option<u32>>,
+
+    #[serde(default, deserialize_with = "nullable")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub system_volume_l: Option<Option<u32>>,
 }
 
 impl PumpSettingsPatch {
@@ -316,6 +331,7 @@ impl PumpSettingsPatch {
                 .unwrap_or(base.min_water_change_gap_h),
             reservoir_ready_l: self.reservoir_ready_l.unwrap_or(base.reservoir_ready_l),
             sump_buffer_l: self.sump_buffer_l.unwrap_or(base.sump_buffer_l),
+            system_volume_l: self.system_volume_l.unwrap_or(base.system_volume_l),
         }
     }
 }

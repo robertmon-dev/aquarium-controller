@@ -7,8 +7,8 @@ use super::service::PumpService;
 use super::state::{Activity, LevelInput, Output, State};
 use crate::application::stored_record::RecordStatus;
 use crate::domain::pump::{
-    resume_verdict, Blocker, ChannelFault, LevelConditions, Phase, PumpId, ResumeVerdict, Step,
-    Supervision,
+    resume_verdict, Blocker, ChannelFault, LevelConditions, OperationKind, Phase, PumpId,
+    ResumeVerdict, Step, Supervision,
 };
 use crate::ports::outbound::{Clock, PumpRecord, PumpStore};
 
@@ -26,6 +26,10 @@ pub struct Observation {
     pub(super) supervision_unavailable: bool,
     pub(super) checkpoint_failed: bool,
     pub(super) drain_history_unknown: bool,
+    pub(super) system_drained: bool,
+    pub(super) drain_allowed_when_drained: bool,
+    pub(super) makeup_allowed_when_drained: bool,
+    pub(super) return_allowed_when_drained: bool,
     pub(super) changed: bool,
 }
 
@@ -66,9 +70,9 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             let channel_ran = |id: PumpId| state.outputs[id.index()].is_some_and(|o| o.on);
 
             let idle_channel = match operation.phase {
-                Phase::Draining => !channel_ran(PumpId::Drain),
-                Phase::Refilling => !channel_ran(PumpId::Makeup),
-                Phase::Settling => false,
+                Phase::Draining | Phase::Emptying => !channel_ran(PumpId::Drain),
+                Phase::Refilling | Phase::BatchPumping => !channel_ran(PumpId::Makeup),
+                Phase::Settling | Phase::BarrelFilling => false,
             };
 
             if idle_channel {
@@ -97,7 +101,8 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
                 state.resume_sync_epoch = epoch;
             }
 
-            let ready = checkpoint.operation.ready_to_resume(levels).is_ok()
+            let ready = !state.drained_blocks(checkpoint.operation.plan.kind)
+                && checkpoint.operation.ready_to_resume(levels).is_ok()
                 && state
                     .floats
                     .resume_blocker(checkpoint.operation.plan.kind, checkpoint.operation.phase)
@@ -158,9 +163,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
         let mut phase_changed = false;
 
         let floats = state.floats;
+        let barrel = state.barrel;
+        let supervision_unavailable = state.supervision == Supervision::Unavailable;
         if let Activity::Running(operation) = &mut state.activity {
             let drain = state.outputs[PumpId::Drain.index()];
-            let step = if operation.phase == Phase::Settling
+            let step = if operation.plan.kind == OperationKind::FullFill {
+                operation.advance_batch(
+                    operation_elapsed_ms,
+                    wall_elapsed_ms,
+                    levels,
+                    floats,
+                    barrel,
+                    supervision_unavailable,
+                )
+            } else if operation.phase == Phase::Settling
                 && levels.is_some()
                 && !drain.is_some_and(|output| !output.on && output.fault.is_none())
             {
@@ -200,10 +216,20 @@ impl<S: PumpStore, C: Clock> PumpService<S, C> {
             && [PumpRecord::Checkpoint, PumpRecord::LastOperations]
                 .iter()
                 .any(|&record| records.get(record) != RecordStatus::Stored);
+        let running = match &state.activity {
+            Activity::Running(operation) => Some(operation.plan.kind),
+            _ => None,
+        };
+        let phase = state.phase();
         Observation {
             drain_history_unknown,
+            system_drained: state.system_drained,
+            drain_allowed_when_drained: running == Some(OperationKind::FullDrain),
+            makeup_allowed_when_drained: running == Some(OperationKind::FullFill),
+            return_allowed_when_drained: running == Some(OperationKind::FullFill)
+                && phase == Some(Phase::BatchPumping),
             flood_locked: state.flood.latched,
-            phase: state.phase(),
+            phase,
             return_forced_off,
             uv_forced_off,
             supervision_unavailable: state.supervision == Supervision::Unavailable,

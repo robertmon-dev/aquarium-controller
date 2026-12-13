@@ -2,13 +2,18 @@ use std::sync::Arc;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
+use crate::application::pump::state::Activity;
 use crate::application::pump::PumpService;
 use crate::domain::pump::{
-    ChannelMode, OperationKind, OperationState, OverrideError, PumpId, PumpSettings,
-    PumpSettingsPatch, RuntimeCounters, StoredOverride, Supervision, TopOffWindow,
+    ChannelMode, Checkpoint, Operation, OperationKind, OperationPlan, OperationState,
+    OverrideError, Phase, PumpId, PumpSettings, PumpSettingsPatch, RuntimeCounters, StoredOverride,
+    Supervision, TopOffWindow,
 };
+use crate::domain::reservoir::BarrelHold;
 use crate::ports::inbound::{PumpControl, PumpSettingsError};
-use crate::ports::outbound::{PumpRecord, PumpStatusSource, PumpStore, RecordError};
+use crate::ports::outbound::{
+    BarrelHoldSource, PumpRecord, PumpStatusSource, PumpStore, RecordError,
+};
 
 struct FailingStore;
 
@@ -208,31 +213,28 @@ fn a_timed_override_still_persists_its_wall_clock_expiry() {
 }
 
 #[test]
-fn water_change_activity_follows_only_a_water_change() {
-    use crate::ports::outbound::WaterChangeActivity;
-
+fn top_off_holds_inlets() {
     let mut rig = Rig::new();
     rig.run(5, Some(&healthy()));
-    assert!(!rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::None);
 
     rig.service.start_top_off(60).expect("top-off");
-    assert!(!rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::WaterOperation);
     rig.service
         .cancel(OperationKind::TopOff)
         .expect("cancelled");
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::None);
 
     rig.service.start_water_change(PLAN).expect("water change");
-    assert!(rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::WaterOperation);
     rig.service
         .cancel(OperationKind::WaterChange)
         .expect("cancelled");
-    assert!(!rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::None);
 }
 
 #[test]
-fn a_resuming_water_change_is_active() {
-    use crate::ports::outbound::WaterChangeActivity;
-
+fn a_resuming_water_change_holds_the_barrel() {
     let store = Arc::new(VolatilePumpStore::default());
     seed_checkpoint(&store, interrupted_drain(EPOCH - 20), Some(EPOCH - 10));
     let mut rig = Rig::build(store, TestClock::synced(EPOCH), None);
@@ -244,13 +246,11 @@ fn a_resuming_water_change_is_active() {
         rig.service.status().operation.state,
         OperationState::Resuming
     );
-    assert!(rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::WaterOperation);
 }
 
 #[test]
-fn a_suspended_water_change_is_not_active() {
-    use crate::ports::outbound::WaterChangeActivity;
-
+fn a_suspended_water_change_holds_the_barrel() {
     let store = Arc::new(VolatilePumpStore::default());
     seed_checkpoint(&store, interrupted_drain(EPOCH - 9000), Some(EPOCH - 8000));
     let mut rig = Rig::build(store, TestClock::synced(EPOCH), None);
@@ -261,7 +261,55 @@ fn a_suspended_water_change_is_not_active() {
         rig.service.status().operation.state,
         OperationState::Suspended
     );
-    assert!(!rig.service.water_change_active());
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::WaterOperation);
+}
+
+#[test]
+fn full_operations_hold_the_barrel_except_while_it_refills() {
+    let rig = Rig::new();
+    rig.service.record(PumpId::Makeup, false, None, None);
+    let full_fill = |phase: Phase| {
+        let mut operation = Operation::start(OperationPlan::full_fill(), Some(EPOCH));
+        operation.phase = phase;
+        operation
+    };
+    let cases = [
+        (
+            Activity::Running(Operation::start(OperationPlan::full_drain(), Some(EPOCH))),
+            BarrelHold::FullDrain,
+        ),
+        (
+            Activity::Suspended(Operation::start(OperationPlan::full_drain(), Some(EPOCH))),
+            BarrelHold::FullDrain,
+        ),
+        (
+            Activity::Running(full_fill(Phase::BarrelFilling)),
+            BarrelHold::Granted,
+        ),
+        (
+            Activity::Running(full_fill(Phase::BatchPumping)),
+            BarrelHold::WaterOperation,
+        ),
+        (
+            Activity::Suspended(full_fill(Phase::BarrelFilling)),
+            BarrelHold::WaterOperation,
+        ),
+        (
+            Activity::Resuming(Checkpoint {
+                operation: full_fill(Phase::BarrelFilling),
+                checkpoint_at: Some(EPOCH),
+            }),
+            BarrelHold::WaterOperation,
+        ),
+    ];
+    for (activity, hold) in cases {
+        rig.service.lock().activity = activity;
+        assert_eq!(rig.service.barrel_hold(), hold);
+    }
+
+    rig.service.lock().activity = Activity::Idle;
+    rig.service.set_drained(true).expect("drained");
+    assert_eq!(rig.service.barrel_hold(), BarrelHold::None);
 }
 
 fn without_pump_control(store: &Arc<VolatilePumpStore>, clock: Arc<TestClock>) -> Service {

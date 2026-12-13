@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::application::drained::DrainedFeed;
 use crate::domain::calibration::{ActiveCalibration, PhCalibration};
 use crate::domain::floats::FloatsMetricsDto;
 use crate::domain::metrics::{ProbeVoltagesDto, RunMode, TankTelemetryDto, WaterLevelMetricsDto};
@@ -53,6 +54,7 @@ pub struct TelemetryCollector<R, C, H, S, O, W, A, K, T, P, V, U, G> {
     sources: TelemetrySources<R, C, H, O, W, A, K, T, P, V, U, G>,
     storage_sources: Vec<Arc<dyn StorageFaultSource + Send + Sync>>,
     floats: Option<Arc<dyn FloatSource + Send + Sync>>,
+    drained: DrainedFeed,
     sink: S,
     config: TelemetryConfig,
     last: Readings,
@@ -84,6 +86,7 @@ where
             sources,
             storage_sources: Vec::new(),
             floats: None,
+            drained: DrainedFeed::default(),
             sink,
             config,
             last: Readings::default(),
@@ -100,6 +103,11 @@ where
 
     pub fn with_floats(mut self, source: Arc<dyn FloatSource + Send + Sync>) -> Self {
         self.floats = Some(source);
+        self
+    }
+
+    pub fn with_drained(mut self, drained: DrainedFeed) -> Self {
+        self.drained = drained;
         self
     }
 
@@ -211,7 +219,7 @@ where
         dto.temperature.sensors_healthy = tank.is_some() && sump.is_some();
         dto.temperature.available = self.sources.temperature.available();
 
-        if calibration.ph_trusted {
+        if calibration.ph_trusted && !self.drained.get() {
             dto.co2.current_ph = self.resolve_ph(ph_volts, sump, &calibration.value.ph);
             dto.co2.ph_electrode_health = self.electrode_health(&calibration.value.ph);
         }

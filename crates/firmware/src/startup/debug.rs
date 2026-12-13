@@ -17,7 +17,7 @@ use std::net::TcpListener;
 use tokio::sync::Notify;
 use tracing::warn;
 
-use super::control::Heaters;
+use super::control::{Heaters, Pumps};
 use super::monitoring::{self, health_watch};
 use super::sensors::SensorBuses;
 use super::supervision::{log_last_reset, Heartbeats};
@@ -91,7 +91,16 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
         float_loop,
         float_feed,
     } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
-    let calibration = sensors::calibration(nvs_partition)?;
+    let drained = Pumps::load(
+        Pumps::open_store(nvs_partition.clone()),
+        false,
+        Arc::clone(&clock),
+        None,
+        None,
+    )
+    .service
+    .drained_feed();
+    let calibration = sensors::calibration(nvs_partition, drained.clone())?;
     let analog = i2c.and_then(sensors::analog);
 
     let collector = TelemetryCollector::new(
@@ -117,6 +126,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
             run_mode: RunMode::Debug,
         },
     )
+    .with_drained(drained.clone())
     .with_storage_sources(vec![calibration.clone()]);
     let collector = if components.floats.is_initialized() {
         collector.with_floats(floats.clone())
@@ -141,6 +151,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
             flood,
             levels,
             floats: float_feed,
+            drained,
             temperature: store.subscribe_temperature(),
             cutoff_celsius,
             ph: store.subscribe_ph(),

@@ -27,6 +27,8 @@ import type {
   SetSumpLightRequest,
   StartTopOffRequest,
   SumpLightStatus,
+  StartFullDrainRequest,
+  StartFullFillRequest,
   SystemHealthDto,
   TankTelemetryDto,
   WaterChangePlan,
@@ -88,6 +90,13 @@ export interface DeviceClient {
   startWaterChange: (body: WaterChangePlan) => Promise<void>;
   resumeWaterChange: () => Promise<void>;
   cancelWaterChange: () => Promise<void>;
+  startFullDrain: (body: StartFullDrainRequest) => Promise<void>;
+  resumeFullDrain: () => Promise<void>;
+  cancelFullDrain: () => Promise<void>;
+  clearDrained: () => Promise<void>;
+  startFullFill: (body: StartFullFillRequest) => Promise<void>;
+  resumeFullFill: () => Promise<void>;
+  cancelFullFill: () => Promise<void>;
 }
 
 export const createClient = (transport: Transport): DeviceClient => {
@@ -259,5 +268,36 @@ export const createClient = (transport: Transport): DeviceClient => {
 
     cancelWaterChange: () =>
       request<void>(transport, "/api/water-change", { method: "DELETE" }),
+
+    startFullDrain: (body) =>
+      request<void>(transport, "/api/full-drain", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+
+    resumeFullDrain: () =>
+      request<void>(transport, "/api/full-drain/resume", {
+        method: "POST",
+      }),
+
+    cancelFullDrain: () =>
+      request<void>(transport, "/api/full-drain", { method: "DELETE" }),
+
+    clearDrained: () =>
+      request<void>(transport, "/api/full-drain/state", { method: "DELETE" }),
+
+    startFullFill: (body) =>
+      request<void>(transport, "/api/full-fill", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+
+    resumeFullFill: () =>
+      request<void>(transport, "/api/full-fill/resume", {
+        method: "POST",
+      }),
+
+    cancelFullFill: () =>
+      request<void>(transport, "/api/full-fill", { method: "DELETE" }),
   };
 };

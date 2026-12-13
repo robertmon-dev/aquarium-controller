@@ -11,12 +11,11 @@ use crate::application::floats::FloatFeed;
 use crate::application::supervision::Heartbeat;
 use crate::domain::floats::FloatConditions;
 use crate::domain::reservoir::{
-    decide, ChannelDecision, ReservoirBlocker, ReservoirChannel, ReservoirConditions,
+    decide, BarrelHold, ChannelDecision, ReservoirBlocker, ReservoirChannel, ReservoirConditions,
 };
 use crate::domain::water::{HarnessWatch, WaterLevelSnapshot};
 use crate::ports::outbound::{
-    Clock, LeakSource, LevelSample, ReservoirOutputs, ReservoirStore, TdsSample,
-    WaterChangeActivity,
+    BarrelHoldSource, Clock, LeakSource, LevelSample, ReservoirOutputs, ReservoirStore, TdsSample,
 };
 
 const OFF_ORDER: [ReservoirChannel; 4] = [
@@ -78,7 +77,7 @@ impl<O: ReservoirOutputs, S: ReservoirStore, C: Clock> ReservoirController<O, S,
         snapshot: Option<&WaterLevelSnapshot>,
         tds: Option<TdsSample>,
         leak: Option<bool>,
-        water_change_active: bool,
+        hold: BarrelHold,
         now: Instant,
     ) -> bool {
         let elapsed = self
@@ -93,7 +92,7 @@ impl<O: ReservoirOutputs, S: ReservoirStore, C: Clock> ReservoirController<O, S,
             conditions: levels
                 .map(|levels| ReservoirConditions::from_snapshot(levels, leak).with_floats(floats)),
             leak,
-            water_change_active,
+            hold,
             tds,
             ran: self.possibly_on,
             uncertain: WATER_PATH
@@ -195,7 +194,7 @@ pub async fn reservoir_loop<O, S, C, L, W>(
     mut levels: watch::Receiver<Option<LevelSample>>,
     mut tds: watch::Receiver<Option<TdsSample>>,
     leak: L,
-    water_change: W,
+    hold: W,
     api_changed: Arc<Notify>,
     republish: Arc<Notify>,
     timing: ReservoirTiming,
@@ -205,7 +204,7 @@ pub async fn reservoir_loop<O, S, C, L, W>(
     S: ReservoirStore,
     C: Clock,
     L: LeakSource,
-    W: WaterChangeActivity,
+    W: BarrelHoldSource,
 {
     let mut latest: Option<LevelSample> = None;
     let mut sample: Option<TdsSample> = None;
@@ -250,19 +249,14 @@ pub async fn reservoir_loop<O, S, C, L, W>(
             .filter(|level| now.saturating_duration_since(level.measured_at) < timing.level_stale)
             .map(|level| &level.levels);
 
-        if controller.tick(
-            fresh,
-            sample,
-            leak.leak(),
-            water_change.water_change_active(),
-            now,
-        ) || api_wake
-        {
+        if controller.tick(fresh, sample, leak.leak(), hold.barrel_hold(), now) || api_wake {
             republish.notify_one();
         }
     }
 }
 
+#[cfg(test)]
+mod granted_tests;
 #[cfg(test)]
 mod loop_tests;
 #[cfg(test)]

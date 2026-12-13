@@ -92,6 +92,7 @@ pub struct Fill {
     pulses: [u32; 2],
     empty_ms: u64,
     last_tds: Option<f32>,
+    held: bool,
 }
 
 const fn seconds(ms: u64) -> u32 {
@@ -118,6 +119,17 @@ impl Fill {
             pulses: [0; 2],
             empty_ms: 0,
             last_tds: None,
+            held: false,
+        }
+    }
+
+    pub fn hold(&mut self) {
+        self.held = true;
+    }
+
+    pub fn release(&mut self, empty: bool) {
+        if std::mem::take(&mut self.held) && empty {
+            *self = Self::start(self.trigger, self.started_at, self.plan);
         }
     }
 

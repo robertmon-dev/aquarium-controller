@@ -58,6 +58,8 @@ fn level_conditions_treat_faulty_sensors_as_dangerous() {
             refill_stop_implausible: false,
             sump_high: false,
             high_unconfirmed: true,
+            tank_overflow_confirmed: false,
+            sump_full_confirmed: false,
         }
     );
 }

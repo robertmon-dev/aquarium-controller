@@ -16,6 +16,12 @@ impl PumpStore for UnavailablePumpStore {
     fn load(&self, record: PumpRecord) -> Result<Option<Vec<u8>>, RecordError> {
         match record {
             PumpRecord::Checkpoint => Err(RecordError::Unreadable("NVS unavailable")),
+            PumpRecord::Drained => {
+                tracing::error!(
+                    "NVS unavailable, the drained flag cannot be read and is assumed false"
+                );
+                Ok(None)
+            }
             _ => Ok(None),
         }
     }

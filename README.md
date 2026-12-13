@@ -473,7 +473,7 @@ Every success returns the full state. `400` is a bad `duration_s` or a `duty_per
 ## Installation
 
 ### Requirements
-* The Espressif Rust toolchain — `espup` + `. ~/export-esp.sh` (the `esp` channel is pinned in `rust-toolchain.toml`)
+* The Espressif Rust toolchain 1.97.0.0 — `espup install --toolchain-version 1.97.0.0` + `. ~/export-esp.sh` (`rust-toolchain.toml` selects the `esp` channel, `rust_ci.yml` pins the same version). Newer toolchains nest cargo's build script out dirs one level deeper, which breaks the relative partition table path in `sdkconfig.defaults`
 * `ldproxy` and `espflash` (`cargo install ldproxy espflash`)
 * `python3` and `make`
 * An ESP32-S3 with 8 MiB flash and PSRAM, on `/dev/ttyACM0` (override with `PORT=`)
@@ -611,6 +611,7 @@ A single record that cannot be read is handled apart from an unusable partition.
 | `pump_last` | water changes are refused (`423`, `storage_unavailable`) because `min_water_change_gap_h` cannot be checked; top-offs run | the history is merged and newer entries win. If a water change finished before the restart is still waiting to be archived, top-offs are refused too (`503`) until the record reads again |
 | `pump_rt` | pump runtime counts from zero and is not written | once the record reads again, the stored counters plus the time counted meanwhile are written; a channel reset meanwhile stays reset |
 | `flood_alarm` | the flood lockout is latched | — |
+| `pump_drain` | the system counts as drained: see [Full drain and full fill](#full-drain-and-full-fill) | the flag is rewritten until stored |
 
 The pump loop retries an unreadable pump record every 10 s. Settings changes, overrides, operation starts and the scheduled windows retry it at once.
 
@@ -618,7 +619,7 @@ Barrel control is opt-in. Set `components.reservoir`, `water_level`, `tds` and `
 
 ## HTTP API
 
-All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`. `/api/events` additionally accepts `?token=` — a deliberate exception for `EventSource`, which cannot set headers — and that fallback is rejected on every other route. Error bodies are plain text.
+All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`. `/api/events` additionally accepts `?token=` — a deliberate exception for `EventSource`, which cannot set headers — and that fallback is rejected on every other route. Error bodies are plain text, except the `423` of the full drain and fill routes, which is JSON.
 
 The reference for every route, body, status code and refusal is the OpenAPI 3.1 document [`packages/api-client/openapi.json`](packages/api-client/openapi.json), generated from the Rust routes and types. The web app renders it at `/docs` with Swagger UI; with a device configured in Settings, every operation there runs against the controller with its token. After changing a route or a DTO, run `make openapi` and commit the file; `make openapi-check`, part of `make ci`, fails while it is stale.
 
@@ -627,7 +628,7 @@ The reference for every route, body, status code and refusal is the OpenAPI 3.1 
 * **calibration** — `/api/calibration` and `/api/probe`: pH and TDS calibration stored in NVS, and the raw probe voltages it is based on.
 * **lighting** — `/api/lighting/*` and `/api/sump-light`: overrides, the palette, the monthly schedule preview and the sump light.
 * **heaters** — `/api/heaters/*`: status, thermostat settings and overrides.
-* **pumps** — `/api/pumps/*`, `/api/water-change/*` and `/api/flood/alarm`: channels, settings, overrides, top-offs, water changes and the flood lockout.
+* **pumps** — `/api/pumps/*`, `/api/water-change/*`, `/api/full-drain/*`, `/api/full-fill/*` and `/api/flood/alarm`: channels, settings, overrides, top-offs, water changes, the full drain and fill, and the flood lockout.
 * **reservoir** — `/api/reservoir/*`: barrel status, settings, overrides, manual fills and the fill fault.
 * **co2** — `/api/co2/*`: valve status, settings, override, manual lock and pH latch.
 
@@ -651,7 +652,7 @@ Targets range from 15–32 °C and hysteresis from 0.1–2.0 °C. The shared cut
 
 Pump safeguards: a dry `sump_pump` chamber stops the return pump and the UV lamp, which restart once it has been wet for 30 s. The lockout holds through a gap in the readings: after a dry reading the return pump stays off until readings return and the sump has been wet for 30 s. A harness judged unplugged or shorted is a fault with an unknown state, so the lockout does not hold the return pump off during it. Missing water-level data stops the makeup and drain pumps. A wet `main_tank` sensor ends refilling with the result `overflow`, which counts as a success unless the refill is graded `incomplete`.
 
-* **Water-change sequence:** the return pump and the UV lamp stay off while draining and settling (`blocked_by: water_change` on the return pump, `return_off` on the UV), so the drain lowers the tank by `drain_s` × drain flow instead of emptying the return chamber. After `drain_s` of drain-pump time the controller requests OFF. The settling timer starts after a successful OFF command. While the last known drain output is on, delays switching it off count toward drain runtime. While refilling, the makeup pump fills the sump and the return pump moves the water to the tank in batches: it stops when `sump_pump` goes dry and restarts after 30 s wet, until the tank is back at the overflow weir. A resumed water change that was draining or settling keeps the return pump off. Starting either water mover requires a successful OFF command to the other mover in the same control cycle, and the drain also requires a successful OFF command to the return pump.
+* **Water-change sequence:** the return pump and the UV lamp stay off while draining and settling (`blocked_by: water_change` on the return pump, `return_off` on the UV), so no water is moved up while the drain pump, which sits in the sump, draws from it. Only the water above the overflow weir runs down from the tank, so a water change can take no more than the sump holds above `sump_pump` (set `sump_buffer_l`). After `drain_s` of drain-pump time the controller requests OFF. The settling timer starts after a successful OFF command. While the last known drain output is on, delays switching it off count toward drain runtime. While refilling, the makeup pump fills the sump and the return pump moves the water to the tank in batches: it stops when `sump_pump` goes dry and restarts after 30 s wet, until the tank is back at the overflow weir. A resumed water change that was draining or settling keeps the return pump off. Starting either water mover requires a successful OFF command to the other mover in the same control cycle, and the drain also requires a successful OFF command to the return pump.
 * **Doubtful readings:** missing level readings, an empty or faulty `sump_reserve`, an overflow reported only by faulty sensors, and a contradicted `sump_return_level` stop the pumps concerned at once but end the running operation only after 30 s without a break (`aborted`, `reservoir_empty`, `overflow`, `aborted`). The operation carries on if the readings recover sooner. Missing readings count in every phase, the others only while refilling. A healthy wet overflow or stop sensor still ends the refill at once.
 * **Refill-stop sensor:** `refill_stop_sensor` (`sump_return_level`, `sump_mechanical`, `sump_biological` or `null`, default `sump_return_level`) names the sump sensor that marks a full sump. While it is wet, or faulty, the makeup pump is blocked (`sump_full`), a refill ends with the result `sump_full` (a success, like `overflow`, unless graded `incomplete`), and a top-off does not start (`423`). A `sump_return_level` that contradicts a dry `sump_pump` (see sensor plausibility) is not trusted either way: it blocks starts and resumes (`levels_unavailable`) and aborts an active refill that stays contradicted for 30 s. A water-change refill ends on `sump_full` only after the makeup pump has run in that phase: the sump starts the refill flooded by the water that drained back while the return pump was off, so the refill waits until the return pump has lowered the return chamber, and the next `sump_full` ends it. In a `PATCH`, leaving the field out keeps it and `null` clears it. Settings stored without the field load with the default. A stored `null` stays cleared.
 * **Reservoir ready:** a water change, scheduled or over the API, starts only while `reservoir_ready` is wet and not faulty (`423`, `blocked_by: reservoir_low` on a skipped window). A top-off needs only `sump_reserve`, and resuming an interrupted water change does not check `reservoir_ready`. `reservoir_full` has no control effect and is reported in telemetry only.
@@ -695,6 +696,33 @@ A snapshot covers `system_mode`, `system_health` (uptime, RSSI, free heap and `m
 
 The same contract is available to TypeScript clients as `packages/api-client`,
 generated from these Rust types — see [The HTTP contract](#the-http-contract).
+
+### Full drain and full fill
+
+Two API-only operations take the whole system down and bring it back. They have no schedule.
+
+```bash
+curl -X POST http://192.168.1.50/api/full-drain \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"confirm":"drain_all"}'
+
+curl -X POST http://192.168.1.50/api/full-fill \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"confirm":"fill_all"}'
+```
+
+> **A full drain must be attended.** The drain pump sits in the sump and the tank does not drain into it by itself: you run a hose from the tank to the sump. The controller cannot stop that hose. Whenever the drain is over or interrupted (it ends, is cancelled or aborted, a flood alarm, a power cut) pull the hose out, or the tank empties into the sump and over its rim. Leave it in during the normal pauses, and keep its flow below the drain pump's but high enough that the pauses stay under 4 h in total.
+
+* **Settings:** `system_volume_l` (1–10000 L or `null`, the whole system) is needed by both. A drain also needs `flow_lph.drain`; a fill needs `reservoir_ready_l` and `flow_lph.makeup`. Without them the start is refused (`400`).
+* **Draining:** the return pump and the UV lamp stay off. After the sump has read dry (or the sump minimum float tripped) for 30 s the drain pump stops and waits. It starts again once the sensor has stayed wet for 2 min, or at once on a wet sump flood sensor or a tripped sump maximum float. A sump that stays dry for 15 min ends the drain as `emptied`.
+* **Drain limits:** more than 1.5 × `system_volume_l` / `flow_lph.drain` of drain-pump time, or 4 h of waiting in total, ends as `drain_timeout`.
+* **Drained state:** set when a full drain **starts** and kept in NVS (`pump_drain`; an unreadable record counts as drained). While it is set the heaters are off (`system_drained`), the CO2 valve is closed, pH reads `unavailable`, pH and TDS calibration is refused (`423`), the return pump and the UV lamp are off, and top-offs and water changes are refused. Debug mode and manual overrides do not lift it. The pump relays are held off from boot. It is cleared by a completed full fill, or by `DELETE /api/full-drain/state` after a refill by hand.
+* **Hardware limit:** the return pump and the UV lamp sit on NC contacts, so they are energised while the ESP32 is unpowered or has not booted yet. Only the sump minimum float cuts them then.
+* **Filling:** starts from the drained state, or with `"force": true` while the sump is low, which sets the drained state. Each batch pumps the barrel into the sump while the return pump moves the water up. When the barrel runs empty, the makeup pump stops and the barrel controller is allowed to refill it to `target_tds_ppm`, whatever `auto_fill` says.
+* **Fill ending:** a wet main tank sensor (`overflow`) or the refill-stop sensor after the makeup pump ran (`sump_full`) ends it as a success and clears the drained state. If by then the makeup pump has delivered less than half of `system_volume_l` (run time × `flow_lph.makeup`), for example with a dead return pump, it ends as `incomplete` and the system stays drained: check the tank, and if it really is full use `DELETE /api/full-drain/state`. A fill restarted after a failure can end this way too.
+* **Fill limits:** at most `ceil(system_volume_l / reservoir_ready_l) + 2` batches, a time limit per batch and 4 h for one barrel refill. Running out ends as `refill_timeout`. Lost level readings, a lost TDS probe, a failed barrel fill or an unavailable watchdog end it as `aborted`. A failed or cancelled fill leaves the system drained.
+* **Barrel hold:** during a water change, a top-off or a full drain the barrel controller opens no inlet (a full drain also stops the mixer). A barrel fill it interrupts is not counted as a fault.
+* **Status:** `/api/pumps` reports `system_drained`, `operation.phase`, `operation.batch`, `operation.planned_batches`, `last_full_drain` and `last_full_fill`. A blocked start or resume answers `423` with `{"blocked_by":...,"reason":...}`. `DELETE` cancels; `POST /api/full-drain/resume` and `/api/full-fill/resume` continue an operation suspended by a restart.
 
 ### CO2 control
 

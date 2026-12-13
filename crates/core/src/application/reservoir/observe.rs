@@ -6,8 +6,8 @@ use super::service::ReservoirService;
 use super::state::State;
 use super::storage::load_valid_settings;
 use crate::domain::reservoir::{
-    admit, DecisionInput, Fill, FillFault, FillInput, FillPhase, FillResult, FillStep, FillTrigger,
-    Inlet, ReservoirChannel, ReservoirConditions, SkipReason,
+    admit, BarrelHold, DecisionInput, Fill, FillFault, FillInput, FillPhase, FillResult, FillStep,
+    FillTrigger, Inlet, ReservoirChannel, ReservoirConditions, SkipReason,
 };
 use crate::ports::outbound::{Clock, ReservoirStore, TdsSample};
 
@@ -15,7 +15,7 @@ use crate::ports::outbound::{Clock, ReservoirStore, TdsSample};
 pub struct Observation {
     pub conditions: Option<ReservoirConditions>,
     pub leak: Option<bool>,
-    pub water_change_active: bool,
+    pub hold: BarrelHold,
     pub tds: Option<TdsSample>,
     pub ran: [bool; 4],
     pub uncertain: bool,
@@ -30,7 +30,7 @@ impl Observation {
         Self {
             conditions,
             leak: conditions.and_then(|conditions| conditions.leak),
-            water_change_active: false,
+            hold: BarrelHold::None,
             tds: None,
             ran: [false; 4],
             uncertain: false,
@@ -61,10 +61,12 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         state.conditions = observation.conditions;
         state.leak = observation.leak;
         state.outputs_uncertain = observation.uncertain;
-        changed |= std::mem::replace(
-            &mut state.water_change_active,
-            observation.water_change_active,
-        ) != observation.water_change_active;
+        let previous = std::mem::replace(&mut state.hold, observation.hold);
+        changed |= previous != observation.hold;
+        if observation.hold == BarrelHold::Granted && previous != BarrelHold::Granted {
+            state.grant_fill_due = state.fill.is_none();
+            state.batch_ready = false;
+        }
         if observation.tds.is_some() {
             state.tds = observation.tds;
         }
@@ -120,7 +122,7 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
         epoch: Option<u64>,
     ) -> bool {
         let just_started = std::mem::take(&mut state.just_started);
-        let elapsed_ms = if just_started {
+        let elapsed_ms = if just_started || state.hold.holds_inlets() {
             0
         } else {
             observation.elapsed.as_millis() as u64
@@ -130,13 +132,20 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
             FillStep::Finished(FillResult::Leak)
         } else {
             match admit(&state.decision_input(observation.ro_valve_open_ms)) {
-                Ok(conditions) if healthy => fill.advance(FillInput {
-                    conditions,
-                    elapsed_ms,
-                    delivered: Inlet::ALL.map(|inlet| observation.ran[inlet.valve().index()]),
-                    mixed: observation.ran[ReservoirChannel::Mixer.index()],
-                    tds: state.mixed_tds(observation.now, self.timing.tds_stale),
-                }),
+                Ok(conditions) if healthy => {
+                    if state.hold.holds_inlets() {
+                        fill.hold();
+                    } else {
+                        fill.release(conditions.empty);
+                    }
+                    fill.advance(FillInput {
+                        conditions,
+                        elapsed_ms,
+                        delivered: Inlet::ALL.map(|inlet| observation.ran[inlet.valve().index()]),
+                        mixed: observation.ran[ReservoirChannel::Mixer.index()],
+                        tds: state.mixed_tds(observation.now, self.timing.tds_stale),
+                    })
+                }
                 _ => FillStep::Finished(FillResult::Blocked),
             }
         };
@@ -166,6 +175,9 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
             self.raise(state, FillFault::Leak, epoch);
             return true;
         }
+        if state.hold == BarrelHold::Granted {
+            return self.begin_granted(state, epoch);
+        }
         if !state.settings.auto_fill || !state.debounce.due(state.settings.refill_debounce_s) {
             return false;
         }
@@ -178,6 +190,19 @@ impl<S: ReservoirStore, C: Clock> ReservoirService<S, C> {
                     state.skip(SkipReason::Storage, epoch)
                 }
             },
+        }
+    }
+
+    fn begin_granted(&self, state: &mut State, epoch: Option<u64>) -> bool {
+        if !state.grant_fill_due || admit(&state.decision_input(0)).is_err() {
+            return false;
+        }
+        match self.begin(state, FillTrigger::Auto, epoch) {
+            Ok(()) => {
+                state.grant_fill_due = false;
+                true
+            }
+            Err(_) => state.skip(SkipReason::Storage, epoch),
         }
     }
 }

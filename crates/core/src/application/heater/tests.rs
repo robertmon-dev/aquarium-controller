@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::adapters::outbound::memory::VolatileHeaterStore;
+use crate::application::drained::DrainedFeed;
 use crate::application::floats::FloatFeed;
 use crate::application::supervision::BeatProbe;
 use crate::domain::floats::{FloatRole, FloatSnapshot};
@@ -1220,4 +1221,75 @@ async fn a_tripped_sump_float_keeps_the_sump_heater_off() {
     assert!(!outputs.pin(HeaterId::Sump));
     assert!(outputs.pin(HeaterId::Tank));
     assert_eq!(service.status().sump.fault, Some(HeaterFault::LowWater));
+}
+
+#[tokio::test(start_paused = true)]
+async fn drained_forces_both_heaters_off() {
+    let drained = DrainedFeed::default();
+    let outputs = FakeOutputs::default();
+    let service = shared_service();
+    let mut controller =
+        HeaterController::new(outputs.clone(), Arc::clone(&service)).with_drained(drained.clone());
+    let cold = snapshot(Some(20.0), Some(20.0));
+
+    controller.tick(Some(&cold));
+    assert!(outputs.pin(HeaterId::Tank));
+    assert!(outputs.pin(HeaterId::Sump));
+
+    drained.set(true);
+    controller.tick(Some(&cold));
+
+    for id in HeaterId::ALL {
+        assert!(!outputs.pin(id));
+        let status = service.status().get(id);
+        assert!(!status.active);
+        assert_eq!(status.fault, Some(HeaterFault::SystemDrained));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn manual_on_override_stays_off_while_drained() {
+    let drained = DrainedFeed::default();
+    drained.set(true);
+    let outputs = FakeOutputs::default();
+    let service = shared_service();
+    service
+        .set_override(HeaterId::Tank, OverrideState::On, Some(1200))
+        .unwrap();
+    service
+        .set_override(HeaterId::Sump, OverrideState::On, Some(600))
+        .unwrap();
+    let mut controller =
+        HeaterController::new(outputs.clone(), Arc::clone(&service)).with_drained(drained);
+
+    controller.tick(Some(&snapshot(Some(20.0), Some(20.0))));
+
+    for id in HeaterId::ALL {
+        assert!(!outputs.pin(id));
+        let status = service.status().get(id);
+        assert_eq!(status.mode, HeaterMode::ManualOn);
+        assert_eq!(status.fault, Some(HeaterFault::SystemDrained));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn heater_resumes_after_drained_cleared() {
+    let drained = DrainedFeed::default();
+    drained.set(true);
+    let outputs = FakeOutputs::default();
+    let service = shared_service();
+    let mut controller =
+        HeaterController::new(outputs.clone(), Arc::clone(&service)).with_drained(drained.clone());
+    let cold = snapshot(Some(20.0), Some(20.0));
+
+    controller.tick(Some(&cold));
+    assert!(!outputs.pin(HeaterId::Tank));
+
+    drained.set(false);
+    controller.tick(Some(&cold));
+
+    for id in HeaterId::ALL {
+        assert!(outputs.pin(id));
+        assert_eq!(service.status().get(id).fault, None);
+    }
 }

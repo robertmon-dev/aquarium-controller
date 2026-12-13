@@ -11,6 +11,7 @@ use crate::domain::pump::{OperationState, Supervision};
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub enum Co2Reason {
     ManualLock,
+    SystemDrained,
     PhLow,
     Leak,
     SnapshotStale,
@@ -30,6 +31,7 @@ impl Co2Reason {
     pub const fn name(self) -> &'static str {
         match self {
             Self::ManualLock => "manual_lock",
+            Self::SystemDrained => "system_drained",
             Self::PhLow => "ph_low",
             Self::Leak => "leak",
             Self::SnapshotStale => "snapshot_stale",
@@ -60,6 +62,7 @@ pub struct Co2Conditions {
     pub leak: bool,
     pub flood_known: bool,
     pub snapshot_fresh: bool,
+    pub system_drained: bool,
 }
 
 impl Co2Conditions {
@@ -75,6 +78,7 @@ impl Co2Conditions {
         leak: false,
         flood_known: false,
         snapshot_fresh: false,
+        system_drained: true,
     };
 
     pub fn from_snapshot(
@@ -99,6 +103,7 @@ impl Co2Conditions {
                 || snapshot.flood.probes.is_some_and(|probes| probes.wet()),
             flood_known: snapshot.flood.probes.is_some(),
             snapshot_fresh,
+            system_drained: false,
         }
     }
 }
@@ -128,6 +133,7 @@ pub fn blocker(lockout: &Co2Lockout, conditions: &Co2Conditions) -> Option<Co2Re
 
     [
         (lockout.manual_lock, Co2Reason::ManualLock),
+        (conditions.system_drained, Co2Reason::SystemDrained),
         (lockout.ph_latch.is_some(), Co2Reason::PhLow),
         (conditions.leak, Co2Reason::Leak),
         (!conditions.snapshot_fresh, Co2Reason::SnapshotStale),

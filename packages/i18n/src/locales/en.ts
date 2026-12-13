@@ -398,6 +398,7 @@ export const en = {
     },
     reasons: {
       manual_lock: "locked by hand",
+      system_drained: "system drained",
       ph_low: "pH below the floor",
       leak: "leak",
       snapshot_stale: "telemetry is stale",
@@ -549,6 +550,7 @@ export const en = {
       float_sump_max: "sump max float tripped",
       float_reservoir_min: "reservoir min float tripped",
       float_reservoir_max: "reservoir max float tripped",
+      system_drained: "system drained",
     },
   },
 

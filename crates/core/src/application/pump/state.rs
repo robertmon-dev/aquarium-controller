@@ -1,6 +1,7 @@
 use tokio::time::Instant;
 
 use super::schedule::Schedule;
+use crate::application::drained::DrainedFeed;
 use crate::domain::floats::FloatConditions;
 use crate::domain::pump::{
     litres, Blocker, ChannelFault, ChannelMode, ChannelStatus, ChannelsStatus, Checkpoint,
@@ -8,6 +9,7 @@ use crate::domain::pump::{
     OperationResult, OperationState, OperationStatus, Phase, PumpId, PumpSettings, RuntimeCounters,
     SkippedWindow, StoredOverride, Supervision,
 };
+use crate::domain::reservoir::{BarrelBatch, BarrelHold};
 use crate::domain::water::{WaterLevelRole, WaterLevelSnapshot};
 use crate::ports::inbound::StartError;
 
@@ -63,6 +65,7 @@ pub(super) struct Pending {
     pub(super) overrides: bool,
     pub(super) override_retry: bool,
     pub(super) hold: bool,
+    pub(super) drained: bool,
     pub(super) events: Vec<OperationEvent>,
 }
 
@@ -122,12 +125,41 @@ pub(super) struct State {
     pub(super) pending_finish: Option<PendingFinish>,
     pub(super) water_change_ended: Option<(Instant, OperationResult)>,
     pub(super) return_held_after_drain: bool,
+    pub(super) system_drained: bool,
+    pub(super) drained_feed: DrainedFeed,
     pub(super) supervision: Supervision,
     pub(super) checkpoint_failed: bool,
     pub(super) started_before_boot: [Option<u64>; 2],
+    pub(super) barrel: BarrelBatch,
 }
 
 impl State {
+    pub(super) fn barrel_hold(&self) -> BarrelHold {
+        let (operation, running) = match &self.activity {
+            Activity::Idle => return BarrelHold::None,
+            Activity::Running(operation) => (operation, true),
+            Activity::Suspended(operation) => (operation, false),
+            Activity::Resuming(checkpoint) => (&checkpoint.operation, false),
+        };
+        match operation.plan.kind {
+            OperationKind::FullDrain => BarrelHold::FullDrain,
+            OperationKind::FullFill
+                if running
+                    && operation.phase == Phase::BarrelFilling
+                    && self.outputs[PumpId::Makeup.index()]
+                        .is_some_and(|output| !output.on && output.fault.is_none()) =>
+            {
+                BarrelHold::Granted
+            }
+            _ => BarrelHold::WaterOperation,
+        }
+    }
+
+    pub(super) fn set_system_drained(&mut self, drained: bool) {
+        self.system_drained = drained;
+        self.drained_feed.set(drained);
+    }
+
     pub(super) fn fresh(settings: PumpSettings, flood_latched: bool) -> Self {
         Self {
             flood: crate::domain::flood::FloodStatus {
@@ -160,9 +192,12 @@ impl State {
             pending_finish: None,
             water_change_ended: None,
             return_held_after_drain: false,
+            system_drained: false,
+            drained_feed: DrainedFeed::default(),
             supervision: Supervision::Off,
             checkpoint_failed: false,
             started_before_boot: [None; 2],
+            barrel: BarrelBatch::Waiting,
         }
     }
 
@@ -256,13 +291,17 @@ impl State {
         };
 
         let flows = self.settings.flow_lph;
-        let drain_ran_s = operation.ran_s(Phase::Draining);
-        let refill_ran_s = operation.ran_s(Phase::Refilling);
+        let drain_ran_s = operation.drain_ran_s();
+        let refill_ran_s = operation.refill_ran_s();
+        let full_fill = operation.plan.kind == OperationKind::FullFill;
 
         OperationStatus {
             kind: Some(operation.plan.kind),
             state,
-            phase_remaining_s: matches!(self.activity, Activity::Running(_))
+            phase: Some(operation.phase),
+            batch: full_fill.then_some(operation.batch),
+            planned_batches: full_fill.then_some(operation.planned_batches),
+            phase_remaining_s: (!full_fill && matches!(self.activity, Activity::Running(_)))
                 .then(|| operation.remaining_s()),
             drain_ran_s,
             settle_ran_s: operation.ran_s(Phase::Settling),
@@ -287,6 +326,9 @@ impl State {
     ) -> Result<(), StartError> {
         if self.flood.latched {
             return Err(StartError::Blocked(Blocker::Leak));
+        }
+        if self.drained_blocks(plan.kind) {
+            return Err(StartError::Blocked(Blocker::SystemDrained));
         }
         match (&self.activity, plan.kind) {
             (Activity::Idle, _) => {}
@@ -325,7 +367,11 @@ impl State {
             }
         }
 
-        if plan.kind == OperationKind::WaterChange && levels.tank_overflow {
+        if matches!(
+            plan.kind,
+            OperationKind::WaterChange | OperationKind::FullDrain | OperationKind::FullFill
+        ) && levels.tank_overflow
+        {
             return Err(StartError::Blocked(Blocker::TankOverflow));
         }
 
@@ -346,6 +392,10 @@ impl State {
         }
 
         Ok(())
+    }
+
+    pub(super) fn drained_blocks(&self, kind: OperationKind) -> bool {
+        self.system_drained && matches!(kind, OperationKind::TopOff | OperationKind::WaterChange)
     }
 
     fn water_change_too_recent(&self, epoch: Option<u64>) -> bool {

@@ -254,6 +254,28 @@ where
             "/api/water-change/resume",
             post(handlers::pumps::resume_water_change::<P>),
         )
+        .route(
+            "/api/full-drain",
+            post(handlers::pumps::start_full_drain::<P>)
+                .delete(handlers::pumps::cancel_full_drain::<P>),
+        )
+        .route(
+            "/api/full-drain/resume",
+            post(handlers::pumps::resume_full_drain::<P>),
+        )
+        .route(
+            "/api/full-drain/state",
+            delete(handlers::pumps::clear_drained::<P>),
+        )
+        .route(
+            "/api/full-fill",
+            post(handlers::pumps::start_full_fill::<P>)
+                .delete(handlers::pumps::cancel_full_fill::<P>),
+        )
+        .route(
+            "/api/full-fill/resume",
+            post(handlers::pumps::resume_full_fill::<P>),
+        )
         .route("/api/heaters", get(handlers::heaters::status::<H>))
         .route("/api/pumps", get(handlers::pumps::status::<P>))
         .route("/api/reservoir", get(handlers::reservoir::status::<R>))

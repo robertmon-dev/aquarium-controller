@@ -64,7 +64,7 @@ fn a_leak_stops_everything_and_its_fault_clears_only_when_dry() {
 fn a_manual_start_reports_the_first_refusal_in_order() {
     let mut rig = Rig::new(TARGETED);
     rig.levels = barrel(&FULL);
-    rig.water_change = true;
+    rig.hold = BarrelHold::WaterOperation;
     rig.tick();
     assert_eq!(
         rig.start_fill(),
@@ -78,7 +78,7 @@ fn a_manual_start_reports_the_first_refusal_in_order() {
         Err(FillStartError::Blocked(ReservoirBlocker::WaterChange))
     );
 
-    rig.water_change = false;
+    rig.hold = BarrelHold::None;
     rig.tick();
     assert_eq!(
         rig.start_fill(),

@@ -19,6 +19,7 @@ const SPEC_EXAMPLE: &str = r#"{
 fn every_reason_is_named_like_its_json() {
     let expected = [
         (Co2Reason::ManualLock, "manual_lock"),
+        (Co2Reason::SystemDrained, "system_drained"),
         (Co2Reason::PhLow, "ph_low"),
         (Co2Reason::Leak, "leak"),
         (Co2Reason::SnapshotStale, "snapshot_stale"),

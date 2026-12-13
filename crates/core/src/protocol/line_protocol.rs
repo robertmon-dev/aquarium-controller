@@ -307,6 +307,8 @@ fn kind_name(kind: OperationKind) -> &'static str {
     match kind {
         OperationKind::TopOff => "top_off",
         OperationKind::WaterChange => "water_change",
+        OperationKind::FullDrain => "full_drain",
+        OperationKind::FullFill => "full_fill",
     }
 }
 
@@ -321,6 +323,7 @@ fn result_name(result: OperationResult) -> &'static str {
         OperationResult::RefillTimeout => "refill_timeout",
         OperationResult::DrainTimeout => "drain_timeout",
         OperationResult::Incomplete => "incomplete",
+        OperationResult::Emptied => "emptied",
     }
 }
 

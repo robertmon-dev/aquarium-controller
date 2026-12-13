@@ -182,6 +182,7 @@ pub enum HeaterFault {
     Unavailable,
     OutputError,
     LowWater,
+    SystemDrained,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

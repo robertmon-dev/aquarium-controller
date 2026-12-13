@@ -457,6 +457,7 @@ fn the_pump_state_is_its_own_measurement() {
         invalidation_pending: false,
         supervision: Supervision::Active,
         refill_pending: true,
+        system_drained: false,
     };
 
     let encoded = encode(&dto).expect("encodes");

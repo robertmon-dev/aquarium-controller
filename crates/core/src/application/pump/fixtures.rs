@@ -7,6 +7,7 @@ use tokio::time::Instant;
 
 use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::floats::FloatFeed;
+use crate::application::pump::bench::FakeBarrel;
 use crate::application::pump::{PumpController, PumpService, PumpTiming};
 use crate::domain::cron::CivilTime;
 use crate::domain::floats::{FloatRole, FloatSnapshot};
@@ -29,6 +30,8 @@ pub(super) const HEALTHY: LevelConditions = LevelConditions {
     refill_stop_implausible: false,
     sump_high: false,
     high_unconfirmed: false,
+    tank_overflow_confirmed: false,
+    sump_full_confirmed: false,
 };
 
 pub(super) const PLAN: WaterChangePlan = WaterChangePlan {
@@ -237,6 +240,13 @@ impl Rig {
             clock,
             now: Instant::now(),
         }
+    }
+
+    pub(super) fn with_barrel(mut self, barrel: Arc<FakeBarrel>) -> Self {
+        self.controller =
+            PumpController::new(self.outputs.clone(), Arc::clone(&self.service), timing())
+                .with_barrel(barrel);
+        self
     }
 
     pub(super) fn tick(&mut self, levels: Option<&WaterLevelSnapshot>) -> bool {

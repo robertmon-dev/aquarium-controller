@@ -319,6 +319,9 @@ describe("createClient calibration", () => {
     operation: {
       kind: "water_change",
       state: "refilling",
+      phase: "refilling",
+      batch: null,
+      planned_batches: null,
       phase_remaining_s: 40,
       drain_ran_s: 60,
       settle_ran_s: 30,
@@ -337,6 +340,9 @@ describe("createClient calibration", () => {
       resumed: false,
       finished_at: 1700000900,
     },
+    last_full_drain: null,
+    last_full_fill: null,
+    system_drained: false,
     last_skipped: {
       kind: "top_off",
       index: 0,
@@ -363,6 +369,7 @@ describe("createClient calibration", () => {
     min_water_change_gap_h: 12,
     reservoir_ready_l: null,
     sump_buffer_l: null,
+    system_volume_l: 900,
   };
 
   const noPatch = {
@@ -372,6 +379,50 @@ describe("createClient calibration", () => {
     resume_window_s: null,
     min_water_change_gap_h: null,
   };
+
+  it("accepts the status of a running full fill", async () => {
+    const filling = {
+      ...pumpsStatus,
+      operation: {
+        ...pumpsStatus.operation,
+        kind: "full_fill",
+        phase: "barrel_filling",
+        batch: 3,
+        planned_batches: 10,
+        phase_remaining_s: null,
+      },
+      last_full_drain: {
+        ...pumpsStatus.last_water_change,
+        kind: "full_drain",
+        result: "emptied",
+      },
+      system_drained: true,
+    };
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(filling));
+    const client = createClient({ device, fetchImpl });
+
+    await expect(client.pumps()).resolves.toEqual(filling);
+  });
+
+  it("sends the confirmation of a full drain and fill", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 202 }));
+    const client = createClient({ device, fetchImpl });
+
+    await client.startFullDrain({ confirm: "drain_all" });
+    await client.startFullFill({ confirm: "fill_all", force: true });
+
+    expect(
+      fetchImpl.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)]),
+    ).toEqual([
+      ["http://10.0.0.2:80/api/full-drain", { confirm: "drain_all" }],
+      [
+        "http://10.0.0.2:80/api/full-fill",
+        { confirm: "fill_all", force: true },
+      ],
+    ]);
+  });
 
   it("accepts a well-formed pump status and settings", async () => {
     const fetchImpl = vi

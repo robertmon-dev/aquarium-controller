@@ -1,6 +1,9 @@
 use utoipa::ToSchema;
 
-use crate::adapters::inbound::http::handlers::pumps::{SetPumpOverrideRequest, StartTopOffRequest};
+use crate::adapters::inbound::http::handlers::pumps::{
+    BlockedResponse, SetPumpOverrideRequest, StartFullDrainRequest, StartFullFillRequest,
+    StartTopOffRequest,
+};
 use crate::domain::pump::{
     ChannelStatus, PumpId, PumpSettings, PumpSettingsPatch, PumpsStatus, WaterChangePlan,
 };
@@ -187,3 +190,105 @@ pub(super) fn cancel_water_change() {}
     )
 )]
 pub(super) fn reset_flood_alarm() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/full-drain",
+    tag = "pumps",
+    summary = "Drain the whole system",
+    description = "Needs `confirm` set to `drain_all`, `system_volume_l` and `flow_lph.drain`. Sets `system_drained`, which holds until a full fill completes or the state is cleared.",
+    request_body = StartFullDrainRequest,
+    responses(
+        (status = 202, description = "Accepted"),
+        (status = 400, description = "A missing confirmation or missing settings", content_type = "text/plain", body = String),
+        (status = 409, description = "Another pump operation is running", content_type = "text/plain", body = String),
+        (status = 423, description = "Blocked; the body names the blocker", body = BlockedResponse),
+        (status = 503, description = "The operation could not be recorded", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn start_full_drain() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/full-drain/resume",
+    tag = "pumps",
+    summary = "Resume a suspended full drain",
+    responses(
+        (status = 202, description = "Accepted"),
+        (status = 409, description = "Another pump operation is running, or none is suspended", content_type = "text/plain", body = String),
+        (status = 423, description = "Blocked; the body names the blocker", body = BlockedResponse),
+        (status = 503, description = "The operation could not be recorded", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn resume_full_drain() {}
+
+#[utoipa::path(
+    delete,
+    path = "/api/full-drain",
+    tag = "pumps",
+    summary = "Cancel the full drain",
+    description = "The system stays drained.",
+    responses(
+        (status = 204, description = "Cancelled"),
+        (status = 503, description = "Cancelled, but not recorded; the controller keeps retrying", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn cancel_full_drain() {}
+
+#[utoipa::path(
+    delete,
+    path = "/api/full-drain/state",
+    tag = "pumps",
+    summary = "Clear the drained state",
+    description = "For a system refilled by hand. Lifts no other blocker.",
+    responses(
+        (status = 204, description = "Cleared"),
+        (status = 409, description = "A pump operation is active", content_type = "text/plain", body = String),
+        (status = 503, description = "The state could not be cleared", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn clear_drained() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/full-fill",
+    tag = "pumps",
+    summary = "Refill the whole system in batches",
+    description = "Needs `confirm` set to `fill_all`, `system_volume_l`, `reservoir_ready_l` and `flow_lph.makeup`. Valid from the drained state, or with `force` while the sump is low.",
+    request_body = StartFullFillRequest,
+    responses(
+        (status = 202, description = "Accepted"),
+        (status = 400, description = "A missing confirmation, missing settings or a system that is not drained", content_type = "text/plain", body = String),
+        (status = 409, description = "Another pump operation is running", content_type = "text/plain", body = String),
+        (status = 423, description = "Blocked; the body names the blocker", body = BlockedResponse),
+        (status = 503, description = "The operation could not be recorded", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn start_full_fill() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/full-fill/resume",
+    tag = "pumps",
+    summary = "Resume a suspended full fill",
+    responses(
+        (status = 202, description = "Accepted"),
+        (status = 409, description = "Another pump operation is running, or none is suspended", content_type = "text/plain", body = String),
+        (status = 423, description = "Blocked; the body names the blocker", body = BlockedResponse),
+        (status = 503, description = "The operation could not be recorded", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn resume_full_fill() {}
+
+#[utoipa::path(
+    delete,
+    path = "/api/full-fill",
+    tag = "pumps",
+    summary = "Cancel the full fill",
+    description = "The system stays drained.",
+    responses(
+        (status = 204, description = "Cancelled"),
+        (status = 503, description = "Cancelled, but not recorded; the controller keeps retrying", content_type = "text/plain", body = String)
+    )
+)]
+pub(super) fn cancel_full_fill() {}

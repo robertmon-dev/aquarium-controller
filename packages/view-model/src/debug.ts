@@ -82,6 +82,7 @@ const BLOCKER_SET: Record<DebugBlocker, true> = {
   float_sump_max: true,
   float_reservoir_min: true,
   float_reservoir_max: true,
+  system_drained: true,
 };
 
 const RGBW_SET: Record<RgbwId, true> = {

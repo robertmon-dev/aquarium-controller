@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -8,8 +8,11 @@ use crate::adapters::outbound::memory::VolatilePumpStore;
 use crate::application::pump::fixtures::*;
 use crate::application::pump::{PumpController, PumpService};
 use crate::domain::pump::{PumpId, PumpSettings};
+use crate::domain::reservoir::BarrelBatch;
 use crate::domain::water::WaterLevelSnapshot;
-use crate::ports::outbound::{PumpOutputs, PumpRecord, PumpStore, RecordError};
+use crate::ports::outbound::{
+    BarrelOffConfirmation, PumpOutputs, PumpRecord, PumpStore, RecordError,
+};
 
 #[derive(Default)]
 pub(super) struct FlakyStore {
@@ -113,6 +116,27 @@ impl PumpOutputs for StickyOutputs {
     }
 }
 
+#[derive(Default)]
+pub(super) struct FakeBarrel {
+    pub(super) inlets_on: AtomicBool,
+    pub(super) mixer_on: AtomicBool,
+    pub(super) batch: Mutex<BarrelBatch>,
+}
+
+impl BarrelOffConfirmation for FakeBarrel {
+    fn inlets_confirmed_off(&self) -> bool {
+        !self.inlets_on.load(Ordering::Relaxed)
+    }
+
+    fn mixer_confirmed_off(&self) -> bool {
+        !self.mixer_on.load(Ordering::Relaxed)
+    }
+
+    fn batch(&self) -> BarrelBatch {
+        *self.batch.lock().unwrap()
+    }
+}
+
 pub(super) type FlakyService = PumpService<Arc<FlakyStore>, Arc<TestClock>>;
 
 pub(super) struct Bench {
@@ -147,6 +171,13 @@ impl Bench {
 
     pub(super) fn new() -> Self {
         Self::on(Arc::default(), TestClock::synced(EPOCH))
+    }
+
+    pub(super) fn with_barrel(mut self, barrel: Arc<FakeBarrel>) -> Self {
+        self.controller =
+            PumpController::new(self.outputs.clone(), Arc::clone(&self.service), timing())
+                .with_barrel(barrel);
+        self
     }
 
     pub(super) fn reboot(&self) -> Self {
