@@ -39,7 +39,6 @@ mod hw {
     }
 
     impl<'d> I2cChannel<'d> {
-        // The STOP commits the one-hot selection. Keep the guard through the device transfer.
         fn select(&self) -> Result<MutexGuard<'_, I2cDriver<'d>>, EspError> {
             let mut bus = self.driver.lock().unwrap_or_else(|e| e.into_inner());
             bus.write(PCA9548_ADDRESS, &[self.mask], Self::timeout())?;
