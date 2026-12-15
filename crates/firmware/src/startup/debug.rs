@@ -83,14 +83,13 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     let store = Arc::new(InMemoryTelemetryStore::new());
 
     let SensorBuses {
-        i2c,
-        _level_bus,
+        mux,
         levels,
         level_loop,
         floats,
         float_loop,
         float_feed,
-    } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
+    } = sensors::buses(board.i2c, &heartbeats)?;
     let drained = Pumps::load(
         Pumps::open_store(nvs_partition.clone()),
         false,
@@ -101,7 +100,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     .service
     .drained_feed();
     let calibration = sensors::calibration(nvs_partition, drained.clone())?;
-    let analog = i2c.and_then(sensors::analog);
+    let analog = mux.as_ref().and_then(sensors::analog);
 
     let collector = TelemetryCollector::new(
         TelemetrySources {

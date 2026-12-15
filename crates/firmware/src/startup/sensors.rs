@@ -23,14 +23,14 @@ use tracing::info;
 use aquarium_controller::adapters::outbound::ds18b20::Ds18b20Adapter;
 use aquarium_controller::adapters::outbound::floats::FloatAdapter;
 use aquarium_controller::adapters::outbound::i2c::ads1115::AnalogFrontEnd;
-use aquarium_controller::adapters::outbound::i2c::shared::SharedI2c;
+use aquarium_controller::adapters::outbound::i2c::shared::Pca9548;
 use aquarium_controller::adapters::outbound::nvs_calibration::NvsCalibration;
 use aquarium_controller::adapters::outbound::temperature::TemperatureSource;
 use aquarium_controller::adapters::outbound::xkc_y25::Xkc25Adapter;
 
 use super::supervision::Heartbeats;
 use crate::board::{
-    analog_front_end, float_expander, level_expander, I2cBus, LevelBus, TemperaturePin, FLOAT_PINS,
+    analog_front_end, float_expander, level_expander, I2cBus, TemperaturePin, FLOAT_PINS,
     LEVEL_SENSOR_PINS,
 };
 use crate::SETTINGS;
@@ -55,12 +55,12 @@ pub(super) fn temperature(pin: TemperaturePin) -> anyhow::Result<TemperatureSour
     })
 }
 
-pub(super) fn analog(bus: SharedI2c<'static>) -> Option<AnalogFrontEnd<'static>> {
+pub(super) fn analog(mux: &Pca9548<'static>) -> Option<AnalogFrontEnd<'static>> {
     let components = &SETTINGS.components;
 
     if components.ph.is_initialized() || components.tds.is_initialized() {
         let front_end = analog_front_end(
-            bus,
+            mux,
             SETTINGS
                 .sensors
                 .analog
@@ -86,8 +86,7 @@ pub(super) fn analog(bus: SharedI2c<'static>) -> Option<AnalogFrontEnd<'static>>
 }
 
 pub(super) struct SensorBuses<L, F> {
-    pub i2c: Option<SharedI2c<'static>>,
-    pub _level_bus: Option<SharedI2c<'static>>,
+    pub mux: Option<Pca9548<'static>>,
     pub levels: Arc<InMemoryWaterLevelStore>,
     pub level_loop: Option<L>,
     pub floats: Arc<InMemoryFloatStore>,
@@ -97,29 +96,24 @@ pub(super) struct SensorBuses<L, F> {
 
 pub(super) fn buses(
     i2c: I2cBus,
-    level_bus: LevelBus,
     heartbeats: &Heartbeats,
 ) -> anyhow::Result<SensorBuses<impl Future<Output = ()>, impl Future<Output = ()>>> {
     let components = &SETTINGS.components;
     let needs_i2c = components.ph.is_initialized()
         || components.tds.is_initialized()
-        || components.floats.is_initialized();
-    let i2c = needs_i2c.then(|| i2c.open()).transpose()?;
-    let level_bus = components
-        .water_level
-        .is_initialized()
-        .then(|| level_bus.open())
-        .transpose()?;
+        || components.floats.is_initialized()
+        || components.water_level.is_initialized();
+    let mux = needs_i2c.then(|| i2c.open()).transpose()?;
 
     let level_store = Arc::new(InMemoryWaterLevelStore::new());
     let level_loop = levels(
-        level_bus.as_ref(),
+        mux.as_ref(),
         Arc::clone(&level_store),
         heartbeats.heartbeat(LoopName::Levels),
     );
     let float_store = Arc::new(InMemoryFloatStore::new());
     let float_loop = floats(
-        i2c.as_ref(),
+        mux.as_ref(),
         Arc::clone(&float_store),
         heartbeats.heartbeat(LoopName::Floats),
     );
@@ -130,8 +124,7 @@ pub(super) fn buses(
     };
 
     Ok(SensorBuses {
-        i2c,
-        _level_bus: level_bus,
+        mux,
         levels: level_store,
         level_loop,
         floats: float_store,
@@ -141,14 +134,14 @@ pub(super) fn buses(
 }
 
 fn levels(
-    i2c: Option<&SharedI2c<'static>>,
+    mux: Option<&Pca9548<'static>>,
     levels: Arc<InMemoryWaterLevelStore>,
     heartbeat: Heartbeat,
 ) -> Option<impl Future<Output = ()>> {
     let components = &SETTINGS.components;
-    let bus = i2c.filter(|_| components.water_level.is_initialized())?;
+    let mux = mux.filter(|_| components.water_level.is_initialized())?;
     let mut sampler = WaterLevelSampler::new(
-        Xkc25Adapter::new(level_expander(bus.clone()), LEVEL_SENSOR_PINS),
+        Xkc25Adapter::new(level_expander(mux), LEVEL_SENSOR_PINS),
         levels,
         SETTINGS.sensors.level.polarity,
         SETTINGS.sensors.level.filter,
@@ -166,15 +159,15 @@ fn levels(
 }
 
 fn floats(
-    i2c: Option<&SharedI2c<'static>>,
+    mux: Option<&Pca9548<'static>>,
     floats: Arc<InMemoryFloatStore>,
     heartbeat: Heartbeat,
 ) -> Option<impl Future<Output = ()>> {
     let components = &SETTINGS.components;
-    let bus = i2c.filter(|_| components.floats.is_initialized())?;
+    let mux = mux.filter(|_| components.floats.is_initialized())?;
     let settings = &SETTINGS.sensors.floats;
     let mut sampler = FloatSampler::new(
-        FloatAdapter::new(float_expander(bus.clone()), FLOAT_PINS),
+        FloatAdapter::new(float_expander(mux), FLOAT_PINS),
         floats,
         settings.polarity,
         settings.filter,

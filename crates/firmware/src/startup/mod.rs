@@ -105,14 +105,13 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         sump_light.task(board.sump_light, heartbeats.heartbeat(LoopName::SumpLight))?;
 
     let SensorBuses {
-        i2c,
-        _level_bus,
+        mux,
         levels,
         level_loop,
         floats,
         float_loop,
         float_feed,
-    } = sensors::buses(board.i2c, board.level_i2c, &heartbeats)?;
+    } = sensors::buses(board.i2c, &heartbeats)?;
 
     let calibration = sensors::calibration(nvs_partition.clone(), pumps.service.drained_feed())?;
     let heaters = Heaters::load(nvs_partition.clone())?;
@@ -164,7 +163,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         reservoir.service.change_signal(),
         heartbeats.heartbeat(LoopName::Flood),
     );
-    let analog = i2c.and_then(sensors::analog);
+    let analog = mux.as_ref().and_then(sensors::analog);
     let collector = if components.telemetry.is_initialized() {
         Some(
             TelemetryCollector::new(
