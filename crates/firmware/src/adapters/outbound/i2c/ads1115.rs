@@ -16,7 +16,7 @@ mod hw {
     use aquarium_core::protocol::ph::PhError;
     use aquarium_core::protocol::tds::TdsError;
 
-    use super::super::shared::SharedI2c;
+    use super::super::shared::I2cChannel;
 
     const CONFIG_OS_IDLE: u16 = 0x8000;
 
@@ -24,14 +24,14 @@ mod hw {
     const READY_POLL_MIN_INTERVAL: Duration = Duration::from_micros(100);
 
     pub struct Ads1115Bus<'d> {
-        i2c: SharedI2c<'d>,
+        i2c: I2cChannel<'d>,
         address: u8,
         gain: Gain,
         rate: DataRate,
     }
 
     impl<'d> Ads1115Bus<'d> {
-        pub fn new(i2c: SharedI2c<'d>, address: u8, gain: Gain, rate: DataRate) -> Self {
+        pub fn new(i2c: I2cChannel<'d>, address: u8, gain: Gain, rate: DataRate) -> Self {
             Self {
                 i2c,
                 address,

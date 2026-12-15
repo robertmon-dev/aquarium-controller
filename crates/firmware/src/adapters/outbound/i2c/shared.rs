@@ -1,9 +1,9 @@
 #[cfg(target_os = "espidf")]
-pub use hw::SharedI2c;
+pub use hw::{I2cChannel, Pca9548};
 
 #[cfg(target_os = "espidf")]
 mod hw {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, MutexGuard};
 
     use esp_idf_hal::delay::TickType;
     use esp_idf_hal::i2c::I2cDriver;
@@ -11,16 +11,38 @@ mod hw {
 
     const TRANSACTION_TIMEOUT_MS: u64 = 100;
 
-    #[derive(Clone)]
-    pub struct SharedI2c<'d> {
+    const PCA9548_ADDRESS: u8 = 0x70;
+
+    pub struct Pca9548<'d> {
         driver: Arc<Mutex<I2cDriver<'d>>>,
     }
 
-    impl<'d> SharedI2c<'d> {
+    impl<'d> Pca9548<'d> {
         pub fn new(driver: I2cDriver<'d>) -> Self {
             Self {
                 driver: Arc::new(Mutex::new(driver)),
             }
+        }
+
+        pub fn channel<const N: u8>(&self) -> I2cChannel<'d> {
+            const { assert!(N < 8) };
+            I2cChannel {
+                driver: Arc::clone(&self.driver),
+                mask: 1 << N,
+            }
+        }
+    }
+
+    pub struct I2cChannel<'d> {
+        driver: Arc<Mutex<I2cDriver<'d>>>,
+        mask: u8,
+    }
+
+    impl<'d> I2cChannel<'d> {
+        fn select(&self) -> Result<MutexGuard<'_, I2cDriver<'d>>, EspError> {
+            let mut bus = self.driver.lock().unwrap_or_else(|e| e.into_inner());
+            bus.write(PCA9548_ADDRESS, &[self.mask], Self::timeout())?;
+            Ok(bus)
         }
 
         const fn timeout() -> TickType_t {
@@ -28,8 +50,7 @@ mod hw {
         }
 
         pub fn write(&self, address: u8, bytes: &[u8]) -> Result<(), EspError> {
-            let mut bus = self.driver.lock().unwrap_or_else(|e| e.into_inner());
-            bus.write(address, bytes, Self::timeout())
+            self.select()?.write(address, bytes, Self::timeout())
         }
 
         pub fn write_read(
@@ -38,8 +59,8 @@ mod hw {
             write: &[u8],
             read: &mut [u8],
         ) -> Result<(), EspError> {
-            let mut bus = self.driver.lock().unwrap_or_else(|e| e.into_inner());
-            bus.write_read(address, write, read, Self::timeout())
+            self.select()?
+                .write_read(address, write, read, Self::timeout())
         }
     }
 }
