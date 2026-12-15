@@ -27,8 +27,8 @@ pub async fn ssr_probe(outputs: &mut SsrOutputs<'_>) -> anyhow::Result<()> {
 }
 
 pub async fn adc_probe(bus: I2cBus) -> anyhow::Result<()> {
-    let mux = bus.open()?;
-    let mut front_end = analog_front_end(&mux, Some(Channel::A1), Some(Channel::A0));
+    let bus = bus.open()?;
+    let mut front_end = analog_front_end(&bus, Some(Channel::A1), Some(Channel::A0));
     let mut ticker = tokio::time::interval(PROBE_INTERVAL);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
 

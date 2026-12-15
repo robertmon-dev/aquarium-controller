@@ -130,6 +130,7 @@ pub struct HttpSettings {
 
 #[derive(Debug)]
 pub struct SensorSettings {
+    pub pca9548_enabled: bool,
     pub read_interval: Duration,
     pub tank_rom: RomAddress,
     pub sump_rom: RomAddress,
@@ -232,6 +233,7 @@ impl Settings {
                 cors_origin: "*",
             },
             sensors: SensorSettings {
+                pca9548_enabled: false,
                 read_interval: Duration::from_secs(2),
                 tank_rom: [0x28, 0x50, 0x31, 0x83, 0x7C, 0x25, 0x0B, 0x62],
                 sump_rom: [0x28, 0x9D, 0x32, 0x08, 0x7D, 0x25, 0x0B, 0x1F],

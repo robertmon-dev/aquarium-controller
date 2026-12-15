@@ -1,5 +1,5 @@
 #[cfg(target_os = "espidf")]
-pub use hw::{I2cChannel, Pca9548};
+pub use hw::{I2cChannel, SharedI2cBus};
 
 #[cfg(target_os = "espidf")]
 mod hw {
@@ -13,13 +13,15 @@ mod hw {
 
     const PCA9548_ADDRESS: u8 = 0x70;
 
-    pub struct Pca9548<'d> {
+    pub struct SharedI2cBus<'d> {
+        pca9548_enabled: bool,
         driver: Arc<Mutex<I2cDriver<'d>>>,
     }
 
-    impl<'d> Pca9548<'d> {
-        pub fn new(driver: I2cDriver<'d>) -> Self {
+    impl<'d> SharedI2cBus<'d> {
+        pub fn new(driver: I2cDriver<'d>, pca9548_enabled: bool) -> Self {
             Self {
+                pca9548_enabled,
                 driver: Arc::new(Mutex::new(driver)),
             }
         }
@@ -28,20 +30,22 @@ mod hw {
             const { assert!(N < 8) };
             I2cChannel {
                 driver: Arc::clone(&self.driver),
-                mask: 1 << N,
+                pca9548_mask: self.pca9548_enabled.then_some(1 << N),
             }
         }
     }
 
     pub struct I2cChannel<'d> {
         driver: Arc<Mutex<I2cDriver<'d>>>,
-        mask: u8,
+        pca9548_mask: Option<u8>,
     }
 
     impl<'d> I2cChannel<'d> {
         fn select(&self) -> Result<MutexGuard<'_, I2cDriver<'d>>, EspError> {
             let mut bus = self.driver.lock().unwrap_or_else(|e| e.into_inner());
-            bus.write(PCA9548_ADDRESS, &[self.mask], Self::timeout())?;
+            if let Some(mask) = self.pca9548_mask {
+                bus.write(PCA9548_ADDRESS, &[mask], Self::timeout())?;
+            }
             Ok(bus)
         }
 

@@ -105,7 +105,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         sump_light.task(board.sump_light, heartbeats.heartbeat(LoopName::SumpLight))?;
 
     let SensorBuses {
-        mux,
+        bus,
         levels,
         level_loop,
         floats,
@@ -163,7 +163,7 @@ pub(super) async fn run(board: Board) -> anyhow::Result<()> {
         reservoir.service.change_signal(),
         heartbeats.heartbeat(LoopName::Flood),
     );
-    let analog = mux.as_ref().and_then(sensors::analog);
+    let analog = bus.as_ref().and_then(sensors::analog);
     let collector = if components.telemetry.is_initialized() {
         Some(
             TelemetryCollector::new(
