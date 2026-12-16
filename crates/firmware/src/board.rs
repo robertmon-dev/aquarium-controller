@@ -2,7 +2,7 @@ use anyhow::Context;
 use aquarium_controller::adapters::outbound::ds18b20::OneWireBus;
 use aquarium_controller::adapters::outbound::i2c::ads1115::{Ads1115Bus, AnalogFrontEnd};
 use aquarium_controller::adapters::outbound::i2c::mcp23017::Mcp23017Registers;
-use aquarium_controller::adapters::outbound::i2c::shared::Pca9548;
+use aquarium_controller::adapters::outbound::i2c::shared::SharedI2cBus;
 use aquarium_controller::adapters::outbound::lighting::RgbwOutputs;
 use aquarium_controller::adapters::outbound::pwm::{self, LedcBank};
 use aquarium_controller::adapters::outbound::relay::{
@@ -207,19 +207,19 @@ impl TemperaturePin {
 pub struct I2cBus(I2C0<'static>, Gpio8<'static>, Gpio9<'static>);
 
 impl I2cBus {
-    pub fn open(self) -> anyhow::Result<Pca9548<'static>> {
+    pub fn open(self) -> anyhow::Result<SharedI2cBus<'static>> {
         let Self(i2c, sda, scl) = self;
         let config = I2cConfig::new().baudrate(I2C_BAUDRATE_KHZ.kHz().into());
 
         let driver =
             I2cDriver::new(i2c, sda, scl, &config).context("Failed to initialize the I2C bus")?;
 
-        Ok(Pca9548::new(driver))
+        Ok(SharedI2cBus::new(driver, SETTINGS.sensors.pca9548_enabled))
     }
 }
 
 pub fn analog_front_end(
-    mux: &Pca9548<'static>,
+    bus: &SharedI2cBus<'static>,
     ph_channel: Option<Channel>,
     tds_channel: Option<Channel>,
 ) -> AnalogFrontEnd<'static> {
@@ -227,7 +227,7 @@ pub fn analog_front_end(
 
     AnalogFrontEnd::new(
         Ads1115Bus::new(
-            mux.channel::<0>(),
+            bus.channel::<0>(),
             analog.address,
             analog.gain,
             analog.data_rate,
@@ -238,9 +238,9 @@ pub fn analog_front_end(
     )
 }
 
-pub fn level_expander(mux: &Pca9548<'static>) -> Expander<Mcp23017Registers<'static>> {
+pub fn level_expander(bus: &SharedI2cBus<'static>) -> Expander<Mcp23017Registers<'static>> {
     Expander::new(
-        Mcp23017Registers::new(mux.channel::<2>(), MCP23017_ADDRESS),
+        Mcp23017Registers::new(bus.channel::<2>(), MCP23017_ADDRESS),
         EXPANDER,
         EXPANDER_RETRY_MIN,
         EXPANDER_RETRY_MAX,
@@ -248,9 +248,9 @@ pub fn level_expander(mux: &Pca9548<'static>) -> Expander<Mcp23017Registers<'sta
     )
 }
 
-pub fn float_expander(mux: &Pca9548<'static>) -> Expander<Mcp23017Registers<'static>> {
+pub fn float_expander(bus: &SharedI2cBus<'static>) -> Expander<Mcp23017Registers<'static>> {
     Expander::new(
-        Mcp23017Registers::new(mux.channel::<1>(), SETTINGS.sensors.floats.address),
+        Mcp23017Registers::new(bus.channel::<1>(), SETTINGS.sensors.floats.address),
         EXPANDER,
         EXPANDER_RETRY_MIN,
         EXPANDER_RETRY_MAX,

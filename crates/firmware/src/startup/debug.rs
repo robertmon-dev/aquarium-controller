@@ -83,7 +83,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     let store = Arc::new(InMemoryTelemetryStore::new());
 
     let SensorBuses {
-        mux,
+        bus,
         levels,
         level_loop,
         floats,
@@ -100,7 +100,7 @@ pub(crate) async fn run(board: Board) -> anyhow::Result<()> {
     .service
     .drained_feed();
     let calibration = sensors::calibration(nvs_partition, drained.clone())?;
-    let analog = mux.as_ref().and_then(sensors::analog);
+    let analog = bus.as_ref().and_then(sensors::analog);
 
     let collector = TelemetryCollector::new(
         TelemetrySources {

@@ -29,29 +29,29 @@ Notes:
 
 ### I2C bus
 
-Connect ESP32-S3 `GPIO8` (SDA) and `GPIO9` (SCL) to the upstream port of the Adafruit PCA9548 STEMMA QT multiplexer. Supply V+ from 3V3, share ground, set Vlogic to V+ and leave address jumpers A0–A2 open for `0x70`. I2C0 runs at 100 kHz to accommodate the external level sensor cable. The three downstream devices keep their existing addresses.
+By default, the ADS1115 and both MCP23017 expanders share I2C0 at 100 kHz. Wire all SDA pins to ESP32-S3 `GPIO8`, all SCL pins to `GPIO9`, and connect the module grounds. Pull SDA and SCL up to 3V3. For the external box, route SDA and SCL each twisted with ground and away from pump and heater wiring.
 
-| STEMMA QT port | Device | I2C address |
+| Device | I2C address | Port when using the optional PCA9548 |
 |---|---|---|
-| 0 | ADS1115 for pH and TDS | `0x48` |
-| 1 | MCP23017 for float contacts (A0 high) | `0x21` |
-| 2 | MCP23017 for water levels in the external box (A0–A2 low) | `0x20` |
+| ADS1115 for pH and TDS | `0x48` | 0 |
+| MCP23017 for float contacts (A0 high, A1–A2 low) | `0x21` | 1 |
+| MCP23017 for water levels in the external box (A0–A2 low) | `0x20` | 2 |
 
-The PCA9548 board has pull-ups on its upstream SDA and SCL. Each populated output needs its own pull-ups to 3V3, either on the sensor module or on the branch. For the external box, route SDA and SCL each twisted with ground and away from pump and heater wiring. [Adafruit pinout and pull-up details](https://learn.adafruit.com/adafruit-pca9548-8-channel-stemma-qt-qwiic-i2c-multiplexer/pinouts)
+To use the Adafruit PCA9548, set `sensors.pca9548_enabled` to `true` in `crates/firmware/src/settings.rs` and rebuild. Connect GPIO8/GPIO9 to its upstream SDA/SCL, supply V+ from 3V3, share ground, set Vlogic to V+ and leave address jumpers A0–A2 open for `0x70`. Use the downstream ports listed above. The board provides upstream pull-ups. Each populated output needs pull-ups to 3V3 on the module or branch. [Adafruit pinout and pull-up details](https://learn.adafruit.com/adafruit-pca9548-8-channel-stemma-qt-qwiic-i2c-multiplexer/pinouts)
 
-The firmware opens I2C0 when any of `ph`, `tds`, `floats` or `water_level` is initialized. Before each device transfer it selects one port under the same bus lock. Each bus operation has a 100 ms timeout. A selected branch holding SDA or SCL low can block all three devices until the line is released or the mux is reset.
+The firmware opens I2C0 when any of `ph`, `tds`, `floats` or `water_level` is initialized. Each bus operation has a 100 ms timeout. With the PCA9548 enabled, channel selection and the device transfer share one bus lock. A selected branch holding SDA or SCL low can block all three devices until the line is released or the mux is reset.
 
 ### ADS1115 analog front-end
 
 Both analog probes read through one ADS1115, a 16-bit ADC on I2C. The ESP32-S3 internal ADC is not used for them: it is noisier and non-linear, and a single external converter keeps both channels on the same reference.
 
 ```text
-PCA9548 port 0                         ADS1115 module (address 0x48)
+ESP32-S3 (shared I2C bus)              ADS1115 module (address 0x48)
 
 3V3 ─────────────────────────────────  VDD
 GND ─────────────────────────────────  GND
-SD0 ─────────────────────────────────  SDA
-SC0 ─────────────────────────────────  SCL
+GPIO8 ───────────────────────────────  SDA
+GPIO9 ───────────────────────────────  SCL
                                        ADDR   (module pull-down -> 0x48)
                                        ALRT   (unused, comparator disabled)
 
@@ -241,7 +241,7 @@ The firmware samples the contacts every 100 ms. Either alarm stops return, UV, m
 
 ### XKC-Y25 water-level sensors
 
-Eight non-contact sensors read the water through the glass. Their outputs go to an MCP23017 GPIO expander on port 2 of the [I2C multiplexer](#i2c-bus); they share only the supply.
+Eight non-contact sensors read the water through the glass. Their outputs go to an MCP23017 GPIO expander at `0x20` on the [I2C bus](#i2c-bus); they share only the supply.
 
 ```text
 MCP23017 (0x20)                        XKC-Y25 (×8)                  Mounted at
@@ -274,7 +274,7 @@ Notes:
 
 ### Float switches
 
-Four float switches (sump minimum, sump maximum, reservoir minimum, reservoir maximum) cut loads through Relpol relays on their own, without the ESP32. Four more relays, one per float, only report the float to a second MCP23017 (`0x21`) on port 1 of the PCA9548. Every coil and float runs on 24 V DC with a flyback diode. A powered coil is the good state and loads hang on the `11`–`14` (normally open) contact, so a broken wire or lost 24 V cuts them.
+Four float switches (sump minimum, sump maximum, reservoir minimum, reservoir maximum) cut loads through Relpol relays on their own, without the ESP32. Four more relays, one per float, only report the float to a second MCP23017 (`0x21`) on the [I2C bus](#i2c-bus). Every coil and float runs on 24 V DC with a flyback diode. A powered coil is the good state and loads hang on the `11`–`14` (normally open) contact, so a broken wire or lost 24 V cuts them.
 
 | Relay | Float | Switches |
 |---|---|---|
@@ -352,8 +352,8 @@ Notes:
 | Peripheral | Pin(s) | Mode |
 |---|---|---|
 | DS18B20 1-Wire bus (tank + sump) | `GPIO4` | open-drain input/output, external 4.7 kΩ pull-up |
-| PCA9548 upstream SDA | `GPIO8` | I2C0 at 100 kHz |
-| PCA9548 upstream SCL | `GPIO9` | I2C0 at 100 kHz |
+| I2C bus SDA | `GPIO8` | I2C0 at 100 kHz |
+| I2C bus SCL | `GPIO9` | I2C0 at 100 kHz |
 | pH electrode (analog front-end) | ADS1115 `A1` | single-ended, PGA ±4.096 V, single-shot 128 SPS |
 | TDS probe (analog front-end) | ADS1115 `A0` | single-ended, PGA ±4.096 V, single-shot 128 SPS |
 | XKC-Y25 — sump mechanical chamber | MCP23017 `GPA0` | input, expander pull-up, active-low |
