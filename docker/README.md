@@ -62,9 +62,17 @@ Iron Vox watches one of two sources:
   every `POLL_INTERVAL_S` (30 s) and reports only missing and restored
   telemetry.
 - With `DEVICE_URL=http://<controller>` it calls `GET /api/telemetry` every
-  `POLL_INTERVAL_S` (10 s) with `API_TOKEN`, stores snapshots and also raises
+  `POLL_INTERVAL_S` (10 s), signed with `DEVICE_READ_TOKEN` (the controller's
+  `API_READ_TOKEN`; Compose maps it from the root `.env`) and decrypting the
+  answer, stores snapshots and also raises
   the alarms below. Give the controller a fixed address, for example with a DHCP
   reservation. InfluxDB history is unaffected.
+
+`make stack-up` refuses to start without `IRON_VOX_TOKEN`, and without
+`API_READ_TOKEN` when `DEVICE_URL` is set; both come from the repo-root `.env`
+or `docker/.env` (`make env-tokens` fills the root `.env`). The Iron Vox image is built
+from the repository root, because it shares the `request-signing` crate with the
+controller.
 
 It raises "telemetry missing" when, for `OUTAGE_AFTER_S` (300 s), the source has
 failed, InfluxDB has held no sample, or every answer has carried the same
@@ -199,13 +207,22 @@ incident whose condition ended while Iron Vox was not running.
 `GET /iron-vox/incidents?limit=50` returns `unread`, `active` (every open
 incident) and `history` (closed, not archived; `limit` defaults to 100, at most
 200). `PATCH /iron-vox/incidents/<id>` with `{"status":"read"}` and
-`POST /iron-vox/incidents/read-all` require the device bearer token.
+`POST /iron-vox/incidents/read-all` need an `AQ1` signature, see below.
 
 Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
-`GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
-Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
-the repo-root `.env`, and when starting Compose directly, pass the same token in
-the environment. A change looks like:
+`GET /iron-vox/push/key`, `GET /iron-vox/auth/clock` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
+Reads are open. Writes (`PATCH`, `POST`, `PUT`, `DELETE`) need an `AQ1`
+signature made with `IRON_VOX_TOKEN`, checked against the clock at
+`GET /iron-vox/auth/clock`: the same scheme as the controller's (signature
+headers, `Content-Digest`, a 30 s window and single-use nonces; see
+[Authentication](../README.md#authentication) in the root README), except that
+the responses are not encrypted. With `IRON_VOX_TOKEN` empty, writes answer
+`503`; Iron Vox no longer reads `API_TOKEN` at all. The web and mobile apps take
+the token in the device settings, as "Iron Vox token", and without it their
+write buttons say it is missing. `make stack-up` reads `IRON_VOX_TOKEN` from
+the repo-root `.env`, and when starting Compose directly, pass it in the
+environment. `make stack-up` also restarts Caddy so that changes to the
+Caddyfile, such as the clock route, take effect. A change looks like:
 
 ```json
 {"kind":"telemetry_missing","channel":"email","enabled":false}
@@ -213,6 +230,10 @@ the environment. A change looks like:
 
 ## Upgrading
 
+- Iron Vox no longer reads `API_TOKEN`. Set `API_READ_TOKEN` (the controller's
+  read key, reaching Iron Vox as `DEVICE_READ_TOKEN`) and a new
+  `IRON_VOX_TOKEN` in the repo-root `.env`, reflash the controller, and enter
+  the Iron Vox token in each app's device settings. Old clients get `401`.
 - Add a `POSTGRES_PASSWORD` to `docker/.env` if it has none
   (`openssl rand -hex 32`).
 - Replace `COMPOSE_PROFILES` with `WORKERS`, listing the same channels, for
