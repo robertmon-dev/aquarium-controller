@@ -125,6 +125,7 @@ pub struct HttpSettings {
     pub max_connections: usize,
     pub sse_keepalive: Duration,
     pub token: Secret<&'static str>,
+    pub read_token: Secret<&'static str>,
     pub cors_origin: &'static str,
 }
 
@@ -230,6 +231,7 @@ impl Settings {
                 max_connections: 4,
                 sse_keepalive: Duration::from_secs(15),
                 token: Secret::new(env!("API_TOKEN")),
+                read_token: Secret::new(env!("API_READ_TOKEN")),
                 cors_origin: "*",
             },
             sensors: SensorSettings {
