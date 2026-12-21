@@ -1,6 +1,18 @@
 export type { ApiPath, DeviceConfig, RgbwId } from "./config";
-export { ApiError } from "./transport";
-export type { ApiErrorKind, FetchImpl, Transport } from "./transport";
+export { ApiError, signedFetch } from "./transport";
+export type {
+  ApiErrorKind,
+  FetchImpl,
+  SignedResponse,
+  Transport,
+} from "./transport";
+export { CLOCK_PATH, clocks, Clocks, type DeviceTime } from "./clock";
+export {
+  openResponse,
+  responseKey,
+  setRandomSource,
+  type RandomBytes,
+} from "./signing";
 export type { DeviceClient, OverridablePump } from "./client";
 export type { DebugClient, DebugSwitchTarget } from "./debug-client";
 export { createDebugClient, switchPath } from "./debug-client";
@@ -72,7 +84,10 @@ export {
   type NotificationPreferenceDto,
   type NotificationPreferenceRow,
 } from "./notification-preferences";
-export { updatePushSubscription, type PushRegistration } from "./push-subscriptions";
+export {
+  updatePushSubscription,
+  type PushRegistration,
+} from "./push-subscriptions";
 export {
   readAllIncidents,
   readIncidents,
