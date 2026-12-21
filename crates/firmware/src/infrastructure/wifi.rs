@@ -53,6 +53,7 @@ impl WifiManager {
                 .try_into()
                 .map_err(|_| WifiError::PasswordTooLong)?,
             auth_method: config.auth_method,
+            pmf_cfg: config.pmf,
             ..Default::default()
         }))?;
 

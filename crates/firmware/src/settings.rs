@@ -9,7 +9,7 @@ use aquarium_core::domain::pump::PumpSettings;
 use aquarium_core::domain::reservoir::ReservoirSettings;
 use aquarium_core::protocol::ads1115::{Channel, DataRate, Gain, DEFAULT_ADDRESS};
 use aquarium_core::secret::Secret;
-use esp_idf_svc::wifi::AuthMethod;
+use esp_idf_svc::wifi::{AuthMethod, PmfConfiguration};
 
 use crate::adapters::outbound::ds18b20::RomAddress;
 use crate::adapters::outbound::influx::InfluxSettings;
@@ -117,6 +117,7 @@ pub struct WifiSettings {
     pub ssid: &'static str,
     pub password: Secret<&'static str>,
     pub auth_method: AuthMethod,
+    pub pmf: PmfConfiguration,
 }
 
 #[derive(Debug)]
@@ -224,7 +225,8 @@ impl Settings {
             wifi: WifiSettings {
                 ssid: env!("WIFI_SSID"),
                 password: Secret::new(env!("WIFI_PASS")),
-                auth_method: AuthMethod::WPA2Personal,
+                auth_method: wifi_security(option_env!("WIFI_AUTH")).0,
+                pmf: wifi_security(option_env!("WIFI_AUTH")).1,
             },
             http: HttpSettings {
                 port: 80,
@@ -341,6 +343,43 @@ impl Settings {
             },
         }
     }
+}
+
+const fn wifi_security(mode: Option<&str>) -> (AuthMethod, PmfConfiguration) {
+    let mode = match mode {
+        Some(mode) => mode,
+        None => "wpa3",
+    };
+    if str_eq(mode, "wpa3") {
+        (
+            AuthMethod::WPA3Personal,
+            PmfConfiguration::Capable { required: true },
+        )
+    } else if str_eq(mode, "wpa2wpa3") {
+        (
+            AuthMethod::WPA2WPA3Personal,
+            PmfConfiguration::Capable { required: false },
+        )
+    } else if str_eq(mode, "wpa2") {
+        (AuthMethod::WPA2Personal, PmfConfiguration::NotCapable)
+    } else {
+        panic!("WIFI_AUTH must be wpa3, wpa2wpa3 or wpa2")
+    }
+}
+
+const fn str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 const fn influx_from_env() -> Option<InfluxSettings> {
