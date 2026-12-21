@@ -25,6 +25,7 @@ env:
   WIFI_SSID: ci-placeholder
   WIFI_PASS: ci-placeholder
   API_TOKEN: ci-placeholder
+  API_READ_TOKEN: ci-read-placeholder
 
 jobs:
   rust-checks:
