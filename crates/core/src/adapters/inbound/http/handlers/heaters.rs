@@ -3,6 +3,7 @@ use picoserve::response::{Json, NoContent, StatusCode};
 use serde::Deserialize;
 
 use crate::adapters::inbound::http::routes::HeaterState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::heater::{
     HeaterId, HeaterSettings, HeaterSettingsPatch, HeaterStatus, HeatersStatus, OverrideState,
 };
@@ -37,7 +38,7 @@ pub async fn settings<H: HeaterControl>(
 
 pub async fn patch_settings<H: HeaterControl>(
     State(HeaterState(heaters)): State<HeaterState<H>>,
-    Json(patch): Json<HeaterSettingsPatch>,
+    SignedJson(patch): SignedJson<HeaterSettingsPatch>,
 ) -> Result<Json<HeaterSettings>, (StatusCode, &'static str)> {
     match heaters.apply_settings(patch) {
         Ok(updated) => {
@@ -58,7 +59,7 @@ pub async fn patch_settings<H: HeaterControl>(
 pub async fn set_override<H: HeaterControl>(
     id: HeaterId,
     State(HeaterState(heaters)): State<HeaterState<H>>,
-    Json(request): Json<SetHeaterOverrideRequest>,
+    SignedJson(request): SignedJson<SetHeaterOverrideRequest>,
 ) -> Result<Json<HeaterStatus>, (StatusCode, &'static str)> {
     match heaters.set_override(id, request.state, request.duration_s) {
         Ok(status) => {

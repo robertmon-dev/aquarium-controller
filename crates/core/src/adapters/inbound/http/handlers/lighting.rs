@@ -3,6 +3,7 @@ use picoserve::response::{Json, NoContent, StatusCode};
 use serde::Deserialize;
 
 use crate::adapters::inbound::http::routes::LightingState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::lighting::{
     LightingOverride, LightingPalette, LightingPalettePatch, LightingSchedule, LightingTarget,
 };
@@ -46,7 +47,7 @@ pub async fn current<L: LightingControl>(
 
 pub async fn set<L: LightingControl>(
     State(LightingState(lighting)): State<LightingState<L>>,
-    Json(request): Json<SetOverrideRequest>,
+    SignedJson(request): SignedJson<SetOverrideRequest>,
 ) -> Result<Json<LightingOverride>, (StatusCode, &'static str)> {
     if let Err(reason) = request.validate() {
         tracing::warn!(reason, "PUT /api/lighting/override rejected");
@@ -100,7 +101,7 @@ pub async fn palette<L: LightingControl>(
 
 pub async fn patch_palette<L: LightingControl>(
     State(LightingState(lighting)): State<LightingState<L>>,
-    Json(patch): Json<LightingPalettePatch>,
+    SignedJson(patch): SignedJson<LightingPalettePatch>,
 ) -> Result<Json<LightingPalette>, (StatusCode, &'static str)> {
     match lighting.apply_palette(patch) {
         Ok(updated) => {

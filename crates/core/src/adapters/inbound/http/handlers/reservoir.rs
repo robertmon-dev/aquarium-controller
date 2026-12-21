@@ -3,6 +3,7 @@ use picoserve::response::{Json, NoContent, StatusCode};
 use serde::Deserialize;
 
 use crate::adapters::inbound::http::routes::ReservoirState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::reservoir::{
     OverrideTarget, ReservoirBlocker, ReservoirChannel, ReservoirSettings, ReservoirSettingsPatch,
     ReservoirStatus,
@@ -43,7 +44,7 @@ pub async fn settings<R: ReservoirControl>(
 
 pub async fn patch_settings<R: ReservoirControl>(
     State(ReservoirState(reservoir)): State<ReservoirState<R>>,
-    Json(patch): Json<ReservoirSettingsPatch>,
+    SignedJson(patch): SignedJson<ReservoirSettingsPatch>,
 ) -> Result<Json<ReservoirSettings>, Rejection> {
     match reservoir.apply_settings(patch) {
         Ok(updated) => {
@@ -64,7 +65,7 @@ pub async fn patch_settings<R: ReservoirControl>(
 pub async fn set_override<R: ReservoirControl>(
     target: OverrideTarget,
     State(ReservoirState(reservoir)): State<ReservoirState<R>>,
-    Json(request): Json<SetReservoirOverrideRequest>,
+    SignedJson(request): SignedJson<SetReservoirOverrideRequest>,
 ) -> Result<Json<ReservoirStatus>, Rejection> {
     tracing::info!(target = target.name(), on = request.on, duration_s = ?request.duration_s, "PUT /api/reservoir/{{target}}/override");
 
