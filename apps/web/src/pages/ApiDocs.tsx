@@ -5,10 +5,10 @@ import { useDevice } from "@/providers/AppProviders";
 
 export function ApiDocs() {
   const t = useT();
-  const { device, loading } = useDevice();
+  const { transport, loading } = useDevice();
 
   if (loading)
     return <ScreenMessage loading>{t("apiDocs.loading")}</ScreenMessage>;
 
-  return <ApiDocsView device={device} />;
+  return <ApiDocsView transport={transport} />;
 }

@@ -1,4 +1,4 @@
-import type { DeviceConfig } from "@aquarium/api-client";
+import type { Transport } from "@aquarium/api-client";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -8,22 +8,22 @@ import { ApiDocs } from "./ApiDocs";
 
 const view = vi.hoisted(() => ({
   broken: false,
-  devices: [] as (DeviceConfig | null)[],
+  transports: [] as (Transport | null)[],
 }));
 
 vi.mock("./SwaggerView", () => ({
-  default: ({ device }: { device: DeviceConfig | null }) => {
+  default: ({ transport }: { transport: Transport | null }) => {
     if (view.broken) throw new Error("chunk failed");
-    view.devices.push(device);
+    view.transports.push(transport);
     return <div data-testid="swagger" />;
   },
 }));
 
-function renderDocs(device: DeviceConfig | null) {
+function renderDocs(transport: Transport | null) {
   render(
     <MemoryRouter>
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
-        <ApiDocs device={device} />
+        <ApiDocs transport={transport} />
       </LocaleProvider>
     </MemoryRouter>,
   );
@@ -31,7 +31,7 @@ function renderDocs(device: DeviceConfig | null) {
 
 beforeEach(() => {
   view.broken = false;
-  view.devices = [];
+  view.transports = [];
 });
 
 afterEach(() => {
@@ -45,16 +45,19 @@ describe("ApiDocs", () => {
     expect(await screen.findByTestId("swagger")).toBeTruthy();
     expect(screen.getByText(/requests are disabled/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "open settings" })).toBeTruthy();
-    expect(view.devices.at(-1)).toBeNull();
+    expect(view.transports.at(-1)).toBeNull();
   });
 
-  it("hands the configured device to swagger ui without the notice", async () => {
-    const device = { host: "10.0.0.2", port: 80, token: "tok" };
-    renderDocs(device);
+  it("hands the configured transport to swagger ui without the notice", async () => {
+    const transport = {
+      device: { host: "10.0.0.2", port: 80, token: "tok" },
+      fetchImpl: vi.fn(),
+    };
+    renderDocs(transport);
 
     await screen.findByTestId("swagger");
     expect(screen.queryByText(/requests are disabled/)).toBeNull();
-    expect(view.devices.at(-1)).toEqual(device);
+    expect(view.transports.at(-1)).toBe(transport);
   });
 
   it("offers a retry when swagger ui fails to load", async () => {
