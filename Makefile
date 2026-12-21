@@ -88,7 +88,8 @@ check-env: ## Verify build-time secrets are present
 env-example: ## Write a .env skeleton with fresh API keys
 	@test ! -f .env || { $(ERR) ".env already exists - refusing to overwrite"; exit 1; }
 	@$(MSG) "Creating .env"
-	@printf 'WIFI_SSID=\nWIFI_PASS=\n# wpa3 (default), wpa2wpa3 for routers in transition mode, wpa2 for routers without WPA3\nWIFI_AUTH=wpa3\nAPI_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\n' \
+	@printf 'WIFI_SSID=\nWIFI_PASS=\n# wpa3 (default), wpa2wpa3 for routers in transition mode, wpa2 for routers without WPA3\nWIFI_AUTH=wpa3\nAPI_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\nIRON_GUARD_TOKEN=%s\n' \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" > .env
@@ -98,7 +99,8 @@ env-example: ## Write a .env skeleton with fresh API keys
 
 .PHONY: token
 token: ## Print a fresh set of API keys
-	@printf 'API_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\n' \
+	@printf 'API_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\nIRON_GUARD_TOKEN=%s\n' \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
 	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
@@ -108,7 +110,7 @@ env-tokens: ## Generate API keys that are missing or empty in .env, keep the res
 	@test -f $(ENV_FILE) || { $(ERR) "$(ENV_FILE) is missing - see make env-example"; exit 1; }
 	@$(MSG) "Filling API keys in $(ENV_FILE)"
 	@[ -z "$$(tail -c 1 $(ENV_FILE))" ] || echo >> $(ENV_FILE)
-	@for name in API_TOKEN API_READ_TOKEN IRON_VOX_TOKEN; do \
+	@for name in API_TOKEN API_READ_TOKEN IRON_VOX_TOKEN IRON_GUARD_TOKEN; do \
 		if grep -qE "^$$name=.+" $(ENV_FILE); then $(SUB) "$$name kept"; continue; fi; \
 		value=$$(head -c 24 /dev/urandom | base64 | tr -d '/+='); \
 		if grep -qE "^$$name=" $(ENV_FILE); then \

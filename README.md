@@ -489,7 +489,7 @@ make flash         # build release, flash the board, attach the serial monitor
 * `make partitions` — dump the partition table ESP-IDF actually generated, to confirm it matches `partitions.csv`
 * `make smoke IP=192.168.1.50` — end-to-end probe of a flashed device (signing, read-only key, telemetry, SSE, lighting override lifecycle, sump light)
 * `make telemetry IP=...` / `make events IP=...` — pretty-print one snapshot, or follow the decrypted SSE stream; both sign through `scripts/device-request.mts`
-* `make token` — print a fresh set of `API_TOKEN`, `API_READ_TOKEN` and `IRON_VOX_TOKEN`
+* `make token` — print a fresh set of `API_TOKEN`, `API_READ_TOKEN`, `IRON_VOX_TOKEN` and `IRON_GUARD_TOKEN` (reserved for Iron Guard, nothing reads it yet)
 * `make env-tokens` — write the keys that are missing or empty in `.env`, keeping the ones already set
 * `make erase` — wipe the whole flash, NVS included
 * `make erase-nvs` — wipe only the NVS partition; the service step when the firmware reports the partition as unusable
