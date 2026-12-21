@@ -1,58 +1,176 @@
+use std::borrow::Cow;
+use std::cell::RefCell;
+
 use picoserve::request::RequestParts;
+use picoserve::response::StatusCode;
+use request_signing::{
+    parse_authorization, parse_digest, response_key, verify, Request, ResponseKey,
+};
 
-const SSE_PATH: &str = "/api/events";
+use crate::adapters::inbound::http::clock::DeviceClock;
+use crate::adapters::inbound::http::context::{Scope, VerifiedRequest};
+use crate::adapters::inbound::http::nonces::{NonceCache, NonceRejection};
 
-#[derive(Debug, Clone, Copy)]
-pub struct TokenCheck {
-    token: &'static str,
+pub const CLOCK_PATH: &str = "/api/auth/clock";
+pub const EVENTS_PATH: &str = "/api/events";
+
+pub enum Verdict {
+    Allowed(VerifiedRequest),
+    Refused(VerifiedRequest, Refusal),
+    Rejected(Rejection),
 }
 
-impl TokenCheck {
-    pub const fn new(token: &'static str) -> Self {
-        Self { token }
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    Forbidden,
+    Busy,
+}
 
-    pub fn is_authorized(&self, parts: &RequestParts<'_>) -> bool {
-        match self.presented_token(parts) {
-            Some(presented) => constant_time_eq(presented.as_bytes(), self.token.as_bytes()),
-            None => false,
+impl Refusal {
+    pub fn status(self) -> StatusCode {
+        match self {
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
-    fn presented_token<'r>(&self, parts: &RequestParts<'r>) -> Option<&'r str> {
-        if let Some(header) = parts.headers().get("Authorization") {
-            return bearer_from_header(header.as_str().ok()?);
+    pub fn body(self) -> &'static str {
+        match self {
+            Self::Forbidden => "this token may only read\n",
+            Self::Busy => "too many requests in flight, retry\n",
         }
+    }
+}
 
-        if parts.path() == SSE_PATH {
-            return token_from_query(parts.query()?.0);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rejection {
+    Unauthorized,
+    Stale,
+}
+
+impl Rejection {
+    pub fn body(self) -> &'static str {
+        match self {
+            Self::Unauthorized => "unauthorized\n",
+            Self::Stale => "stale\n",
         }
-
-        None
     }
 }
 
-fn bearer_from_header(raw: &str) -> Option<&str> {
-    raw.strip_prefix("Bearer ").map(str::trim)
+struct Key {
+    secret: &'static [u8],
+    response: ResponseKey,
+    scope: Scope,
 }
 
-fn token_from_query(query: &str) -> Option<&str> {
-    query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("token="))
+impl Key {
+    fn new(secret: &'static str, scope: Scope) -> Self {
+        Self {
+            secret: secret.as_bytes(),
+            response: response_key(secret.as_bytes()),
+            scope,
+        }
+    }
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
+pub struct Authenticator {
+    keys: [Key; 2],
+    clock: DeviceClock,
+    nonces: RefCell<NonceCache>,
+    fill_random: fn(&mut [u8]),
+}
+
+impl Authenticator {
+    pub fn new(
+        control: &'static str,
+        read: &'static str,
+        clock: DeviceClock,
+        nonces: NonceCache,
+        fill_random: fn(&mut [u8]),
+    ) -> Self {
+        Self {
+            keys: [
+                Key::new(control, Scope::Control),
+                Key::new(read, Scope::Read),
+            ],
+            clock,
+            nonces: RefCell::new(nonces),
+            fill_random,
+        }
     }
 
-    let mut diff = 0_u8;
-    for (x, y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
+    pub fn check(&self, parts: &RequestParts<'_>) -> Verdict {
+        let header = |name: &str| {
+            parts
+                .headers()
+                .get(name)
+                .and_then(|value| value.as_str().ok())
+        };
+        let path = parts.path().encoded();
+        let target: Cow<'_, str> = match parts.query() {
+            Some(query) => Cow::Owned(format!("{path}?{}", query.0)),
+            None => Cow::Borrowed(path),
+        };
+        self.decide(
+            parts.method(),
+            &target,
+            header("Authorization"),
+            header("Content-Digest"),
+        )
     }
 
-    diff == 0
+    pub fn decide(
+        &self,
+        method: &str,
+        target: &str,
+        authorization: Option<&str>,
+        content_digest: Option<&str>,
+    ) -> Verdict {
+        let (Some(auth), Some(digest)) = (
+            authorization.and_then(parse_authorization),
+            content_digest.and_then(parse_digest),
+        ) else {
+            return Verdict::Rejected(Rejection::Unauthorized);
+        };
+        let request = Request {
+            method,
+            target,
+            boot: auth.boot,
+            ts: auth.ts,
+            nonce: auth.nonce,
+            digest,
+        };
+        let Some(key) = self
+            .keys
+            .iter()
+            .find(|key| verify(key.secret, &request, &auth.sig))
+        else {
+            return Verdict::Rejected(Rejection::Unauthorized);
+        };
+        if !self.clock.is_fresh(&auth.boot, auth.ts) {
+            return Verdict::Rejected(Rejection::Stale);
+        }
+        let verified = VerifiedRequest {
+            scope: key.scope,
+            nonce: auth.nonce,
+            digest,
+            response_key: key.response,
+            fill_random: self.fill_random,
+        };
+        match self
+            .nonces
+            .borrow_mut()
+            .insert(&auth.nonce, self.clock.now())
+        {
+            Ok(()) => {}
+            Err(NonceRejection::Replayed) => return Verdict::Rejected(Rejection::Unauthorized),
+            Err(NonceRejection::Full) => return Verdict::Refused(verified, Refusal::Busy),
+        }
+        if key.scope == Scope::Read && method != "GET" {
+            return Verdict::Refused(verified, Refusal::Forbidden);
+        }
+        Verdict::Allowed(verified)
+    }
 }
 
 #[cfg(test)]

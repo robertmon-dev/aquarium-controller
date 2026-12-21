@@ -1,74 +1,155 @@
-use super::{bearer_from_header, constant_time_eq, token_from_query};
+use request_signing::{digest, format_authorization, format_digest, sign, Authorization, Request};
 
-#[test]
-fn equal_slices_match() {
-    assert!(constant_time_eq(b"s3cret", b"s3cret"));
+use super::*;
+use crate::adapters::inbound::http::clock::DeviceClock;
+use crate::adapters::inbound::http::nonces::{NonceCache, BYTES, CAPACITY};
+
+const CONTROL: &str = "control-key";
+const READ: &str = "read-key";
+const BOOT: [u8; 8] = [9; 8];
+const TARGET: &str = "/api/telemetry";
+
+fn authenticator() -> Authenticator {
+    Authenticator::new(
+        CONTROL,
+        READ,
+        DeviceClock::new(BOOT),
+        NonceCache::new(vec![0; BYTES].into_boxed_slice()),
+        |out| out.fill(7),
+    )
+}
+
+fn decide(
+    auth: &Authenticator,
+    key: &str,
+    method: &str,
+    boot: [u8; 8],
+    ts: u32,
+    nonce: u8,
+) -> Verdict {
+    let request = Request {
+        method,
+        target: TARGET,
+        boot,
+        ts,
+        nonce: [nonce; 16],
+        digest: digest(b""),
+    };
+    let header = format_authorization(&Authorization {
+        boot,
+        ts,
+        nonce: request.nonce,
+        sig: sign(key.as_bytes(), &request),
+    });
+    auth.decide(
+        method,
+        TARGET,
+        Some(&header),
+        Some(&format_digest(&request.digest)),
+    )
 }
 
 #[test]
-fn different_slices_do_not_match() {
-    assert!(!constant_time_eq(b"s3cret", b"s3crdt"));
+fn the_control_key_may_write() {
+    let verdict = decide(&authenticator(), CONTROL, "PUT", BOOT, 0, 1);
+    assert!(matches!(verdict, Verdict::Allowed(v) if v.scope == Scope::Control));
 }
 
 #[test]
-fn differing_lengths_do_not_match() {
-    assert!(!constant_time_eq(b"s3cret", b"s3cre"));
-    assert!(!constant_time_eq(b"", b"s3cret"));
+fn the_read_key_may_read() {
+    let verdict = decide(&authenticator(), READ, "GET", BOOT, 0, 1);
+    assert!(matches!(verdict, Verdict::Allowed(v) if v.scope == Scope::Read));
 }
 
 #[test]
-fn empty_slices_match() {
-    assert!(constant_time_eq(b"", b""));
+fn the_read_key_may_not_write() {
+    let verdict = decide(&authenticator(), READ, "PUT", BOOT, 0, 1);
+    assert!(matches!(verdict, Verdict::Refused(_, Refusal::Forbidden)));
 }
 
 #[test]
-fn first_byte_difference_is_not_short_circuited() {
-    assert!(!constant_time_eq(b"Xs3cret", b"as3cret"));
-    assert!(!constant_time_eq(b"s3cretX", b"s3creta"));
+fn an_unknown_key_is_unauthorized() {
+    let verdict = decide(&authenticator(), "nope", "GET", BOOT, 0, 1);
+    assert!(matches!(
+        verdict,
+        Verdict::Rejected(Rejection::Unauthorized)
+    ));
 }
 
 #[test]
-fn extracts_bearer_token() {
-    assert_eq!(bearer_from_header("Bearer s3cret"), Some("s3cret"));
+fn missing_headers_are_unauthorized() {
+    let auth = authenticator();
+    assert!(matches!(
+        auth.decide("GET", TARGET, None, None),
+        Verdict::Rejected(Rejection::Unauthorized)
+    ));
 }
 
 #[test]
-fn rejects_non_bearer_schemes() {
-    assert_eq!(bearer_from_header("Basic s3cret"), None);
-    assert_eq!(bearer_from_header("s3cret"), None);
-    assert_eq!(bearer_from_header(""), None);
+fn a_signature_over_another_target_is_unauthorized() {
+    let auth = authenticator();
+    let request = Request {
+        method: "GET",
+        target: "/api/health",
+        boot: BOOT,
+        ts: 0,
+        nonce: [1; 16],
+        digest: digest(b""),
+    };
+    let header = format_authorization(&Authorization {
+        boot: BOOT,
+        ts: 0,
+        nonce: [1; 16],
+        sig: sign(CONTROL.as_bytes(), &request),
+    });
+    let verdict = auth.decide(
+        "GET",
+        TARGET,
+        Some(&header),
+        Some(&format_digest(&request.digest)),
+    );
+    assert!(matches!(
+        verdict,
+        Verdict::Rejected(Rejection::Unauthorized)
+    ));
 }
 
 #[test]
-fn bearer_scheme_is_case_sensitive_and_requires_a_space() {
-    assert_eq!(bearer_from_header("bearer s3cret"), None);
-    assert_eq!(bearer_from_header("Bearers3cret"), None);
+fn another_boot_or_an_old_timestamp_is_stale() {
+    let auth = authenticator();
+    assert!(matches!(
+        decide(&auth, CONTROL, "GET", [0; 8], 0, 1),
+        Verdict::Rejected(Rejection::Stale)
+    ));
+    assert!(matches!(
+        decide(&auth, CONTROL, "GET", BOOT, 31, 2),
+        Verdict::Rejected(Rejection::Stale)
+    ));
 }
 
 #[test]
-fn trims_whitespace_around_the_token() {
-    assert_eq!(bearer_from_header("Bearer   s3cret  "), Some("s3cret"));
+fn a_replayed_nonce_is_unauthorized() {
+    let auth = authenticator();
+    assert!(matches!(
+        decide(&auth, CONTROL, "GET", BOOT, 0, 1),
+        Verdict::Allowed(_)
+    ));
+    assert!(matches!(
+        decide(&auth, CONTROL, "GET", BOOT, 0, 1),
+        Verdict::Rejected(Rejection::Unauthorized)
+    ));
 }
 
 #[test]
-fn extracts_token_from_query() {
-    assert_eq!(token_from_query("token=s3cret"), Some("s3cret"));
-    assert_eq!(token_from_query("a=1&token=s3cret&b=2"), Some("s3cret"));
-}
-
-#[test]
-fn query_without_token_yields_none() {
-    assert_eq!(token_from_query(""), None);
-    assert_eq!(token_from_query("a=1&b=2"), None);
-}
-
-#[test]
-fn similarly_named_query_params_are_not_mistaken_for_the_token() {
-    assert_eq!(token_from_query("mytoken=s3cret"), None);
-    assert_eq!(token_from_query("token_id=s3cret"), None);
-}
-
-#[test]
-fn empty_token_value_is_returned_as_empty_not_none() {
-    assert_eq!(token_from_query("token="), Some(""));
+fn a_full_nonce_cache_answers_busy() {
+    let auth = authenticator();
+    for seed in 0..CAPACITY as u32 {
+        let mut nonce = [0xee; 16];
+        nonce[..4].copy_from_slice(&seed.to_be_bytes());
+        auth.nonces.borrow_mut().insert(&nonce, 0).expect("room");
+    }
+    assert!(matches!(
+        decide(&auth, CONTROL, "GET", BOOT, 0, 1),
+        Verdict::Refused(_, Refusal::Busy)
+    ));
 }
