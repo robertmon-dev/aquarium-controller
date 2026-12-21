@@ -1,8 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "./client";
-import { ApiError } from "./transport";
+import { clocks } from "./clock";
+import { baseUrl } from "./config";
+import { sealingDevice } from "./testing";
+import { ApiError, type FetchImpl } from "./transport";
 
 const device = { host: "10.0.0.2", port: 80, token: "tok" };
+
+const sealed = (inner: FetchImpl) => sealingDevice(inner, device.token);
+
+beforeEach(() => clocks.forget(baseUrl(device)));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -16,7 +23,7 @@ describe("createClient", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 202 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.startWaterChange({
       drain_s: 300,
@@ -27,6 +34,7 @@ describe("createClient", () => {
     const [url, init] = fetchImpl.mock.calls[0]!;
     expect(url).toBe("http://10.0.0.2:80/api/water-change");
     expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("authorization")).toMatch(/^AQ1 /);
     expect(JSON.parse(init.body)).toEqual({
       drain_s: 300,
       settle_s: 30,
@@ -46,7 +54,7 @@ describe("createClient", () => {
         runtime_reset_at: null,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.setPumpOverride("uv", { duration_s: null });
 
@@ -59,7 +67,7 @@ describe("createClient", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.cancelTopOff();
     await client.resetPumpRuntime("uv");
@@ -78,7 +86,7 @@ describe("createClient", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(jsonResponse({ timestamp_epoch_s: 42 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const snapshot = await client.telemetry();
 
@@ -96,7 +104,7 @@ describe("createClient", () => {
         free_heap_kb: 120,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.health()).resolves.toEqual({
       uptime_seconds: 10,
@@ -109,7 +117,7 @@ describe("createClient", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.lightingOverride()).resolves.toBeNull();
   });
@@ -123,7 +131,7 @@ describe("createClient", () => {
         expires_in_s: 600,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.setLightingOverride({
       target: {
@@ -149,7 +157,7 @@ describe("createClient", () => {
       .mockResolvedValue(
         jsonResponse({ on: true, expires_in_s: 1800, available: true }),
       );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.setSumpLight({ on: true, duration_s: 1800 });
 
@@ -165,7 +173,7 @@ describe("createClient", () => {
       .mockResolvedValue(
         jsonResponse({ target: { profile: "moonlight" }, expires_in_s: null }),
       );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.setLightingOverride({
       target: { profile: "moonlight" },
@@ -181,7 +189,7 @@ describe("createClient", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.clearLightingOverride();
 
@@ -196,7 +204,7 @@ describe("createClient calibration", () => {
       .mockResolvedValue(
         jsonResponse({ ph: 1.52, tds: 0.91, sampled_at_epoch_s: 7 }),
       );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const probes = await client.probeVoltages();
 
@@ -212,7 +220,7 @@ describe("createClient calibration", () => {
         tds_factor: 1.2,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const calibration = await client.calibration();
 
@@ -230,7 +238,7 @@ describe("createClient calibration", () => {
         tds_factor: 1,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.patchCalibration({
       ph: null,
@@ -247,7 +255,7 @@ describe("createClient calibration", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(jsonResponse({ tank: {}, sump: {} }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.heaters();
 
@@ -256,7 +264,7 @@ describe("createClient calibration", () => {
 
   it("patches heater settings", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.patchHeaterSettings({
       tank: null,
@@ -276,7 +284,7 @@ describe("createClient calibration", () => {
 
   it("puts a heater override on the heater's own path", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.setHeaterOverride("sump", { state: "on", duration_s: 600 });
 
@@ -290,7 +298,7 @@ describe("createClient calibration", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.clearHeaterOverride("tank");
 
@@ -399,7 +407,7 @@ describe("createClient calibration", () => {
       system_drained: true,
     };
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(filling));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.pumps()).resolves.toEqual(filling);
   });
@@ -408,7 +416,7 @@ describe("createClient calibration", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 202 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await client.startFullDrain({ confirm: "drain_all" });
     await client.startFullFill({ confirm: "fill_all", force: true });
@@ -430,7 +438,7 @@ describe("createClient calibration", () => {
       .mockResolvedValueOnce(jsonResponse(pumpsStatus))
       .mockResolvedValueOnce(jsonResponse(pumpSettings))
       .mockResolvedValueOnce(jsonResponse(pumpSettings));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.pumps()).resolves.toEqual(pumpsStatus);
     await expect(client.pumpSettings()).resolves.toEqual(pumpSettings);
@@ -455,7 +463,7 @@ describe("createClient calibration", () => {
     ],
   ])("rejects an empty object as %s", async (_label, call) => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(call(client)).rejects.toMatchObject({ kind: "malformed" });
   });
@@ -464,7 +472,7 @@ describe("createClient calibration", () => {
     const { supervision, ...rest } = pumpsStatus;
     void supervision;
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(rest));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.pumps()).rejects.toMatchObject({
       kind: "malformed",
@@ -484,7 +492,7 @@ describe("createClient calibration", () => {
       },
     };
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.pumps()).resolves.toEqual(status);
   });
@@ -499,7 +507,7 @@ describe("createClient calibration", () => {
         },
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.pumps()).rejects.toMatchObject({
       kind: "malformed",
@@ -530,7 +538,7 @@ describe("createClient co2", () => {
 
   it("reads the co2 status", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.co2()).resolves.toEqual(status);
     expect(fetchImpl.mock.calls[0]![0]).toBe("http://10.0.0.2:80/api/co2");
@@ -539,7 +547,7 @@ describe("createClient co2", () => {
   it("accepts a successful lock command from firmware without the persistence flag", async () => {
     const legacy = { ...status, manual_lock: true, lockout_unsaved: undefined };
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(legacy));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const locked = await client.setCo2Lock({ locked: true });
     expect(locked.manual_lock).toBe(true);
@@ -551,7 +559,7 @@ describe("createClient co2", () => {
       .fn()
       .mockResolvedValueOnce(jsonResponse(settings))
       .mockResolvedValueOnce(jsonResponse({ ...settings, ph_floor: 6.2 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.co2Settings()).resolves.toEqual(settings);
     await client.patchCo2Settings({
@@ -585,7 +593,7 @@ describe("createClient co2", () => {
         override_expires_in_s: 3600,
       }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const held = await client.setCo2Override({
       state: "on",
@@ -603,7 +611,7 @@ describe("createClient co2", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.clearCo2Override()).resolves.toBeUndefined();
 
@@ -616,7 +624,7 @@ describe("createClient co2", () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       jsonResponse({ ...status, manual_lock: true, reason: "manual_lock" }),
     );
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const locked = await client.setCo2Lock({ locked: true });
 
@@ -629,7 +637,7 @@ describe("createClient co2", () => {
 
   it("clears the pH latch with a DELETE that returns the status", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(status));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.clearCo2PhLatch()).resolves.toEqual(status);
 
@@ -642,7 +650,7 @@ describe("createClient co2", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response("leak", { status: 409 }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     const failure = await client
       .setCo2Override({ state: "on", duration_s: 900 })
@@ -657,7 +665,7 @@ describe("createClient co2", () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(jsonResponse({ ...status, mode: "turbo" }));
-    const client = createClient({ device, fetchImpl });
+    const client = createClient({ device, fetchImpl: sealed(fetchImpl) });
 
     await expect(client.co2()).rejects.toMatchObject({
       kind: "malformed",

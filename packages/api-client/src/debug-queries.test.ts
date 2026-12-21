@@ -4,9 +4,12 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clocks } from "./clock";
+import { baseUrl } from "./config";
 import { cacheDebugState, debugStateOptions } from "./debug-queries";
 import type { DebugStateDto } from "./generated";
 import { queryKeys } from "./query-keys";
+import { sealingDevice } from "./testing";
 
 const device = { host: "10.0.0.2", port: 80, token: "tok" };
 
@@ -41,13 +44,17 @@ const observe = (
 ) =>
   new QueryObserver(
     client,
-    debugStateOptions({ device, fetchImpl }, enabled),
+    debugStateOptions(
+      { device, fetchImpl: sealingDevice(fetchImpl, device.token) },
+      enabled,
+    ),
   ).subscribe(() => undefined);
 
 describe("useDebugState options", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     environmentManager.setIsServer(() => false);
+    clocks.forget(baseUrl(device));
   });
 
   afterEach(() => {
