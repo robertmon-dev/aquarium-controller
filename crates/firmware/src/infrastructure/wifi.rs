@@ -5,7 +5,9 @@ use esp_idf_svc::hal::modem::WifiModemPeripheral;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys::{self, esp, EspError};
 use esp_idf_svc::timer::EspTaskTimerService;
-use esp_idf_svc::wifi::{AsyncWifi, ClientConfiguration, Configuration, EspWifi, WifiEvent};
+use esp_idf_svc::wifi::{
+    AsyncWifi, ClientConfiguration, Configuration, EspWifi, PmfConfiguration, WifiEvent,
+};
 use tokio::time::sleep;
 use tracing::{info, warn};
 
@@ -71,6 +73,7 @@ impl WifiManager {
             pmf_cfg: config.pmf,
             ..Default::default()
         }))?;
+        harden_station(config)?;
 
         Ok(Self {
             wifi,
@@ -121,6 +124,15 @@ impl WifiManager {
             Err(e) => info!(error = %e, "WiFi connected (IP info unavailable)"),
         }
     }
+}
+
+fn harden_station(config: &WifiSettings) -> Result<(), EspError> {
+    let mut raw = sys::wifi_config_t::default();
+    esp!(unsafe { sys::esp_wifi_get_config(sys::wifi_interface_t_WIFI_IF_STA, &mut raw) })?;
+    raw.sta.sae_pwe_h2e = sys::wifi_sae_pwe_method_t_WPA3_SAE_PWE_BOTH;
+    raw.sta.pmf_cfg.capable = !matches!(config.pmf, PmfConfiguration::NotCapable);
+    raw.sta.pmf_cfg.required = matches!(config.pmf, PmfConfiguration::Capable { required: true });
+    esp!(unsafe { sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_STA, &mut raw) })
 }
 
 fn disconnect_cause(reason: u16) -> &'static str {
