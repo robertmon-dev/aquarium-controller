@@ -1,19 +1,18 @@
-.dashboard-panel {
+.metric-grid:has(> .dashboard-lead) {
   container-type: inline-size;
+}
 
-  &__grid {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+.dashboard-lead {
+  grid-column: span 2;
+  grid-row: span 2;
 
-    > * {
-      grid-column: span 2;
-    }
+  > * {
+    height: 100%;
   }
 }
 
 @container (max-width: 535px) {
-  .dashboard-panel__grid > * {
+  .dashboard-lead {
     grid-column: 1 / -1;
   }
 }

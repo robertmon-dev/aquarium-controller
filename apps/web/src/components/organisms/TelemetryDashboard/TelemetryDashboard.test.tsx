@@ -98,7 +98,7 @@ function renderDashboard(dto: TankTelemetryDto) {
 }
 
 describe("TelemetryDashboard", () => {
-  it("keeps the co2 controls in their own section below the status tiles", async () => {
+  it("puts the co2 controls first in the status tile grid", async () => {
     const { container } = render(
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
         <TelemetryDashboard snapshot={snapshot()}>
@@ -109,10 +109,7 @@ describe("TelemetryDashboard", () => {
 
     const panel = await screen.findByText("co2 panel");
     const tiles = container.querySelector(".metric-grid")!;
-    expect(tiles.contains(panel)).toBe(false);
-    expect(
-      tiles.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(tiles.firstElementChild?.contains(panel)).toBe(true);
   });
 
   it("shows the tank temperature as the hero value", async () => {

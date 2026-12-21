@@ -75,6 +75,8 @@ export function TelemetryDashboard({
       <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
       <MetricGrid>
+        {children ? <div className="dashboard-lead">{children}</div> : null}
+
         <MetricCard
           title={levels.title}
           status={levels.status}
@@ -97,12 +99,6 @@ export function TelemetryDashboard({
 
         {tiles}
       </MetricGrid>
-
-      {children ? (
-        <div className="dashboard-panel">
-          <div className="dashboard-panel__grid">{children}</div>
-        </div>
-      ) : null}
     </>
   );
 }
