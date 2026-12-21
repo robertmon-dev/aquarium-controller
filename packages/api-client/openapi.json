@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Aquarium controller API",
-    "description": "HTTP API of the aquarium controller. Every route needs `Authorization: Bearer <API_TOKEN>`; `/api/events` also accepts `?token=`. Error bodies are plain text.",
+    "description": "HTTP API of the aquarium controller. Every route except `/api/auth/clock` needs an `AQ1` signature in `Authorization` plus `Content-Digest` (see the README). Bodies of signed responses are encrypted; the schemas below describe the decrypted plaintext. Error bodies are plain text.",
     "license": {
       "name": ""
     },
@@ -21,6 +21,31 @@
     }
   ],
   "paths": {
+    "/api/auth/clock": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Device clock",
+        "description": "Boot id and seconds since boot. Clients sign every other request against this clock. Needs no signature and is answered in plain JSON.",
+        "operationId": "get_clock",
+        "responses": {
+          "200": {
+            "description": "Device clock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/calibration": {
       "get": {
         "tags": [
@@ -41,7 +66,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -91,7 +116,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -143,7 +168,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -185,7 +210,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -247,7 +272,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -279,7 +304,7 @@
             "description": "Back to the daily cycle"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -310,7 +335,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -362,7 +387,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -412,7 +437,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -454,7 +479,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -486,7 +511,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -548,7 +573,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -631,7 +656,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -693,7 +718,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -756,7 +781,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -839,7 +864,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -922,7 +947,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -984,7 +1009,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1012,7 +1037,7 @@
           "telemetry"
         ],
         "summary": "Telemetry stream (SSE)",
-        "description": "Server-sent events: one `telemetry` event with the snapshot right after connecting, another on every change, and keepalive comments in between. `EventSource` cannot set headers, so this route also accepts the token as `?token=`; every other route rejects that fallback.",
+        "description": "Server-sent events: one `telemetry` event with the snapshot right after connecting, another on every change, and keepalive comments in between.",
         "operationId": "stream_events",
         "responses": {
           "200": {
@@ -1026,7 +1051,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1035,15 +1060,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "token": []
-          }
-        ]
+        }
       }
     },
     "/api/flood/alarm": {
@@ -1059,7 +1076,7 @@
             "description": "Lockout cleared"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1124,7 +1141,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1177,7 +1194,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1211,7 +1228,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1266,7 +1283,7 @@
             "description": "Cleared"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1331,7 +1348,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1384,7 +1401,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1418,7 +1435,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1480,7 +1497,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1512,7 +1529,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1544,7 +1561,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1594,7 +1611,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1667,7 +1684,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1700,7 +1717,7 @@
             "description": "Back to the thermostat"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1734,7 +1751,7 @@
             "description": "No override is active"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1784,7 +1801,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1816,7 +1833,7 @@
             "description": "Back to the schedule"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1848,7 +1865,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1898,7 +1915,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1965,7 +1982,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1997,7 +2014,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2029,7 +2046,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2061,7 +2078,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2111,7 +2128,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2165,7 +2182,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2217,7 +2234,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2251,7 +2268,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2344,7 +2361,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2407,7 +2424,7 @@
             "description": "Override cleared"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2462,7 +2479,7 @@
             "description": "Counter zeroed"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2494,7 +2511,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2519,7 +2536,7 @@
             "description": "Cleared, also when already clear"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2564,7 +2581,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2616,7 +2633,7 @@
             "description": "Cancelled, also when no fill was running"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2657,7 +2674,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2707,7 +2724,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2752,7 +2769,7 @@
             "description": "Counter zeroed"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2815,7 +2832,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2868,7 +2885,7 @@
             "description": "Override cleared"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2900,7 +2917,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2950,7 +2967,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2982,7 +2999,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3027,7 +3044,7 @@
             }
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3079,7 +3096,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3113,7 +3130,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing or wrong token",
+            "description": "Missing, wrong, replayed or stale signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3399,6 +3416,23 @@
           },
           "uv": {
             "$ref": "#/components/schemas/ChannelStatus"
+          }
+        }
+      },
+      "ClockDto": {
+        "type": "object",
+        "required": [
+          "boot",
+          "now"
+        ],
+        "properties": {
+          "boot": {
+            "type": "string"
+          },
+          "now": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -6649,20 +6683,17 @@
       }
     },
     "securitySchemes": {
-      "bearer": {
-        "type": "http",
-        "scheme": "bearer"
-      },
-      "token": {
+      "aq1": {
         "type": "apiKey",
-        "in": "query",
-        "name": "token"
+        "in": "header",
+        "name": "Authorization",
+        "description": "AQ1 boot=<hex>, ts=<s>, nonce=<hex>, sig=<hex>: HMAC-SHA256 over the request, see the README"
       }
     }
   },
   "security": [
     {
-      "bearer": []
+      "aq1": []
     }
   ],
   "tags": [
