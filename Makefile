@@ -170,9 +170,9 @@ erase-nvs: check-port ## Erase only the NVS partition (settings, calibration, pu
 # ==============================================================================
 
 .PHONY: test
-test: ## Run host tests for aquarium-core, Iron Vox and Iron Guard
-	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox, iron-guard)"
-	@cargo test -p $(CORE_CRATE) -p iron-vox -p iron-guard
+test: ## Run host tests for aquarium-core, request-signing, Iron Vox and Iron Guard
+	@$(MSG) "Host tests ($(CORE_CRATE), request-signing, iron-vox, iron-guard)"
+	@cargo test -p $(CORE_CRATE) -p request-signing -p iron-vox -p iron-guard
 
 .PHONY: test-e2e
 test-e2e: ## Run the simulated-aquarium end-to-end pump tests
@@ -208,9 +208,9 @@ lint: lint-core lint-firmware ## Run clippy on core and firmware
 	@$(OK) "Lint complete"
 
 .PHONY: lint-core
-lint-core: ## Run clippy on aquarium-core (host target)
-	@$(MSG) "Clippy: $(CORE_CRATE)"
-	@cargo clippy -p $(CORE_CRATE) --all-targets -- -D warnings
+lint-core: ## Run clippy on aquarium-core and request-signing (host target)
+	@$(MSG) "Clippy: $(CORE_CRATE), request-signing"
+	@cargo clippy -p $(CORE_CRATE) -p request-signing --all-targets -- -D warnings
 	@cargo clippy -p $(CORE_CRATE) --all-targets --features openapi -- -D warnings
 
 .PHONY: lint-firmware
