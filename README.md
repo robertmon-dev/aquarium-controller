@@ -667,6 +667,8 @@ Known limitation: a `503` does not consume the nonce, so someone who captured th
 
 The default is strict on purpose: a device that also accepts WPA2 can be lured to a rogue access point that downgrades it. **A router without WPA3 needs `WIFI_AUTH=wpa2wpa3` (or `wpa2`), or the controller will not join.** An unknown value fails the build.
 
+The controller sets its Wi-Fi country to PL, so it scans channels 1–13. ESP-IDF's default world-safe mode stops at channel 11 and never sees a router that picked 12 or 13. Every disconnect is logged with its ESP-IDF reason code; `201` means the SSID was not seen at all, `210`/`211` that it was seen but did not meet `WIFI_AUTH`.
+
 ### Network
 
 Put the controller on its own SSID or VLAN, with a firewall that lets only the server running the Docker stack and the phones reach port 80. Signing and encryption protect the API itself; denial of service (deauthentication, traffic floods) cannot be stopped in software.
