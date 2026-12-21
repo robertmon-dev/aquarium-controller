@@ -1,4 +1,8 @@
-import { NotificationSaveError, useIncidentActions, useIncidents } from "@aquarium/api-client";
+import {
+  notificationFailure,
+  useIncidentActions,
+  useIncidents,
+} from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { CheckCheck } from "lucide-react";
 import { Alert, Card } from "@/components/atoms";
@@ -7,11 +11,17 @@ import { IncidentsActive } from "./IncidentsActive";
 import { IncidentsHistory } from "./IncidentsHistory";
 import "./NotificationInbox.scss";
 
-export function NotificationInbox({ token }: { token: string }) {
+const actionFailure = {
+  missingToken: "notifications.ironVoxTokenMissing",
+  rejected: "notifications.tokenRejected",
+  failed: "notifications.incidents.actionFailed",
+} as const;
+
+export function NotificationInbox({ ironVoxToken }: { ironVoxToken: string | undefined }) {
   const t = useT();
   const incidents = useIncidents("");
-  const { mark, readAll } = useIncidentActions("", token);
-  const busy = !token || mark.isPending || readAll.isPending;
+  const { mark, readAll } = useIncidentActions("", ironVoxToken);
+  const busy = !ironVoxToken || mark.isPending || readAll.isPending;
   const failure = mark.error ?? readAll.error;
 
   const start = (action: () => void) => {
@@ -48,15 +58,11 @@ export function NotificationInbox({ token }: { token: string }) {
           />
         </>
       ) : null}
-      {!token && <p>{t("notifications.needToken")}</p>}
+      {!ironVoxToken && (
+        <p className="incidents__note">{t("notifications.ironVoxTokenMissing")}</p>
+      )}
       {failure && (
-        <Alert variant="danger">
-          {t(
-            failure instanceof NotificationSaveError && failure.status === 401
-              ? "notifications.tokenRejected"
-              : "notifications.incidents.actionFailed",
-          )}
-        </Alert>
+        <Alert variant="danger">{t(actionFailure[notificationFailure(failure)])}</Alert>
       )}
     </Card>
   );

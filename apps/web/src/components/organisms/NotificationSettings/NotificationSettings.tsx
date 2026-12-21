@@ -1,5 +1,5 @@
 import {
-  NotificationSaveError,
+  notificationFailure,
   readNotificationPreferences,
   setNotificationPreference,
   type NotificationPreferenceDto,
@@ -13,7 +13,13 @@ import "./NotificationSettings.scss";
 
 const queryKey = ["iron-vox", "notification-preferences"] as const;
 
-export function NotificationSettings({ token }: { token: string }) {
+const saveFailure = {
+  missingToken: "notifications.ironVoxTokenMissing",
+  rejected: "notifications.tokenRejected",
+  failed: "notifications.saveFailed",
+} as const;
+
+export function NotificationSettings({ ironVoxToken }: { ironVoxToken: string | undefined }) {
   const t = useT();
   const client = useQueryClient();
   const settings = useQuery({
@@ -22,7 +28,7 @@ export function NotificationSettings({ token }: { token: string }) {
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (change: NotificationPreferenceDto) => setNotificationPreference("", change, token),
+    mutationFn: (change: NotificationPreferenceDto) => setNotificationPreference("", change, ironVoxToken),
     onMutate: () => client.cancelQueries({ queryKey }),
     onSuccess: (saved) => {
       client.setQueryData<NotificationPreferenceRow[]>(queryKey, (previous) =>
@@ -39,8 +45,7 @@ export function NotificationSettings({ token }: { token: string }) {
       <h3>{t("notifications.title")}</h3>
       {save.isSuccess && <Alert variant="success">{t("notifications.saved")}</Alert>}
       {save.isError && (
-        <Alert variant="danger">{t(save.error instanceof NotificationSaveError && save.error.status === 401
-          ? "notifications.tokenRejected" : "notifications.saveFailed")}</Alert>
+        <Alert variant="danger">{t(saveFailure[notificationFailure(save.error)])}</Alert>
       )}
       {settings.isPending && <p role="status">{t("notifications.loading")}</p>}
       {settings.isError && (
@@ -59,19 +64,21 @@ export function NotificationSettings({ token }: { token: string }) {
               {rows.map((row) => (
                 <label key={row.kind}>
                   <input type="checkbox" checked={row.enabled}
-                    disabled={!row.available || !token || save.isPending || settings.isError}
+                    disabled={!row.available || !ironVoxToken || save.isPending || settings.isError}
                     onChange={(event) => save.mutate({ ...row, enabled: event.target.checked })}
                   />
                   {t(`notifications.${row.kind}`)}
                 </label>
               ))}
               {!available && <p className="notification-settings__note">{t("notifications.noWorker")}</p>}
-              {channel === "web_push" && <BrowserPush token={token} available={available} />}
+              {channel === "web_push" && <BrowserPush ironVoxToken={ironVoxToken} available={available} />}
             </fieldset>
           );
         })}
       </div>
-      {!token && <p>{t("notifications.needToken")}</p>}
+      {!ironVoxToken && (
+        <p className="notification-settings__note">{t("notifications.ironVoxTokenMissing")}</p>
+      )}
       {save.isPending && <p role="status">{t("notifications.saving")}</p>}
     </Card>
   );

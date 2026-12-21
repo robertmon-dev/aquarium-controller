@@ -3,5 +3,5 @@ import { useDevice } from "@/providers/AppProviders";
 
 export function Notifications() {
   const { device } = useDevice();
-  return <NotificationInbox token={device?.token ?? ""} />;
+  return <NotificationInbox ironVoxToken={device?.ironVoxToken} />;
 }

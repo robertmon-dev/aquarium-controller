@@ -26,6 +26,7 @@ export function DeviceForm({
   const t = useT();
   const probe = useDeviceProbe(deviceFetch);
   const [showToken, setShowToken] = useState(false);
+  const [showIronVoxToken, setShowIronVoxToken] = useState(false);
   const schema = useMemo(() => deviceFormSchema(deviceFormMessages(t)), [t]);
 
   const {
@@ -40,6 +41,7 @@ export function DeviceForm({
       host: device?.host ?? "",
       port: device ? String(device.port) : "80",
       token: device?.token ?? "",
+      ironVoxToken: device?.ironVoxToken ?? "",
     },
   });
 
@@ -104,6 +106,29 @@ export function DeviceForm({
             </button>
           }
           {...register("token")}
+        />
+
+        <Input
+          label={t("deviceForm.ironVoxToken")}
+          helperText={t("deviceForm.ironVoxTokenHint")}
+          type={showIronVoxToken ? "text" : "password"}
+          fullWidth
+          error={errors.ironVoxToken?.message ?? false}
+          rightIcon={
+            <button
+              type="button"
+              className="device-form__reveal"
+              onClick={() => setShowIronVoxToken((shown) => !shown)}
+              aria-label={
+                showIronVoxToken
+                  ? t("deviceForm.hideIronVoxToken")
+                  : t("deviceForm.showIronVoxToken")
+              }
+            >
+              {showIronVoxToken ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          }
+          {...register("ironVoxToken")}
         />
 
         {probe.state.status === "failed" ? (

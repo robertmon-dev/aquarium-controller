@@ -1,10 +1,13 @@
+import { clocks, STACK_CLOCK_PATH, type FetchImpl } from "@aquarium/api-client";
+import { signedStack } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ToastContainer } from "react-toastify";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BrowserPush } from "./BrowserPush";
 
+beforeEach(() => clocks.forget(STACK_CLOCK_PATH));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -23,6 +26,7 @@ function browser(
   existing: ReturnType<typeof subscription> | null,
   serverKey: string,
   refusal: { subscribe?: Error; status?: number } = {},
+  ironVoxToken: string | null = "ivt",
 ) {
   const fresh = subscription("https://fcm.googleapis.com/new", [4, 5, 6]);
   const pushManager = {
@@ -43,13 +47,13 @@ function browser(
       getRegistration: async () => registration,
     },
   });
-  const fetchImpl = vi.fn<typeof fetch>(async (url) =>
+  const fetchImpl = vi.fn<FetchImpl>(async (url) =>
     url === "/iron-vox/push/key" ? Response.json(serverKey) : new Response(null, { status: refusal.status ?? 204 }),
   );
-  vi.stubGlobal("fetch", fetchImpl);
+  vi.stubGlobal("fetch", signedStack(fetchImpl, "ivt"));
   render(
     <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
-      <BrowserPush token="token" available />
+      <BrowserPush ironVoxToken={ironVoxToken ?? undefined} available />
       <ToastContainer />
     </LocaleProvider>,
   );
@@ -57,7 +61,11 @@ function browser(
     fetchImpl.mock.calls
       .filter(([, init]) => init?.method)
       .map(([, init]) => [init?.method, JSON.parse(String(init?.body)).endpoint]);
-  return { pushManager, writes };
+  const signatures = () =>
+    fetchImpl.mock.calls
+      .filter(([, init]) => init?.method)
+      .map(([, init]) => new Headers(init?.headers).get("authorization"));
+  return { pushManager, writes, signatures };
 }
 
 const checked = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked");
@@ -70,9 +78,10 @@ it("selects enable when this browser already has a subscription", async () => {
 });
 
 it("keeps a subscription made with the current server key", async () => {
-  const { pushManager, writes } = browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID");
+  const { pushManager, writes, signatures } = browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID");
   fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
   await waitFor(() => expect(writes()).toEqual([["PUT", "https://fcm.googleapis.com/old"]]));
+  expect(signatures()).toEqual([expect.stringMatching(/^AQ1 /)]);
   expect(pushManager.subscribe).not.toHaveBeenCalled();
   await screen.findByText("This device is registered.");
 });
@@ -110,8 +119,20 @@ it("says why the browser refused to subscribe", async () => {
   await screen.findByText("AbortError: Registration failed - push service error");
 });
 
-it("says what the stack answered to a refused registration", async () => {
-  browser(null, "AQID", { status: 401 });
+it("says what the stack answered to a failed registration", async () => {
+  browser(null, "AQID", { status: 500 });
   fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
-  await screen.findByText("Subscription returned HTTP 401");
+  await screen.findByText("NotificationSaveError: Iron Vox returned HTTP 500");
+  screen.getByText(/Could not update this subscription/);
+});
+
+it("says the Iron Vox token rejected a registration", async () => {
+  browser(null, "AQID", {}, "bad");
+  fireEvent.click(screen.getByRole("radio", { name: "Enable" }));
+  await screen.findByText("Iron Vox rejected the token.");
+});
+
+it("cannot change registration without an Iron Vox token", () => {
+  browser(subscription("https://fcm.googleapis.com/old", [1, 2, 3]), "AQID", {}, null);
+  expect(screen.getByRole("radio", { name: "Disable" }).hasAttribute("disabled")).toBe(true);
 });
