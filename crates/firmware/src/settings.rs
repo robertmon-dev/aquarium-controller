@@ -1,3 +1,4 @@
+use std::ffi::CStr;
 use std::time::Duration;
 
 use aquarium_core::application::heater::Divergence;
@@ -118,6 +119,7 @@ pub struct WifiSettings {
     pub password: Secret<&'static str>,
     pub auth_method: AuthMethod,
     pub pmf: PmfConfiguration,
+    pub country: &'static CStr,
 }
 
 #[derive(Debug)]
@@ -227,6 +229,7 @@ impl Settings {
                 password: Secret::new(env!("WIFI_PASS")),
                 auth_method: wifi_security(option_env!("WIFI_AUTH")).0,
                 pmf: wifi_security(option_env!("WIFI_AUTH")).1,
+                country: c"PL",
             },
             http: HttpSettings {
                 port: 80,
