@@ -70,10 +70,7 @@ fn the_read_key_may_not_write() {
 #[test]
 fn an_unknown_key_is_unauthorized() {
     let verdict = decide(&authenticator(), "nope", "GET", BOOT, 0, 1);
-    assert!(matches!(
-        verdict,
-        Verdict::Rejected(Rejection::Unauthorized)
-    ));
+    assert!(matches!(verdict, Verdict::Rejected(Rejection)));
 }
 
 #[test]
@@ -81,7 +78,7 @@ fn missing_headers_are_unauthorized() {
     let auth = authenticator();
     assert!(matches!(
         auth.decide("GET", TARGET, None, None),
-        Verdict::Rejected(Rejection::Unauthorized)
+        Verdict::Rejected(Rejection)
     ));
 }
 
@@ -108,10 +105,7 @@ fn a_signature_over_another_target_is_unauthorized() {
         Some(&header),
         Some(&format_digest(&request.digest)),
     );
-    assert!(matches!(
-        verdict,
-        Verdict::Rejected(Rejection::Unauthorized)
-    ));
+    assert!(matches!(verdict, Verdict::Rejected(Rejection)));
 }
 
 #[test]
@@ -119,16 +113,16 @@ fn another_boot_or_an_old_timestamp_is_stale() {
     let auth = authenticator();
     assert!(matches!(
         decide(&auth, CONTROL, "GET", [0; 8], 0, 1),
-        Verdict::Rejected(Rejection::Stale)
+        Verdict::Refused(_, Refusal::Stale)
     ));
     assert!(matches!(
         decide(&auth, CONTROL, "GET", BOOT, 31, 2),
-        Verdict::Rejected(Rejection::Stale)
+        Verdict::Refused(_, Refusal::Stale)
     ));
 }
 
 #[test]
-fn a_replayed_nonce_is_unauthorized() {
+fn a_replayed_nonce_is_refused_as_replayed() {
     let auth = authenticator();
     assert!(matches!(
         decide(&auth, CONTROL, "GET", BOOT, 0, 1),
@@ -136,7 +130,7 @@ fn a_replayed_nonce_is_unauthorized() {
     ));
     assert!(matches!(
         decide(&auth, CONTROL, "GET", BOOT, 0, 1),
-        Verdict::Rejected(Rejection::Unauthorized)
+        Verdict::Refused(_, Refusal::Replayed)
     ));
 }
 

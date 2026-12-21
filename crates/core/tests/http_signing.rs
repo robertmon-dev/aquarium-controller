@@ -109,7 +109,7 @@ async fn another_boot_is_answered_with_stale() {
 }
 
 #[tokio::test]
-async fn a_replayed_request_is_rejected() {
+async fn a_replayed_request_is_answered_with_replayed() {
     LocalSet::new()
         .run_until(async {
             let addr = start(store()).await;
@@ -117,7 +117,73 @@ async fn a_replayed_request_is_rejected() {
             assert!(raw(addr, &request).await.starts_with("HTTP/1.1 200"));
             let replay = raw(addr, &request).await;
             assert!(replay.starts_with("HTTP/1.1 401"), "got: {replay}");
-            assert_eq!(response_body(&replay), "unauthorized\n");
+            assert_eq!(response_body(&replay), "replayed\n");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_stale_request_is_sealed_on_the_wire() {
+    LocalSet::new()
+        .run_until(async {
+            let addr = start(store()).await;
+            let signing = Signing {
+                ts: 1000,
+                ..Signing::fresh()
+            };
+            let request = signed_get("/api/telemetry", TOKEN, &signing);
+            let wire = raw_wire(addr, &request).await;
+            let head = String::from_utf8_lossy(&wire).into_owned();
+            assert!(head.contains("application/octet-stream"), "got: {head}");
+            assert!(!head.contains("stale"), "plaintext leaked: {head}");
+            let nonce = request_nonce(&request).expect("signed");
+            let (status, body) = open_response(
+                &response_key(TOKEN.as_bytes()),
+                &nonce,
+                &sealed_payload(&wire),
+            )
+            .expect("opens under the key");
+            assert_eq!(status, 401);
+            assert_eq!(body, b"stale\n");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_replayed_request_is_sealed_on_the_wire() {
+    LocalSet::new()
+        .run_until(async {
+            let addr = start(store()).await;
+            let request = get("/api/telemetry", Some(READ_TOKEN));
+            assert!(raw(addr, &request).await.starts_with("HTTP/1.1 200"));
+            let wire = raw_wire(addr, &request).await;
+            let head = String::from_utf8_lossy(&wire).into_owned();
+            assert!(head.contains("application/octet-stream"), "got: {head}");
+            assert!(!head.contains("replayed"), "plaintext leaked: {head}");
+            let nonce = request_nonce(&request).expect("signed");
+            let (status, body) = open_response(
+                &response_key(READ_TOKEN.as_bytes()),
+                &nonce,
+                &sealed_payload(&wire),
+            )
+            .expect("opens under the read key");
+            assert_eq!(status, 401);
+            assert_eq!(body, b"replayed\n");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_bad_signature_is_answered_in_plain_text() {
+    LocalSet::new()
+        .run_until(async {
+            let addr = start(store()).await;
+            let request = get("/api/telemetry", Some("not-a-key"));
+            let wire = raw_wire(addr, &request).await;
+            let text = String::from_utf8_lossy(&wire).into_owned();
+            assert!(text.starts_with("HTTP/1.1 401"), "got: {text}");
+            assert!(!text.contains("application/octet-stream"), "got: {text}");
+            assert_eq!(response_body(&text), "unauthorized\n");
         })
         .await;
 }

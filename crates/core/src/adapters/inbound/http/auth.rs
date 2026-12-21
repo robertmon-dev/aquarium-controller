@@ -24,6 +24,8 @@ pub enum Verdict {
 pub enum Refusal {
     Forbidden,
     Busy,
+    Stale,
+    Replayed,
 }
 
 impl Refusal {
@@ -31,6 +33,7 @@ impl Refusal {
         match self {
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Stale | Self::Replayed => StatusCode::UNAUTHORIZED,
         }
     }
 
@@ -38,22 +41,18 @@ impl Refusal {
         match self {
             Self::Forbidden => "this token may only read\n",
             Self::Busy => "too many requests in flight, retry\n",
+            Self::Stale => "stale\n",
+            Self::Replayed => "replayed\n",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rejection {
-    Unauthorized,
-    Stale,
-}
+pub struct Rejection;
 
 impl Rejection {
     pub fn body(self) -> &'static str {
-        match self {
-            Self::Unauthorized => "unauthorized\n",
-            Self::Stale => "stale\n",
-        }
+        "unauthorized\n"
     }
 }
 
@@ -130,7 +129,7 @@ impl Authenticator {
             authorization.and_then(parse_authorization),
             content_digest.and_then(parse_digest),
         ) else {
-            return Verdict::Rejected(Rejection::Unauthorized);
+            return Verdict::Rejected(Rejection);
         };
         let request = Request {
             method,
@@ -145,11 +144,8 @@ impl Authenticator {
             .iter()
             .find(|key| verify(key.secret, &request, &auth.sig))
         else {
-            return Verdict::Rejected(Rejection::Unauthorized);
+            return Verdict::Rejected(Rejection);
         };
-        if !self.clock.is_fresh(&auth.boot, auth.ts) {
-            return Verdict::Rejected(Rejection::Stale);
-        }
         let verified = VerifiedRequest {
             scope: key.scope,
             nonce: auth.nonce,
@@ -157,13 +153,16 @@ impl Authenticator {
             response_key: key.response,
             fill_random: self.fill_random,
         };
+        if !self.clock.is_fresh(&auth.boot, auth.ts) {
+            return Verdict::Refused(verified, Refusal::Stale);
+        }
         match self
             .nonces
             .borrow_mut()
             .insert(&auth.nonce, self.clock.now())
         {
             Ok(()) => {}
-            Err(NonceRejection::Replayed) => return Verdict::Rejected(Rejection::Unauthorized),
+            Err(NonceRejection::Replayed) => return Verdict::Refused(verified, Refusal::Replayed),
             Err(NonceRejection::Full) => return Verdict::Refused(verified, Refusal::Busy),
         }
         if key.scope == Scope::Read && method != "GET" {

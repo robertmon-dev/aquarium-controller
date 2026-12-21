@@ -139,7 +139,7 @@ impl Modify for TokenAuth {
         );
 
         let unauthorized = ResponseBuilder::new()
-            .description("Missing, wrong, replayed or stale signature")
+            .description("Missing or invalid signature")
             .content(
                 "text/plain",
                 ContentBuilder::new()

@@ -66,7 +66,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -116,7 +116,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -168,7 +168,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -210,7 +210,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -272,7 +272,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -304,7 +304,7 @@
             "description": "Back to the daily cycle"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -335,7 +335,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -387,7 +387,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -437,7 +437,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -479,7 +479,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -511,7 +511,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -573,7 +573,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -656,7 +656,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -718,7 +718,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -781,7 +781,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -864,7 +864,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -947,7 +947,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1009,7 +1009,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1051,7 +1051,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1076,7 +1076,7 @@
             "description": "Lockout cleared"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1141,7 +1141,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1194,7 +1194,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1228,7 +1228,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1283,7 +1283,7 @@
             "description": "Cleared"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1348,7 +1348,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1401,7 +1401,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1435,7 +1435,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1497,7 +1497,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1529,7 +1529,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1561,7 +1561,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1611,7 +1611,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1684,7 +1684,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1717,7 +1717,7 @@
             "description": "Back to the thermostat"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1751,7 +1751,7 @@
             "description": "No override is active"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1801,7 +1801,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1833,7 +1833,7 @@
             "description": "Back to the schedule"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1865,7 +1865,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1915,7 +1915,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1982,7 +1982,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2014,7 +2014,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2046,7 +2046,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2078,7 +2078,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2128,7 +2128,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2182,7 +2182,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2234,7 +2234,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2268,7 +2268,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2361,7 +2361,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2424,7 +2424,7 @@
             "description": "Override cleared"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2479,7 +2479,7 @@
             "description": "Counter zeroed"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2511,7 +2511,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2536,7 +2536,7 @@
             "description": "Cleared, also when already clear"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2581,7 +2581,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2633,7 +2633,7 @@
             "description": "Cancelled, also when no fill was running"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2674,7 +2674,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2724,7 +2724,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2769,7 +2769,7 @@
             "description": "Counter zeroed"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2832,7 +2832,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2885,7 +2885,7 @@
             "description": "Override cleared"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2917,7 +2917,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2967,7 +2967,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2999,7 +2999,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3044,7 +3044,7 @@
             }
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3096,7 +3096,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3130,7 +3130,7 @@
             "description": "Accepted"
           },
           "401": {
-            "description": "Missing, wrong, replayed or stale signature",
+            "description": "Missing or invalid signature",
             "content": {
               "text/plain": {
                 "schema": {
