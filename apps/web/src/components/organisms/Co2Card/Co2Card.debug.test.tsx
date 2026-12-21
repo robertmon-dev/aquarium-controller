@@ -1,10 +1,18 @@
-import type { Co2MetricsDto, Transport } from "@aquarium/api-client";
+import {
+  baseUrl,
+  clocks,
+  type Co2MetricsDto,
+  type Transport,
+} from "@aquarium/api-client";
+import { sealingDevice } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Co2Card } from "./Co2Card";
+
+const device = { host: "10.0.0.2", port: 80, token: "tok" };
 
 const metrics: Co2MetricsDto = {
   solenoid_open: false,
@@ -21,9 +29,10 @@ function renderCard(locked: boolean) {
   const fetchImpl = vi.fn<Transport["fetchImpl"]>(() =>
     Promise.resolve(new Response("", { status: 404 })),
   );
+  clocks.forget(baseUrl(device));
   const transport: Transport = {
-    device: { host: "10.0.0.2", port: 80, token: "tok" },
-    fetchImpl,
+    device,
+    fetchImpl: sealingDevice(fetchImpl, device.token),
   };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
