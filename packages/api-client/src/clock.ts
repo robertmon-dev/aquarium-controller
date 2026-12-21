@@ -1,6 +1,12 @@
+import { z } from "zod";
 import type { ClockDto } from "./generated";
 
 export const CLOCK_PATH = "/api/auth/clock";
+
+export const clockSchema = z.object({
+  boot: z.string().regex(/^[0-9a-f]{16}$/),
+  now: z.number().int().nonnegative().max(0xffffffff),
+});
 
 export interface DeviceTime {
   boot: string;

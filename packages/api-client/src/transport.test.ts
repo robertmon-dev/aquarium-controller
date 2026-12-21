@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clocks } from "./clock";
 import { baseUrl } from "./config";
-import { parseAuthorization, responseKey, signRequest } from "./signing";
+import {
+  openResponse,
+  parseAuthorization,
+  responseKey,
+  signRequest,
+} from "./signing";
 import { sealingDevice, TEST_CLOCK } from "./testing";
 import {
   ApiError,
   deviceResponseKey,
   request,
   signedFetch,
+  signedHeaders,
   type FetchImpl,
 } from "./transport";
 
@@ -71,41 +77,109 @@ describe("request", () => {
     expect(clockCalls).toHaveLength(1);
   });
 
-  it("refreshes the clock and retries once when the device says stale", async () => {
+  it("refreshes the clock and retries once on a sealed stale", async () => {
     const inner = vi
       .fn<FetchImpl>()
       .mockResolvedValueOnce(new Response("stale\n", { status: 401 }))
       .mockResolvedValueOnce(json({ ok: true }));
     await expect(
       request(transportFor(inner), "/api/telemetry"),
-    ).resolves.toEqual({
-      ok: true,
-    });
+    ).resolves.toEqual({ ok: true });
     expect(inner).toHaveBeenCalledTimes(2);
+    const nonces = [0, 1].map(
+      (call) =>
+        parseAuthorization(sentHeaders(inner, call).get("authorization"))!
+          .nonce,
+    );
+    expect(nonces[0]).not.toEqual(nonces[1]);
   });
 
-  it("gives up after a second stale answer", async () => {
+  it("recovers when the device has rebooted since the clock was learned", async () => {
+    clocks.learn(baseUrl(device), { boot: "ffffffffffffffff", now: 100 });
+    const outer = vi.fn(
+      sealingDevice(
+        vi.fn<FetchImpl>().mockResolvedValue(json({ ok: true })),
+        device.token,
+      ),
+    );
+    await expect(
+      request({ device, fetchImpl: outer }, "/api/telemetry"),
+    ).resolves.toEqual({ ok: true });
+    const clockCalls = outer.mock.calls.filter(([url]) =>
+      url.endsWith("/api/auth/clock"),
+    );
+    expect(clockCalls).toHaveLength(1);
+  });
+
+  it("gives up after a second sealed stale", async () => {
     const inner = vi
       .fn<FetchImpl>()
       .mockImplementation(async () => new Response("stale\n", { status: 401 }));
     await expect(
       request(transportFor(inner), "/api/telemetry"),
-    ).rejects.toMatchObject({
-      kind: "unauthorized",
-    });
+    ).rejects.toMatchObject({ kind: "unauthorized" });
     expect(inner).toHaveBeenCalledTimes(2);
   });
 
-  it("reports any other 401 as unauthorized without retrying", async () => {
+  it("reports a sealed replayed as unauthorized without retrying", async () => {
     const inner = vi
       .fn<FetchImpl>()
-      .mockResolvedValue(new Response("unauthorized\n", { status: 401 }));
+      .mockResolvedValue(new Response("replayed\n", { status: 401 }));
     await expect(
       request(transportFor(inner), "/api/telemetry"),
+    ).rejects.toMatchObject({ kind: "unauthorized", detail: "replayed" });
+    expect(inner).toHaveBeenCalledTimes(1);
+  });
+
+  it("never retries a plain 401, even one that says stale", async () => {
+    const forged = vi.fn<FetchImpl>(
+      clockOr(() => new Response("stale\n", { status: 401 })),
+    );
+    await expect(
+      request({ device, fetchImpl: forged }, "/api/telemetry"),
     ).rejects.toMatchObject({
       kind: "unauthorized",
+      message: "device rejected the api token",
     });
-    expect(inner).toHaveBeenCalledTimes(1);
+    const signedCalls = forged.mock.calls.filter(
+      ([url]) => !url.endsWith("/api/auth/clock"),
+    );
+    expect(signedCalls).toHaveLength(1);
+  });
+
+  it("says the outcome of a write is unknown after a plain 401", async () => {
+    const forged = vi.fn<FetchImpl>(
+      clockOr(() => new Response("stale\n", { status: 401 })),
+    );
+    const error = await request(
+      { device, fetchImpl: forged },
+      "/api/co2/lock",
+      { method: "PUT", body: "{}" },
+    ).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: "unauthorized" });
+    expect((error as ApiError).message).toMatch(/may have been applied/);
+    const signedCalls = forged.mock.calls.filter(
+      ([url]) => !url.endsWith("/api/auth/clock"),
+    );
+    expect(signedCalls).toHaveLength(1);
+  });
+
+  it("reports a sealed 401 that reaches the body as unauthorized", async () => {
+    const honest = sealingDevice(
+      vi
+        .fn<FetchImpl>()
+        .mockResolvedValue(new Response("stale\n", { status: 401 })),
+      device.token,
+    );
+    const rewritten: FetchImpl = async (url, init) => {
+      const response = await honest(url, init);
+      return url.endsWith("/api/auth/clock")
+        ? response
+        : new Response(await response.arrayBuffer(), { status: 200 });
+    };
+    await expect(
+      request({ device, fetchImpl: rewritten }, "/api/telemetry"),
+    ).rejects.toMatchObject({ kind: "unauthorized" });
   });
 
   it("is refused by a device holding another key", async () => {
@@ -332,9 +406,9 @@ describe("signedFetch", () => {
 
   it("is refused when the body changes after signing", async () => {
     const inner = vi.fn<FetchImpl>().mockResolvedValue(json({}));
-    const device_ = sealingDevice(inner, device.token);
+    const honest = sealingDevice(inner, device.token);
     const tamper: FetchImpl = (url, init) =>
-      device_(
+      honest(
         url,
         init?.body === undefined ? init : { ...init, body: '{"on":true}' },
       );
@@ -349,12 +423,12 @@ describe("signedFetch", () => {
 
   it("is refused when the digest does not match the body", async () => {
     const inner = vi.fn<FetchImpl>().mockResolvedValue(json({}));
-    const device_ = sealingDevice(inner, device.token);
+    const honest = sealingDevice(inner, device.token);
     const tamper: FetchImpl = (url, init) => {
       const headers = new Headers(init?.headers);
       if (headers.has("content-digest"))
         headers.set("content-digest", `sha-256=${"0".repeat(64)}`);
-      return device_(url, { ...init, headers });
+      return honest(url, { ...init, headers });
     };
     await expect(
       request({ device, fetchImpl: tamper }, "/api/co2/lock", {
@@ -404,6 +478,84 @@ describe("signedFetch", () => {
   });
 });
 
+describe("sealingDevice", () => {
+  const url = "http://10.0.0.2:80/api/telemetry";
+  const signed = (
+    boot: string,
+    ts: number,
+    requestNonce = nonce,
+  ) => ({
+    headers: {
+      authorization: signRequest(device.token, {
+        method: "GET",
+        target: "/api/telemetry",
+        boot,
+        ts,
+        nonce: requestNonce,
+        body: new Uint8Array(),
+      }).authorization,
+      "content-digest":
+        "sha-256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    },
+  });
+  const nonce = new Uint8Array(16).fill(1);
+  const sealedReason = async (response: Response) => {
+    const opened = openResponse(
+      responseKey(device.token),
+      nonce,
+      new Uint8Array(await response.arrayBuffer()),
+    );
+    return [
+      response.status,
+      opened?.status,
+      new TextDecoder().decode(opened?.body).trim(),
+    ];
+  };
+
+  it("answers a sealed stale for another boot or a time outside the window", async () => {
+    const double = sealingDevice(
+      vi.fn<FetchImpl>().mockResolvedValue(json({})),
+      device.token,
+    );
+    expect(
+      await sealedReason(
+        await double(url, signed("ffffffffffffffff", TEST_CLOCK.now)),
+      ),
+    ).toEqual([401, 401, "stale"]);
+    expect(
+      await sealedReason(
+        await double(url, signed(TEST_CLOCK.boot, TEST_CLOCK.now + 31)),
+      ),
+    ).toEqual([401, 401, "stale"]);
+  });
+
+  it("answers a sealed replayed for a reused nonce", async () => {
+    const double = sealingDevice(
+      vi.fn<FetchImpl>().mockResolvedValue(json({})),
+      device.token,
+    );
+    const init = signed(TEST_CLOCK.boot, TEST_CLOCK.now);
+    expect((await double(url, init)).status).toBe(200);
+    expect(await sealedReason(await double(url, init))).toEqual([
+      401,
+      401,
+      "replayed",
+    ]);
+  });
+
+  it("answers a plain unauthorized for a bad signature", async () => {
+    const double = sealingDevice(
+      vi.fn<FetchImpl>().mockResolvedValue(json({})),
+      "other",
+    );
+    const response = await double(url, signed(TEST_CLOCK.boot, TEST_CLOCK.now));
+    expect([response.status, await response.text()]).toEqual([
+      401,
+      "unauthorized\n",
+    ]);
+  });
+});
+
 describe("deviceResponseKey", () => {
   it("derives the response key once per token", () => {
     const key = deviceResponseKey("memo-token");
@@ -435,5 +587,53 @@ describe("the message of a refusal", () => {
       clocks.forget(baseUrl(device));
       expect(await refusal(body)).toBe("device returned 503");
     }
+  });
+});
+
+describe("signedHeaders", () => {
+  const clockCalls = (outer: ReturnType<typeof vi.fn<FetchImpl>>) =>
+    outer.mock.calls.filter(([url]) => url.endsWith("/api/auth/clock"));
+
+  it("signs the target, method and body so the device accepts them", async () => {
+    const inner = vi.fn<FetchImpl>().mockImplementation(async () => json({}));
+    const transport = transportFor(inner);
+    const { headers, nonce } = await signedHeaders(
+      transport,
+      "post",
+      "/api/co2?x=1",
+      '{"a":1}',
+      false,
+    );
+
+    expect(nonce).toHaveLength(16);
+    const answer = await transport.fetchImpl(
+      "http://10.0.0.2:80/api/co2?x=1",
+      { method: "POST", headers, body: '{"a":1}' },
+    );
+    expect(answer.status).toBe(200);
+    expect(
+      openResponse(
+        deviceResponseKey(device.token),
+        nonce,
+        new Uint8Array(await answer.arrayBuffer()),
+      )?.status,
+    ).toBe(200);
+  });
+
+  it("reuses the learned clock unless asked to refresh it", async () => {
+    const outer = vi.fn(
+      sealingDevice(
+        vi.fn<FetchImpl>().mockImplementation(async () => json({})),
+        device.token,
+      ),
+    );
+    const transport = { device, fetchImpl: outer };
+
+    await signedHeaders(transport, "GET", "/api/a", "", false);
+    await signedHeaders(transport, "GET", "/api/a", "", false);
+    expect(clockCalls(outer)).toHaveLength(1);
+
+    await signedHeaders(transport, "GET", "/api/a", "", true);
+    expect(clockCalls(outer)).toHaveLength(2);
   });
 });
