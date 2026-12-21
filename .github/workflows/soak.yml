@@ -11,6 +11,9 @@ env:
   WIFI_SSID: ci-placeholder
   WIFI_PASS: ci-placeholder
   API_TOKEN: ci-placeholder
+  API_READ_TOKEN: ci-read-placeholder
+  IRON_VOX_TOKEN: ci-iron-vox-placeholder
+  IRON_GUARD_TOKEN: ci-iron-guard-placeholder
 
 jobs:
   soak:
