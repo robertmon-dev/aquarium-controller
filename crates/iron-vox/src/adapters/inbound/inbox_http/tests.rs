@@ -43,7 +43,7 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     history.record(Occurrence::from(tripped), at(30)).await?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/iron-vox/incidents", listener.local_addr()?);
-    let api = router(history, "inbox-test".into());
+    let api = router(history);
     let server = tokio::spawn(async move { axum::serve(listener, api).await });
     let client = Client::new();
     let list = || async {
@@ -77,13 +77,8 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     assert_eq!(limited["history"][0]["kind"], "leak");
     let leak = format!("{base}/{}", before["history"][0]["id"]);
     let read = json!({"status": "read"});
-    assert_eq!(
-        client.patch(&leak).json(&read).send().await?.status(),
-        StatusCode::UNAUTHORIZED
-    );
     let marked: Value = client
         .patch(&leak)
-        .bearer_auth("inbox-test")
         .json(&read)
         .send()
         .await?
@@ -95,7 +90,6 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     assert_eq!(
         client
             .patch(&leak)
-            .bearer_auth("inbox-test")
             .json(&json!({"status": "seen"}))
             .send()
             .await?
@@ -105,7 +99,6 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     assert_eq!(
         client
             .patch(format!("{base}/999999"))
-            .bearer_auth("inbox-test")
             .json(&read)
             .send()
             .await?
@@ -114,7 +107,6 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     );
     let all: Value = client
         .post(format!("{base}/read-all"))
-        .bearer_auth("inbox-test")
         .send()
         .await?
         .error_for_status()?
@@ -127,7 +119,6 @@ async fn incidents_are_listed_and_move_between_statuses() -> anyhow::Result<()> 
     for target in [&leak, &missing, &warm] {
         client
             .patch(target)
-            .bearer_auth("inbox-test")
             .json(&archive)
             .send()
             .await?

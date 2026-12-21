@@ -1,34 +1,28 @@
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     routing::{get, put},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::sync::Arc;
 
-use super::settings_http::authorize;
 use crate::adapters::outbound::postgres::PostgresPreferences;
 use crate::dto::PushSubscription;
 
 struct Api {
     db: PostgresPreferences,
-    token: String,
     public_key: String,
 }
 
-pub fn router(db: PostgresPreferences, token: String, public_key: String) -> Router {
+pub fn router(db: PostgresPreferences, public_key: String) -> Router {
     Router::new()
         .route("/iron-vox/push/key", get(key))
         .route(
             "/iron-vox/push/subscriptions",
             put(register).delete(unregister),
         )
-        .with_state(Arc::new(Api {
-            db,
-            token,
-            public_key,
-        }))
+        .with_state(Arc::new(Api { db, public_key }))
 }
 
 async fn key(State(api): State<Arc<Api>>) -> Result<Json<String>, StatusCode> {
@@ -88,10 +82,8 @@ fn storage_error(error: anyhow::Error) -> StatusCode {
 
 async fn register(
     State(api): State<Arc<Api>>,
-    headers: HeaderMap,
     Json(sub): Json<PushSubscription>,
 ) -> Result<StatusCode, StatusCode> {
-    authorize(&api.token, &headers)?;
     if !valid(&sub) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -101,10 +93,8 @@ async fn register(
 
 async fn unregister(
     State(api): State<Arc<Api>>,
-    headers: HeaderMap,
     Json(sub): Json<PushSubscription>,
 ) -> Result<StatusCode, StatusCode> {
-    authorize(&api.token, &headers)?;
     api.db.unregister(&sub).await.map_err(storage_error)?;
     Ok(StatusCode::NO_CONTENT)
 }

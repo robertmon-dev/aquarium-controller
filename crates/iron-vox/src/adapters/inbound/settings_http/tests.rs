@@ -51,7 +51,7 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         email: true,
         ..Availability::default()
     };
-    let api = router(preferences, "settings-test".into(), available);
+    let api = router(preferences, available);
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!(
         "http://{}/iron-vox/settings/notifications",
@@ -60,10 +60,6 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
     let server = tokio::spawn(async move { axum::serve(listener, api).await });
     let client = Client::new();
     let patch = json!({"kind":"telemetry_missing", "channel":"email", "enabled":false});
-    assert_eq!(
-        client.patch(&url).json(&patch).send().await?.status(),
-        StatusCode::UNAUTHORIZED
-    );
     let defaults: Value = client
         .get(&url)
         .send()
@@ -85,7 +81,7 @@ async fn saved_preferences_control_which_notifications_reach_the_queue() -> anyh
         })
         .collect();
     assert_eq!(defaults, Value::Array(expected));
-    let write = client.patch(&url).bearer_auth("settings-test");
+    let write = client.patch(&url);
     let invalid = json!({"kind":"typo","channel":"email","enabled":false});
     assert_eq!(
         write
