@@ -1,7 +1,12 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+import { clocks } from "./clock";
 import { readAllIncidents, readIncidents, setIncidentStatus } from "./incidents";
+import { MissingIronVoxTokenError, STACK_CLOCK_PATH } from "./stack-writes";
+import { signedStack } from "./testing";
+import type { FetchImpl } from "./transport";
 
+beforeEach(() => clocks.forget(STACK_CLOCK_PATH));
 afterEach(() => vi.unstubAllGlobals());
 
 const incident = {
@@ -29,21 +34,33 @@ it("reads the incidents of the given stack", async () => {
   expect(fetchImpl.mock.calls[0]?.[0]).toBe("http://stack:8080/iron-vox/incidents");
 });
 
-it("changes statuses with the device token", async () => {
-  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ...incident, status: "read" }));
-  vi.stubGlobal("fetch", fetchImpl);
-  await setIncidentStatus("", 7, "read", "token");
-  await readAllIncidents("", "token");
-  expect(fetchImpl.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+it("changes statuses with signed writes", async () => {
+  const inner = vi.fn<FetchImpl>(async () =>
+    Response.json({ ...incident, status: "read" }),
+  );
+  vi.stubGlobal("fetch", vi.fn(signedStack(inner, "ivt")));
+  await setIncidentStatus("", 7, "read", "ivt");
+  await readAllIncidents("", "ivt");
+  expect(inner.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
     ["/iron-vox/incidents/7", "PATCH", '{"status":"read"}'],
     ["/iron-vox/incidents/read-all", "POST", undefined],
   ]);
-  expect(fetchImpl.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: "Bearer token" });
+  expect(new Headers(inner.mock.calls[0]?.[1]?.headers).get("authorization")).toMatch(/^AQ1 /);
 });
 
 it("reports a rejected token", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  vi.stubGlobal("fetch", vi.fn(signedStack(async () => Response.json({}), "ivt")));
   await expect(readAllIncidents("", "bad")).rejects.toMatchObject({ status: 401 });
+});
+
+it("refuses to write without an Iron Vox token", async () => {
+  const fetchImpl = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchImpl);
+  await expect(readAllIncidents("", undefined)).rejects.toBeInstanceOf(MissingIronVoxTokenError);
+  await expect(setIncidentStatus("", 7, "read", undefined)).rejects.toBeInstanceOf(
+    MissingIronVoxTokenError,
+  );
+  expect(fetchImpl).not.toHaveBeenCalled();
 });
 
 it("rejects an unknown incident kind", async () => {

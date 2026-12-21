@@ -24,6 +24,7 @@ export const deviceFormSchema = (m: DeviceFormMessages) => {
       .transform(Number)
       .refine((value) => value >= 1 && value <= 65535, m.portRange),
     token: z.string().trim().min(1, m.tokenRequired),
+    ironVoxToken: z.string().trim(),
   });
 };
 
@@ -31,14 +32,17 @@ export interface DeviceFormValues {
   host: string;
   port: string;
   token: string;
+  ironVoxToken: string;
 }
 
 export type ParsedDeviceForm = z.output<ReturnType<typeof deviceFormSchema>>;
 
 export const toDeviceConfig = (parsed: ParsedDeviceForm): DeviceConfig => {
+  const ironVoxToken = parsed.ironVoxToken.trim();
   return {
     host: parsed.host.trim(),
     port: parsed.port,
     token: parsed.token.trim(),
+    ...(ironVoxToken ? { ironVoxToken } : {}),
   };
 };

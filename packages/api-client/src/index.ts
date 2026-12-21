@@ -1,8 +1,14 @@
 export type { ApiPath, DeviceConfig, RgbwId } from "./config";
-export { ApiError, signedFetch } from "./transport";
+export {
+  ApiError,
+  deviceResponseKey,
+  signedFetch,
+  signedHeaders,
+} from "./transport";
 export type {
   ApiErrorKind,
   FetchImpl,
+  SignedHeaders,
   SignedResponse,
   Transport,
 } from "./transport";
@@ -24,7 +30,7 @@ export {
   useSetDebugInterlocks,
   useSetDebugSwitch,
 } from "./debug-queries";
-export type { SseEvent } from "./events";
+export type { SseEvent, StreamOptions } from "./events";
 export type {
   DeviceFormMessages,
   DeviceFormValues,
@@ -78,9 +84,11 @@ export type {
   ParsedCalibrationForm,
 } from "./calibration-form";
 export {
+  notificationFailure,
   NotificationSaveError,
   readNotificationPreferences,
   setNotificationPreference,
+  type NotificationFailure,
   type NotificationPreferenceDto,
   type NotificationPreferenceRow,
 } from "./notification-preferences";
@@ -99,3 +107,8 @@ export {
   type IncidentsDto,
 } from "./incidents";
 export { useIncidentActions, useIncidents } from "./incident-queries";
+export {
+  MissingIronVoxTokenError,
+  signedStackWrite,
+  STACK_CLOCK_PATH,
+} from "./stack-writes";
