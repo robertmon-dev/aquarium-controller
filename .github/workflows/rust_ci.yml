@@ -25,6 +25,7 @@ env:
   WIFI_SSID: ci-placeholder
   WIFI_PASS: ci-placeholder
   API_TOKEN: ci-placeholder
+  API_READ_TOKEN: ci-read-placeholder
 
 jobs:
   rust-checks:
@@ -76,7 +77,7 @@ jobs:
 
       - name: Iron Vox image
         run: |
-          docker build -t iron-vox:ci crates/iron-vox
+          docker build -f crates/iron-vox/Dockerfile -t iron-vox:ci .
           docker run --rm iron-vox:ci --version
 
       - name: Iron Guard image

@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod calibration;
 pub mod co2;
 pub mod debug;

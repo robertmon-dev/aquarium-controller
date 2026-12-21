@@ -1,6 +1,23 @@
-import { eventsUrl } from "./config";
+import { EVENTS_PATH } from "./config";
 import type { TankTelemetryDto } from "./generated";
-import { ApiError, type Transport } from "./transport";
+import { openEvent } from "./signing";
+import {
+  ApiError,
+  deviceResponseKey,
+  openSealed,
+  refusal,
+  signedFetch,
+  type SignedResponse,
+  type Transport,
+} from "./transport";
+
+export interface StreamOptions {
+  staleAfterMs?: number;
+}
+
+const STALE_AFTER_MS = 15_000;
+const MAX_FRAME_CHARS = 32 * 1024;
+const textDecoder = new TextDecoder();
 
 export type SseEvent = {
   event: string;
@@ -26,6 +43,9 @@ export class SseDecoder {
       boundary = this.buffer.indexOf("\n\n");
     }
 
+    if (this.buffer.length > MAX_FRAME_CHARS) {
+      throw new ApiError("malformed", "event stream frame is too large");
+    }
     return events;
   }
 }
@@ -51,39 +71,55 @@ function decodeFrame(frame: string): SseEvent | null {
   return { event: name ?? "message", data: data.join("\n") };
 }
 
+const isEventStream = (response: Response): boolean =>
+  response.ok &&
+  (response.headers.get("content-type") ?? "").startsWith("text/event-stream");
+
+async function refused(
+  transport: Transport,
+  response: Response,
+  nonce: Uint8Array,
+): Promise<ApiError> {
+  const opened = await openSealed(transport, response, nonce);
+  if (!opened) {
+    return new ApiError(
+      "malformed",
+      "device returned a body that does not decrypt",
+      response.status,
+    );
+  }
+  if (opened.status >= 200 && opened.status < 300) {
+    return new ApiError(
+      "malformed",
+      "device did not answer with an event stream",
+      opened.status,
+    );
+  }
+  return refusal(opened.status, textDecoder.decode(opened.body));
+}
+
 export async function* streamTelemetry(
   transport: Transport,
   signal?: AbortSignal,
+  options: StreamOptions = {},
 ): AsyncGenerator<TankTelemetryDto> {
-  const url = eventsUrl(transport.device);
+  const aborted = (cause: unknown): unknown =>
+    signal?.aborted ? signal.reason : cause;
 
-  let response: Response;
+  let signed: SignedResponse;
   try {
-    response = await transport.fetchImpl(url, {
+    signed = await signedFetch(transport, EVENTS_PATH, {
       headers: { accept: "text/event-stream" },
       ...(signal ? { signal } : {}),
     });
   } catch (cause) {
-    throw new ApiError(
-      "transport",
-      `cannot reach ${transport.device.host}`,
-      undefined,
-      String(cause),
-    );
+    throw aborted(cause);
   }
+  const { response, nonce } = signed;
 
-  if (response.status === 401) {
-    throw new ApiError("unauthorized", "device rejected the api token", 401);
+  if (!isEventStream(response)) {
+    throw await refused(transport, response, nonce);
   }
-
-  if (!response.ok) {
-    throw new ApiError(
-      "status",
-      `device returned ${response.status}`,
-      response.status,
-    );
-  }
-
   if (!response.body) {
     throw new ApiError(
       "malformed",
@@ -92,24 +128,75 @@ export async function* streamTelemetry(
     );
   }
 
+  const key = deviceResponseKey(transport.device.token);
+  const staleAfterMs = options.staleAfterMs ?? STALE_AFTER_MS;
   const reader = response.body.getReader();
   const utf8 = new TextDecoder();
-  const decoder = new SseDecoder();
+  const sse = new SseDecoder();
+  let seq = 0;
+  let stale = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+
+  const watch = () => {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => {
+      stale = true;
+      void reader.cancel().catch(() => undefined);
+    }, staleAfterMs);
+  };
 
   try {
+    watch();
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (cause) {
+        throw aborted(
+          new ApiError(
+            "transport",
+            `lost the event stream from ${transport.device.host}`,
+            undefined,
+            String(cause),
+          ),
+        );
+      }
+      if (signal?.aborted) throw signal.reason;
+      if (stale) {
+        throw new ApiError(
+          "transport",
+          `no telemetry from ${transport.device.host} in ${staleAfterMs} ms`,
+        );
+      }
+      if (chunk.done) return;
 
-      for (const event of decoder.push(utf8.decode(value, { stream: true }))) {
-        if (event.event !== "telemetry") continue;
+      const text = utf8.decode(chunk.value, { stream: true });
+      for (const event of sse.push(text)) {
+        const plain = openEvent(key, nonce, seq, event.data);
+        if (!plain) {
+          throw new ApiError(
+            "malformed",
+            "telemetry event did not decrypt",
+            response.status,
+          );
+        }
+        if (event.event !== "telemetry") {
+          throw new ApiError(
+            "malformed",
+            "unexpected event in the telemetry stream",
+            response.status,
+          );
+        }
+        seq += 1;
+        watch();
 
-        const snapshot = tryParse(event.data);
+        const snapshot = tryParse(textDecoder.decode(plain));
         if (snapshot) yield snapshot;
       }
     }
   } finally {
-    reader.releaseLock();
+    clearTimeout(deadline);
+    void reader.cancel().catch(() => undefined);
   }
 }
 

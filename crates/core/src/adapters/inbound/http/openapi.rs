@@ -17,7 +17,7 @@ mod system;
 #[allow(dead_code)]
 mod telemetry;
 
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa::openapi::{ContentBuilder, ObjectBuilder, ResponseBuilder, Type};
 use utoipa::{Modify, OpenApi};
 
@@ -25,14 +25,14 @@ use utoipa::{Modify, OpenApi};
 #[openapi(
     info(
         title = "Aquarium controller API",
-        description = "HTTP API of the aquarium controller. Every route needs `Authorization: Bearer <API_TOKEN>`; `/api/events` also accepts `?token=`. Error bodies are plain text."
+        description = "HTTP API of the aquarium controller. Every route except `/api/auth/clock` needs an `AQ1` signature in `Authorization` plus `Content-Digest` (see the README). Bodies of signed responses are encrypted; the schemas below describe the decrypted plaintext. Error bodies are plain text."
     ),
     servers((
         url = "http://{device}",
         description = "The controller on the local network",
         variables(("device" = (default = "192.168.1.50", description = "Address of the controller, with :port when it is not 80")))
     )),
-    security(("bearer" = [])),
+    security(("aq1" = [])),
     tags(
         (name = "system", description = "Device health"),
         (name = "telemetry", description = "Telemetry snapshot and its live stream"),
@@ -45,6 +45,7 @@ use utoipa::{Modify, OpenApi};
         (name = "debug", description = "Manual output control; only in firmware built in Debug mode")
     ),
     paths(
+        system::get_clock,
         system::get_health,
         telemetry::get_telemetry,
         telemetry::stream_events,
@@ -111,6 +112,7 @@ use utoipa::{Modify, OpenApi};
         debug::set_debug_interlocks
     ),
     components(schemas(
+        crate::adapters::inbound::http::clock::ClockDto,
         crate::domain::heater::HeaterId,
         crate::domain::lighting::RgbwChannel,
         crate::domain::pump::PumpId,
@@ -129,16 +131,15 @@ impl Modify for TokenAuth {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         let components = openapi.components.get_or_insert_with(Default::default);
         components.add_security_scheme(
-            "bearer",
-            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
-        );
-        components.add_security_scheme(
-            "token",
-            SecurityScheme::ApiKey(ApiKey::Query(ApiKeyValue::new("token"))),
+            "aq1",
+            SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
+                "Authorization",
+                "AQ1 boot=<hex>, ts=<s>, nonce=<hex>, sig=<hex>: HMAC-SHA256 over the request, see the README",
+            ))),
         );
 
         let unauthorized = ResponseBuilder::new()
-            .description("Missing or wrong token")
+            .description("Missing or invalid signature")
             .content(
                 "text/plain",
                 ContentBuilder::new()
@@ -147,7 +148,10 @@ impl Modify for TokenAuth {
             )
             .build();
 
-        for item in openapi.paths.paths.values_mut() {
+        for (path, item) in openapi.paths.paths.iter_mut() {
+            if path == "/api/auth/clock" {
+                continue;
+            }
             let operations = [
                 &mut item.get,
                 &mut item.put,

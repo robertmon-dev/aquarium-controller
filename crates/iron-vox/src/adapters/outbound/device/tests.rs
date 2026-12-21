@@ -3,7 +3,7 @@ use serde_json::json;
 use super::*;
 use crate::domain::{Notice, Topic};
 
-fn payload(leak: bool, flood_latched: Option<bool>) -> String {
+pub(super) fn payload(leak: bool, flood_latched: Option<bool>) -> String {
     let mut body = json!({
         "system_health": {"uptime_seconds": 42, "free_heap_kb": 100},
         "temperature": {"tank_celsius": 26.5, "sump_celsius": null, "sensors_healthy": false, "available": false},

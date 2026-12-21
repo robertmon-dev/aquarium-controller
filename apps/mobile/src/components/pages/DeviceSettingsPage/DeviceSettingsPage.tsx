@@ -38,8 +38,10 @@ export const DeviceSettingsPage = (): ReactNode => {
 
       {device && transport ? (
         <>
-          <MobilePush bearer={device.token} />
-          {stack ? <NotificationInbox base={stack} bearer={device.token} /> : null}
+          <MobilePush ironVoxToken={device.ironVoxToken} />
+          {stack ? (
+            <NotificationInbox base={stack} ironVoxToken={device.ironVoxToken} />
+          ) : null}
           <DeviceSettings device={device} transport={transport} />
         </>
       ) : null}

@@ -1,4 +1,5 @@
-import type { Transport } from "@aquarium/api-client";
+import { baseUrl, clocks, type Transport } from "@aquarium/api-client";
+import { sealingDevice } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,6 +12,8 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Co2SettingsPanel } from "./Co2SettingsPanel";
+
+const device = { host: "10.0.0.2", port: 80, token: "tok" };
 
 const settings = {
   open_before_sunrise_min: 60,
@@ -30,9 +33,10 @@ function renderPanel(patchReply: () => Response = () => json(settings)) {
   const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) =>
     init?.method === "PATCH" ? patchReply() : json(settings),
   );
+  clocks.forget(baseUrl(device));
   const transport: Transport = {
-    device: { host: "10.0.0.2", port: 80, token: "tok" },
-    fetchImpl,
+    device,
+    fetchImpl: sealingDevice(fetchImpl, device.token),
   };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },

@@ -9,3 +9,14 @@ use crate::domain::metrics::SystemHealthDto;
     responses((status = 200, description = "Device health", body = SystemHealthDto))
 )]
 pub(super) fn get_health() {}
+
+#[utoipa::path(
+    get,
+    path = "/api/auth/clock",
+    tag = "system",
+    summary = "Device clock",
+    description = "Boot id and seconds since boot. Clients sign every other request against this clock. Needs no signature and is answered in plain JSON.",
+    security(()),
+    responses((status = 200, description = "Device clock", body = crate::adapters::inbound::http::clock::ClockDto))
+)]
+pub(super) fn get_clock() {}

@@ -61,27 +61,32 @@ fn the_server_is_a_template_for_the_device_address() {
 }
 
 #[test]
-fn the_token_travels_as_a_bearer_header_and_on_the_stream_as_a_query() {
+fn requests_are_signed_with_aq1_except_the_clock() {
     let doc = document();
     let schemes = &doc["components"]["securitySchemes"];
 
-    assert_eq!(schemes["bearer"]["type"], "http");
-    assert_eq!(schemes["bearer"]["scheme"], "bearer");
-    assert_eq!(schemes["token"]["type"], "apiKey");
-    assert_eq!(schemes["token"]["in"], "query");
-    assert_eq!(schemes["token"]["name"], "token");
-    assert_eq!(doc["security"], json!([{ "bearer": [] }]));
+    assert_eq!(schemes["aq1"]["type"], "apiKey");
+    assert_eq!(schemes["aq1"]["in"], "header");
+    assert_eq!(schemes["aq1"]["name"], "Authorization");
+    assert!(schemes["bearer"].is_null());
+    assert!(schemes["token"].is_null());
+    assert_eq!(doc["security"], json!([{ "aq1": [] }]));
     assert_eq!(
-        doc["paths"]["/api/events"]["get"]["security"],
-        json!([{ "bearer": [] }, { "token": [] }])
+        doc["paths"]["/api/auth/clock"]["get"]["security"],
+        json!([{}])
     );
+    assert!(doc["paths"]["/api/auth/clock"]["get"]["responses"]["401"].is_null());
+    assert!(doc["paths"]["/api/events"]["get"]["security"].is_null());
 }
 
 #[test]
-fn every_operation_documents_the_missing_token() {
+fn every_signed_operation_documents_the_rejected_signature() {
     let doc = document();
 
-    for operation in operations(&doc) {
+    for operation in operations(&doc)
+        .into_iter()
+        .filter(|operation| operation.template != "/api/auth/clock")
+    {
         assert_eq!(
             operation.spec["responses"]["401"]["content"]["text/plain"]["schema"]["type"], "string",
             "{} {}",

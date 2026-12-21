@@ -19,16 +19,19 @@ export function useIncidents(base: string, options: { enabled: boolean } = { ena
   });
 }
 
-export function useIncidentActions(base: string, token: string) {
+export function useIncidentActions(
+  base: string,
+  ironVoxToken: string | undefined,
+) {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: incidentsKey(base) });
   const mark = useMutation({
     mutationFn: ({ id, status }: { id: number; status: IncidentStatus }) =>
-      setIncidentStatus(base, id, status, token),
+      setIncidentStatus(base, id, status, ironVoxToken),
     onSettled: refresh,
   });
   const readAll = useMutation({
-    mutationFn: () => readAllIncidents(base, token),
+    mutationFn: () => readAllIncidents(base, ironVoxToken),
     onSettled: refresh,
   });
   return { mark, readAll };

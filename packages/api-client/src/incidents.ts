@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { NotificationSaveError } from "./notification-preferences";
+import { signedStackWrite } from "./stack-writes";
 
 const path = "/iron-vox/incidents";
 const status = z.enum(["unread", "read", "archived"]);
@@ -61,29 +62,32 @@ export async function readIncidents(base: string, signal: AbortSignal) {
   return incidents.parse(await response.json());
 }
 
-async function write(url: string, token: string, init: { method: string; body?: string }) {
-  const response = await fetch(url, {
-    ...init,
-    redirect: "error",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new NotificationSaveError(response.status);
-  return response;
-}
-
 export async function setIncidentStatus(
   base: string,
   id: number,
   next: IncidentStatus,
-  token: string,
+  ironVoxToken: string | undefined,
 ) {
-  const response = await write(`${base}${path}/${id}`, token, {
-    method: "PATCH",
-    body: JSON.stringify({ status: next }),
-  });
+  const response = await signedStackWrite(
+    base,
+    ironVoxToken,
+    "PATCH",
+    `${path}/${id}`,
+    JSON.stringify({ status: next }),
+  );
+  if (!response.ok) throw await NotificationSaveError.from(response);
   return incident.parse(await response.json());
 }
 
-export async function readAllIncidents(base: string, token: string): Promise<void> {
-  await write(`${base}${path}/read-all`, token, { method: "POST" });
+export async function readAllIncidents(
+  base: string,
+  ironVoxToken: string | undefined,
+): Promise<void> {
+  const response = await signedStackWrite(
+    base,
+    ironVoxToken,
+    "POST",
+    `${path}/read-all`,
+  );
+  if (!response.ok) throw await NotificationSaveError.from(response);
 }

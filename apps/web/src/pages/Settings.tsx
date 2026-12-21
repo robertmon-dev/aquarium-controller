@@ -39,7 +39,7 @@ export function Settings() {
         ) : null}
       </div>
 
-      <NotificationSettings token={device?.token ?? ""} />
+      <NotificationSettings ironVoxToken={device?.ironVoxToken} />
 
       {transport ? <Calibration transport={transport} /> : null}
     </>

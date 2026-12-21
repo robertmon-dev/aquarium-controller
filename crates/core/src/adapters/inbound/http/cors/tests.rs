@@ -32,12 +32,16 @@ fn preflight_allows_every_method_the_api_serves() {
 }
 
 #[test]
-fn preflight_allows_the_authorization_header() {
+fn preflight_allows_the_signature_headers() {
     let headers = header("Access-Control-Allow-Headers");
 
     assert!(
         headers.contains("authorization"),
-        "without this the browser never sends the bearer token, got: {headers}"
+        "without this the browser never sends the signature, got: {headers}"
+    );
+    assert!(
+        headers.contains("content-digest"),
+        "without this the browser never sends the body digest, got: {headers}"
     );
     assert!(
         headers.contains("content-type"),

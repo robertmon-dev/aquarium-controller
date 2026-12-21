@@ -254,15 +254,17 @@ async fn storage_failures_answer_service_unavailable() {
             reservoir.set_supervision(Supervision::Active);
             observe_barrel(&reservoir, Some(HALF_BARREL), BarrelHold::None);
             let addr = start_with_reservoir(Arc::clone(&reservoir)).await;
-            let patch = body(
-                "PATCH",
-                "/api/reservoir/settings",
-                Some(TOKEN),
-                r#"{"auto_fill":true}"#,
-            );
+            let patch = || {
+                body(
+                    "PATCH",
+                    "/api/reservoir/settings",
+                    Some(TOKEN),
+                    r#"{"auto_fill":true}"#,
+                )
+            };
 
             store.refuse(true);
-            assert_refused(&raw(addr, &patch).await, 503, REFUSED_WRITE);
+            assert_refused(&raw(addr, &patch()).await, 503, REFUSED_WRITE);
             assert!(!reservoir.settings().auto_fill);
             assert_refused(
                 &post_fill(addr).await,

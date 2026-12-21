@@ -1,10 +1,11 @@
-import type { IncidentDto } from "@aquarium/api-client";
+import { clocks, STACK_CLOCK_PATH, type IncidentDto } from "@aquarium/api-client";
+import { signedStack } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NotificationInbox } from "./NotificationInbox";
 
 const mode = vi.hoisted(() => ({ debug: false }));
@@ -15,6 +16,7 @@ vi.mock("@aquarium/view-model", async (original) => ({
   useDebugMode: () => mode.debug,
 }));
 
+beforeEach(() => clocks.forget(STACK_CLOCK_PATH));
 afterEach(() => {
   mode.debug = false;
   cleanup();
@@ -45,19 +47,20 @@ function renderInbox(
   body: unknown,
   reply?: (init?: RequestInit) => unknown,
   writeStatus = 200,
+  ironVoxToken: string | null = "ivt",
 ) {
-  const fetchImpl = vi.fn<typeof fetch>(async (_url, init) =>
+  const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) =>
     init?.method
       ? Response.json(reply?.(init), { status: writeStatus })
       : Response.json(body),
   );
-  vi.stubGlobal("fetch", fetchImpl);
+  vi.stubGlobal("fetch", signedStack(fetchImpl, "ivt"));
   render(
     <QueryClientProvider client={new QueryClient()}>
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
         <MemoryRouter initialEntries={["/notifications"]}>
           <Routes>
-            <Route path="/notifications" element={<NotificationInbox token="token" />} />
+            <Route path="/notifications" element={<NotificationInbox ironVoxToken={ironVoxToken ?? undefined} />} />
             <Route path="/settings" element={<p>settings screen</p>} />
           </Routes>
         </MemoryRouter>
@@ -134,10 +137,46 @@ it("offers no archive action for an active incident", async () => {
   expect(within(active).queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
-it("says the token was rejected after a 401", async () => {
-  renderInbox(historyOnly, () => ({}), 401);
+it("signs incident writes", async () => {
+  const fetchImpl = renderInbox(historyOnly, endedLeak);
   fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
-  expect(await screen.findByText("The stack rejected the device token.")).toBeTruthy();
+  const [, init] = await writeCall(fetchImpl);
+  expect(new Headers(init?.headers).get("authorization")).toMatch(/^AQ1 /);
+});
+
+it("says the token was rejected after a 401", async () => {
+  renderInbox(historyOnly, () => ({}), 200, "bad");
+  fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+  expect(await screen.findByText("Iron Vox rejected the token.")).toBeTruthy();
+});
+
+it("asks for the Iron Vox token instead of writing without it", async () => {
+  const fetchImpl = renderInbox(historyOnly, endedLeak, 200, null);
+  const archive = await screen.findByRole<HTMLButtonElement>("button", { name: "Archive" });
+  expect(archive.disabled).toBe(true);
+  const note = screen.getByText("Set the Iron Vox token in device settings to change this.");
+  expect(note.className).toBe("incidents__note");
+  expect(fetchImpl.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+});
+
+it("does not blame the token for a write that stays stale", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith(STACK_CLOCK_PATH)) return Response.json({ boot: "0001020304050607", now: 1 });
+    if (init?.method) return new Response("stale\n", { status: 401 });
+    return Response.json(historyOnly);
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
+        <MemoryRouter>
+          <NotificationInbox ironVoxToken="ivt" />
+        </MemoryRouter>
+      </LocaleProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+  expect(await screen.findByText("Could not update the notification.")).toBeTruthy();
+  expect(screen.queryByText("Iron Vox rejected the token.")).toBeNull();
 });
 
 it("says the update failed after a server error", async () => {

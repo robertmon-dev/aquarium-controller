@@ -447,7 +447,7 @@ Every success returns the full state. `400` is a bad `duration_s` or a `duty_per
 * **Water level with fault detection:** eight XKC-Y25 inputs read through an MCP23017 expander and sampled at 10 Hz, debounced over a sample window, with flap detection that marks a chattering sensor faulty instead of acting on it.
 * **pH and TDS on one external ADC:** an ADS1115 over I2C serves both probes; 16 averaged samples per reading at 16-bit resolution. pH goes through a two-point calibration with a nominal Nernst slope and sump-temperature compensation; TDS through DFRobot's polynomial with a hand-entered compensation temperature and a correction factor.
 * **Calibration over the API, persisted in NVS:** buffer points, the top-up tank temperature and the TDS factor are set from the apps and survive a reboot. The write goes to flash before the value takes effect, so a calibration that cannot be stored is refused rather than silently lost at the next power cycle.
-* **HTTP API + SSE:** a bearer-token-guarded `picoserve` router serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, CO2 control, and pump control. An OpenAPI 3.1 document generated from the Rust types describes every route, and the web app serves it with Swagger UI at `/docs`.
+* **HTTP API + SSE:** a `picoserve` router guarded by HMAC request signing, with encrypted responses, serving telemetry snapshots, a live `text/event-stream` feed, a health probe, lighting override control, the lighting palette, the sump light, CO2 control, and pump control. An OpenAPI 3.1 document generated from the Rust types describes every route, and the web app serves it with Swagger UI at `/docs`.
 * **Lighting:** an RGBW main light follows a seasonal schedule whose sunrise, daylight, sunset and moonlight colours live in NVS and are set over the API. Overrides take a profile (`off`, `sunrise`, `daylight`, `sunset`, `moonlight`) or explicit RGBW percentages, optionally time-boxed, and reach the outputs and telemetry immediately.
 * **Sump light:** a 24 V light in the sump chamber, switched over the API with an optional auto-off time, independent of the main lighting schedule. The apps disable switching it on while its control reports `available: false`; switching it off stays possible.
 * **CO2:** a normally closed solenoid on a relay opens for a daily window tied to the lighting schedule's sunrise and sunset, and closes on a pH latch, a manual lock, a leak, missing pH, flood-probe or telemetry data, unsupervised pump control, a stopped return pump, an overflowing tank, starved circulation or moving water. The pH latch and the manual lock live in NVS and survive a reboot; timed overrides last up to 4 h.
@@ -456,7 +456,7 @@ Every success returns the full state. `400` is a bad `duration_s` or a `duty_per
 * **InfluxDB 2.x export:** optional, compile-time gated on the `INFLUX_*` variables being present. Snapshots are buffered and batched, with bounded retry backoff, on a dedicated worker.
 * **Component modes:** every subsystem (WiFi, HTTP, telemetry, temperature, water level, pH, TDS, Influx, heaters, pumps, flood, reservoir, lighting, sump light, CO2, health) is independently `Off` / `Initialized` / `Running`, so peripherals can be brought up without being wired into the runtime — useful when bisecting a hardware fault. With `water_level` set to `Initialized`, the firmware tries to configure the expander once at boot and never stops the boot when it does not answer.
 * **Restart after a failed start:** in the normal run mode, any error that stops the startup, or the end of every controller task, is logged and followed by a restart after 10 s, so the controller never sits dead until a power cycle. The diagnostic run modes (`RomDiscovery`, `AdcProbe`, `SsrProbe`, `RelayProbe`) stop without restarting, to keep the bench log readable.
-* **Secrets that do not leak:** credentials and the API token are wrapped in a `Secret` newtype whose `Debug`/`Display` redact the value.
+* **Secrets that do not leak:** credentials and the API keys are wrapped in a `Secret` newtype whose `Debug`/`Display` redact the value.
 
 ## Installation
 
@@ -475,8 +475,8 @@ A ready-made environment is also provided in `.devcontainer/` if you would rathe
 git clone https://github.com/robertmon-dev/aquarium-controller.git
 cd aquarium-controller
 
-make env-example   # writes a .env skeleton with a freshly generated API token
-$EDITOR .env       # fill in WIFI_SSID and WIFI_PASS
+make env-example   # writes a .env skeleton with freshly generated API keys
+$EDITOR .env       # fill in WIFI_SSID and WIFI_PASS; set WIFI_AUTH if your router has no WPA3
 make flash         # build release, flash the board, attach the serial monitor
 ```
 
@@ -487,8 +487,10 @@ make flash         # build release, flash the board, attach the serial monitor
 * `make monitor` — attach the serial monitor without reflashing
 * `make size` — measure the real image against the `factory` partition and warn when headroom drops below 15%
 * `make partitions` — dump the partition table ESP-IDF actually generated, to confirm it matches `partitions.csv`
-* `make smoke IP=192.168.1.50` — end-to-end probe of a flashed device (auth, telemetry, SSE, lighting override lifecycle, sump light)
-* `make telemetry IP=...` / `make events IP=...` — pretty-print one snapshot, or follow the SSE stream
+* `make smoke IP=192.168.1.50` — end-to-end probe of a flashed device (signing, read-only key, telemetry, SSE, lighting override lifecycle, sump light)
+* `make telemetry IP=...` / `make events IP=...` — pretty-print one snapshot, or follow the decrypted SSE stream; both sign through `scripts/device-request.mts`
+* `make token` — print a fresh set of `API_TOKEN`, `API_READ_TOKEN` and `IRON_VOX_TOKEN`
+* `make env-tokens` — write the keys that are missing or empty in `.env`, keeping the ones already set
 * `make erase` — wipe the whole flash, NVS included
 * `make erase-nvs` — wipe only the NVS partition; the service step when the firmware reports the partition as unusable
 * `make clean` / `make clean-idf` — drop cargo artifacts, or also the ESP-IDF build tree
@@ -508,7 +510,10 @@ Secrets are compiled into the firmware (`env!` / `option_env!`), so they are rea
 ```bash
 WIFI_SSID="<network name>"
 WIFI_PASS="<network password>"
-API_TOKEN="<bearer token for the HTTP API>"   # make token prints a fresh one
+WIFI_AUTH=wpa3                         # wpa3 (default), wpa2wpa3, wpa2
+API_TOKEN="<control key: every route>" # make token prints a fresh set
+API_READ_TOKEN="<read key: GET routes and /api/events only>"
+IRON_VOX_TOKEN="<key for Iron Vox writes>"
 
 # Optional: telemetry export to InfluxDB 2.x.
 # All four must be set, or export stays off and the firmware builds as before.
@@ -517,6 +522,10 @@ INFLUX_ORG="<org>"
 INFLUX_BUCKET="<bucket>"
 INFLUX_TOKEN="<influx api token>"
 ```
+
+`API_TOKEN` and `API_READ_TOKEN` are not bearer tokens: they are HMAC keys that never travel over the network (see [Authentication](#authentication)). The read key serves Iron Vox's polling, so a leaked Iron Vox cannot steer the aquarium. `IRON_VOX_TOKEN` is a separate key that protects Iron Vox's own write routes; the firmware does not use it. `WIFI_AUTH` selects the Wi-Fi security mode, see [Wi-Fi](#wi-fi). `make check-env` fails on an unknown `WIFI_AUTH` and when `API_READ_TOKEN` is missing.
+
+To rotate a key, edit `.env`, then rebuild and reflash the controller (keys are compiled in) and enter the new value in every app. For `IRON_VOX_TOKEN` also run `make stack-up`.
 
 #### Backups
 
@@ -548,7 +557,7 @@ start after upgrading from the flat notification history may send a genuine
 running. Fault incidents carried over by the migration stay under Active until
 the controller reports its faults again, for example while it is in Debug mode
 or telemetry is missing. Its settings live in `docker/.env` and are described in
-[`docker/README.md`](docker/README.md).
+[`docker/README.md`](docker/README.md). With `DEVICE_URL` set it polls the controller with the read key (`API_READ_TOKEN` from the root `.env`), and its own write routes need signatures made with `IRON_VOX_TOKEN`; it never sees `API_TOKEN`.
 
 The mobile app needs two variables at bundle time:
 `EXPO_PUBLIC_IRON_VOX_URL=http://<stack-host>:8080` and, unless `app.json`
@@ -559,7 +568,7 @@ Android. Android release builds block cleartext HTTP by default and `app.json`
 has no setting that allows it, so an `http://` stack URL is expected to fail
 there (not verified on a device).
 
-Registering a phone in the app's settings screen requires the device token.
+Registering a phone in the app's settings screen requires the Iron Vox token, which the device form takes as an optional "Iron Vox token" field.
 Unregistering also retries the removal of earlier tokens that could not be
 removed before.
 
@@ -607,9 +616,64 @@ Barrel control is opt-in. Set `components.reservoir`, `water_level`, `tds` and `
 
 ## HTTP API
 
-All routes sit behind a bearer-token layer: `Authorization: Bearer <API_TOKEN>`. `/api/events` additionally accepts `?token=` — a deliberate exception for `EventSource`, which cannot set headers — and that fallback is rejected on every other route. Error bodies are plain text, except the `423` of the full drain and fill routes, which is JSON.
+Error bodies are plain text, except the `423` of the full drain and fill routes, which is JSON. Every response to a signed request is encrypted (see below); this describes the decrypted body.
 
-The reference for every route, body, status code and refusal is the OpenAPI 3.1 document [`packages/api-client/openapi.json`](packages/api-client/openapi.json), generated from the Rust routes and types. The web app renders it at `/docs` with Swagger UI; with a device configured in Settings, every operation there runs against the controller with its token. After changing a route or a DTO, run `make openapi` and commit the file; `make openapi-check`, part of `make ci`, fails while it is stale.
+### Authentication
+
+The controller speaks plain HTTP, so nothing secret travels in the clear: a request carries a signature made with the key, and the answer is encrypted with a key derived from it. The practical way to talk to the device is [`scripts/device-request.mts`](scripts/device-request.mts), which reuses the api-client's implementation, or the `make` targets built on it:
+
+```bash
+make telemetry IP=192.168.1.50
+
+IP=192.168.1.50 API_TOKEN=<control key> node --import ./scripts/register-ts-resolver.mjs \
+  scripts/device-request.mts PUT /api/co2/override '{"state":"on","duration_s":1800}'
+```
+
+The script takes `IP`, `API_TOKEN` (or `DEVICE_KEY` to override it), an optional `--status` that prints only the HTTP status, a method, a path and an optional JSON body. `GET /api/events` streams decrypted events.
+
+What a client has to do, for anything that is not the script:
+
+* **Read the clock.** `GET /api/auth/clock` is the one route that needs no signature and answers `{"boot":"<16 hex>","now":<seconds since boot>}`. Freshness is judged on this monotonic clock, not on SNTP, so the API works without internet. A reboot changes `boot` and voids every captured request.
+* **Sign every other request**, including `/api/events`, with two headers:
+
+  ```
+  Authorization: AQ1 boot=<hex>, ts=<s>, nonce=<hex>, sig=<hex>
+  Content-Digest: sha-256=<hex>
+  ```
+
+  `ts` is the device's seconds since boot, `nonce` is 16 random bytes (32 lowercase hex characters), `Content-Digest` is the SHA-256 of the body (of the empty string when there is none), and `sig = HMAC-SHA256(key, canonical)` in lowercase hex, with the `canonical` string `AQ1\nMETHOD\nTARGET\nboot\nts\nnonce\ndigest`. `TARGET` is the path plus `?query` exactly as sent. The device checks the digest against the bytes it received and answers `400` when the body was swapped.
+* **Stay within ±30 s** of the device clock, and never reuse a nonce. A request whose signature is valid but whose `boot` or `ts` is off gets `401 stale`: read the clock again and retry once. A repeated nonce gets `401 replayed`. When the nonce cache is full of live entries the device answers `503`.
+* **Mind which answers are plain.** A missing or wrong signature gets a plain `401 unauthorized`. Anyone on the network can forge that, so a client must not retry on it: for a write it means that the outcome is unknown. `stale` and `replayed` are sealed, so only a holder of the key can produce them.
+* **Decrypt the answer.** The body of a signed request's response is `application/octet-stream`: `nonce(12) || ChaCha20-Poly1305(status(2) || body) || tag(16)`, under `HKDF-SHA256(key, salt = empty, info = "AQ1 response")`, with `AAD = "AQ1 response\n" || request nonce`. The status travels inside the ciphertext and is the only one to act on; a `204` arrives as `200` on the wire because such a status cannot carry a body. A response that does not open is a forgery.
+* **Open events one by one.** On `/api/events` each `telemetry` event's `data:` is the base64 of the same frame, with `AAD = "AQ1 event\n" || request nonce || seq` (`seq` a big-endian u32 counting from 0). A gap in `seq` or a frame that does not open ends the stream. Keep-alive comments are plain and prove nothing: clients reconnect when no sealed event has opened for 15 s.
+
+Plain on the wire are only the `OPTIONS` preflights, the clock and the `401 unauthorized`.
+
+`API_TOKEN` is the control key and may call every route. `API_READ_TOKEN` may call `GET` routes and `/api/events`; any other method gets `403`. Iron Vox polls with the read key. The old `Authorization: Bearer` header and the `?token=` fallback on `/api/events` are gone, without a replacement.
+
+Known limitation: a `503` does not consume the nonce, so someone who captured the refused request could replay it once the cache has room, within the 30 s window. Filling 512 entries in a minute takes far more than real traffic.
+
+**Migrating from bearer tokens.** Old clients get `401`. Add `API_READ_TOKEN` and `IRON_VOX_TOKEN` to `.env` (`make env-tokens` writes the missing ones), reflash the controller, update the web and mobile apps, enter the Iron Vox token in each device's settings, set `IRON_VOX_TOKEN` and `API_READ_TOKEN` for the Docker stack and run `make stack-up`.
+
+### Wi-Fi
+
+`WIFI_AUTH` is read at build time and sets what the controller accepts from the router:
+
+| `WIFI_AUTH` | security | protected management frames |
+| --- | --- | --- |
+| `wpa3` (default) | WPA3-SAE only | required |
+| `wpa2wpa3` | WPA2/WPA3 transition mode | optional |
+| `wpa2` | WPA2-PSK | off |
+
+The default is strict on purpose: a device that also accepts WPA2 can be lured to a rogue access point that downgrades it. **A router without WPA3 needs `WIFI_AUTH=wpa2wpa3` (or `wpa2`), or the controller will not join.** An unknown value fails the build.
+
+The controller sets its Wi-Fi country to PL, so it scans channels 1–13. ESP-IDF's default world-safe mode stops at channel 11 and never sees a router that picked 12 or 13. Every disconnect is logged with its ESP-IDF reason code; `201` means the SSID was not seen at all, `210`/`211` that it was seen but did not meet `WIFI_AUTH`.
+
+### Network
+
+Put the controller on its own SSID or VLAN, with a firewall that lets only the server running the Docker stack and the phones reach port 80. Signing and encryption protect the API itself; denial of service (deauthentication, traffic floods) cannot be stopped in software.
+
+The reference for every route, body, status code and refusal is the OpenAPI 3.1 document [`packages/api-client/openapi.json`](packages/api-client/openapi.json), generated from the Rust routes and types. The web app renders it at `/docs` with Swagger UI; with a device configured in Settings, every operation there runs against the controller, signed with the configured token, and shows the decrypted answer. After changing a route or a DTO, run `make openapi` and commit the file; `make openapi-check`, part of `make ci`, fails while it is stale.
 
 * **system** — `/api/health`: uptime, WiFi RSSI, free heap, the lowest free stack of the main task since boot, the reason for the last restart and the state of the loop watchdog (see the pump safeguards). Web and mobile show the signal in a badge: green from -50 dBm, blue to -60, orange to -70, red below.
 * **telemetry** — `/api/telemetry` and the `/api/events` SSE stream: the snapshot described below.
@@ -621,19 +685,14 @@ The reference for every route, body, status code and refusal is the OpenAPI 3.1 
 * **co2** — `/api/co2/*`: valve status, settings, override, manual lock and pH latch.
 
 ```bash
-curl -H "Authorization: Bearer $API_TOKEN" http://192.168.1.50/api/telemetry
+make telemetry IP=192.168.1.50
 
-curl -X PUT http://192.168.1.50/api/lighting/override \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"target":{"profile":"moonlight"},"duration_s":600}'
+set -a; . ./.env; set +a; export IP=192.168.1.50
+device() { node --import ./scripts/register-ts-resolver.mjs scripts/device-request.mts "$@"; }
 
-curl -X PUT http://192.168.1.50/api/co2/override \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"state":"on","duration_s":1800}'
-
-curl -X POST http://192.168.1.50/api/water-change \
-  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"drain_s":300,"settle_s":30,"refill_s":420}'
+device PUT /api/lighting/override '{"target":{"profile":"moonlight"},"duration_s":600}'
+device PUT /api/co2/override '{"state":"on","duration_s":1800}'
+device POST /api/water-change '{"drain_s":300,"settle_s":30,"refill_s":420}'
 ```
 
 Targets range from 15–32 °C and hysteresis from 0.1–2.0 °C. The shared cutoff must sit above both targets and at or below 35 °C. Even under a manual `on`, the heater stays off if its own reading is missing or either zone reaches the cutoff. Its status reports the reason. Overrides live in RAM. With `components.heaters` stopped, the API still accepts overrides and reports the heater as `unavailable`.
@@ -690,14 +749,11 @@ generated from these Rust types — see [The HTTP contract](#the-http-contract).
 Two API-only operations take the whole system down and bring it back. They have no schedule.
 
 ```bash
-curl -X POST http://192.168.1.50/api/full-drain \
-  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"confirm":"drain_all"}'
-
-curl -X POST http://192.168.1.50/api/full-fill \
-  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"confirm":"fill_all"}'
+device POST /api/full-drain '{"confirm":"drain_all"}'
+device POST /api/full-fill '{"confirm":"fill_all"}'
 ```
+
+(`device` is the helper from the [HTTP API](#http-api) examples.)
 
 > **A full drain must be attended.** The drain pump sits in the sump and the tank does not drain into it by itself: you run a hose from the tank to the sump. The controller cannot stop that hose. Whenever the drain is over or interrupted (it ends, is cancelled or aborted, a flood alarm, a power cut) pull the hose out, or the tank empties into the sump and over its rim. Leave it in during the normal pauses, and keep its flow below the drain pump's but high enough that the pauses stay under 4 h in total.
 
@@ -786,10 +842,11 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │   │   ├── ports/           # inbound (telemetry, lighting, calibration, probe, heater, pump, reservoir, sump_light) / outbound
 │   │   │   ├── application/     # collector, water_level sampler, calibration, heater, pump, reservoir, lighting loop, sump_light, metrics_export
 │   │   │   ├── adapters/
-│   │   │   │   ├── inbound/http/  # picoserve router, auth layer, SSE, handlers
+│   │   │   │   ├── inbound/http/  # picoserve router, AQ1 auth layer, nonce cache, device clock, SSE, handlers
 │   │   │   │   └── outbound/    # in-memory stores
 │   │   │   └── secret.rs        # redacting Secret<T> newtype
 │   │   └── tests/               # http_* route tests, e2e_* scenario tests on the simulator
+│   ├── request-signing/         # AQ1 signing, response sealing and test vectors, shared by core and iron-vox
 │   ├── iron-vox/                # notification service: telemetry observer, settings API, delivery workers
 │   │   ├── migrations/          # PostgreSQL preferences and push subscriptions
 │   │   └── src/                 # domain, ports, adapters, startup, settings
@@ -806,7 +863,7 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │       ├── partitions.csv       # 8 MiB layout (5 MiB factory app + SPIFFS)
 │       └── sdkconfig.defaults   # CPU/PSRAM/stack/socket tuning
 ├── packages/
-│   ├── api-client/              # typed HTTP + SSE client, generated from the Rust DTOs
+│   ├── api-client/              # typed HTTP + SSE client with request signing, generated from the Rust DTOs
 │   │   ├── src/generated/       # ts-rs output — not committed, run `make types`
 │   │   └── openapi.json         # OpenAPI 3.1 document — committed, run `make openapi`
 │   ├── view-model/              # client-side view models shared by the apps
@@ -819,6 +876,7 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │       ├── components/      # atoms / molecules / organisms / pages / utility
 │   │       └── device/          # config schema, secure storage, fetch seam, SSE hook
 │   └── web/                     # web client, served by Caddy (see docker/README.md)
+├── scripts/                     # device-request.mts: signed requests from the shell
 ├── docker/                      # InfluxDB, Caddy, Iron Vox, PostgreSQL preferences and Redis for BullMQ
 ├── Makefile                     # build, flash, monitor, test, lint, size, smoke, types
 └── package.json                 # yarn 4 workspace root
@@ -878,8 +936,9 @@ make app-start     # Expo dev server
 ```
 
 Enter the controller's host and port in the settings screen, plus the `API_TOKEN`
-from `.env`. The screen probes `GET /api/health` before saving, so a wrong
-address or token fails at entry. The token is kept in `expo-secure-store`. The
+from `.env` (or the `API_READ_TOKEN` for a view-only phone) and, to change notification
+settings, the `IRON_VOX_TOKEN` ("Iron Vox token"). The screen probes `GET /api/health` before saving, so a wrong
+address or key fails at entry. The tokens are kept in `expo-secure-store`. The
 telemetry screen subscribes to `/api/events` over `expo/fetch`, which is the one
 `fetch` on React Native that can stream a response body.
 

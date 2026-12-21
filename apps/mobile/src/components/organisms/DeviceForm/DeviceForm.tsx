@@ -40,6 +40,7 @@ export const DeviceForm = ({
       host: device?.host ?? "",
       port: device ? String(device.port) : "80",
       token: device?.token ?? "",
+      ironVoxToken: device?.ironVoxToken ?? "",
     },
   });
 
@@ -69,6 +70,13 @@ export const DeviceForm = ({
           control={control}
           name="token"
           label={t("deviceForm.token")}
+          secureTextEntry
+        />
+        <FormField
+          control={control}
+          name="ironVoxToken"
+          label={t("deviceForm.ironVoxToken")}
+          helperText={t("deviceForm.ironVoxTokenHint")}
           secureTextEntry
         />
 

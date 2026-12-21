@@ -11,10 +11,10 @@ use tokio::task::LocalSet;
 
 use aquarium_core::adapters::outbound::memory::InMemoryTelemetryStore;
 
-use common::{start, TOKEN};
+use common::{get, start, TOKEN};
 
 #[tokio::test]
-async fn events_accepts_a_query_token_and_streams() {
+async fn a_signed_request_opens_the_event_stream() {
     LocalSet::new()
         .run_until(async {
             let store = Arc::new(InMemoryTelemetryStore::new());
@@ -22,10 +22,7 @@ async fn events_accepts_a_query_token_and_streams() {
 
             let mut stream = TcpStream::connect(addr).await.expect("connect");
             stream
-                .write_all(
-                    format!("GET /api/events?token={TOKEN} HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                        .as_bytes(),
-                )
+                .write_all(get("/api/events", Some(TOKEN)).as_bytes())
                 .await
                 .expect("write");
 

@@ -28,15 +28,14 @@ async fn telemetry_with_a_valid_token_returns_the_snapshot() {
             let response = raw(addr, &get("/api/telemetry", Some(TOKEN))).await;
 
             assert!(response.starts_with("HTTP/1.1 200"), "got: {response}");
-            assert!(response.contains("application/json"), "got: {response}");
-            assert!(
-                response.contains("26.5"),
-                "no reading in the body: {response}"
-            );
-            assert!(
-                response.contains("\"uptime_seconds\":99"),
-                "got: {response}"
-            );
+            let snapshot: serde_json::Value =
+                serde_json::from_str(common::response_body(&response))
+                    .expect("decrypted body is json");
+            assert_eq!(snapshot["system_health"]["uptime_seconds"], 99);
+            let tank = snapshot["temperature"]["tank_celsius"]
+                .as_f64()
+                .expect("a tank reading in the body");
+            assert!((tank - 26.5).abs() < 1e-3, "got: {tank}");
         })
         .await;
 }

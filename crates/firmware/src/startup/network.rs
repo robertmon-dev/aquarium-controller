@@ -99,10 +99,31 @@ pub(super) fn export(
 pub(super) fn http_config() -> HttpConfig {
     HttpConfig {
         token: SETTINGS.http.token.expose(),
+        read_token: SETTINGS.http.read_token.expose(),
+        boot: boot_id(),
+        fill_random,
+        scratch: psram_buffer,
         max_connections: SETTINGS.http.max_connections,
         sse_keepalive: SETTINGS.http.sse_keepalive,
         cors_origin: SETTINGS.http.cors_origin,
     }
+}
+
+fn boot_id() -> [u8; 8] {
+    let mut boot = [0; 8];
+    fill_random(&mut boot);
+    boot
+}
+
+fn fill_random(out: &mut [u8]) {
+    unsafe { esp_idf_svc::sys::esp_fill_random(out.as_mut_ptr().cast(), out.len()) }
+}
+
+fn psram_buffer(len: usize) -> Box<[u8]> {
+    use esp_idf_svc::sys::{heap_caps_calloc, MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM};
+    let ptr = unsafe { heap_caps_calloc(1, len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) }.cast::<u8>();
+    assert!(!ptr.is_null(), "PSRAM could not supply {len} bytes");
+    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) }
 }
 
 pub(super) fn spawn_http<F, T>(

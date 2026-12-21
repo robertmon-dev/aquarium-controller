@@ -223,10 +223,10 @@ async fn calibration_refused_with_423_while_drained() {
                 .with_drained(drained.clone()),
             );
             let addr = serve(Arc::clone(&calibration)).await;
-            let patch = body("PATCH", PATH, Some(TOKEN), r#"{"tds_factor":1.2}"#);
+            let patch = || body("PATCH", PATH, Some(TOKEN), r#"{"tds_factor":1.2}"#);
 
             drained.set(true);
-            let refused = raw(addr, &patch).await;
+            let refused = raw(addr, &patch()).await;
             assert!(refused.starts_with("HTTP/1.1 423"), "got: {refused}");
             assert!(refused.contains("drained"), "got: {refused}");
 
@@ -234,7 +234,7 @@ async fn calibration_refused_with_423_while_drained() {
             assert_eq!(parse(&read), calibration_defaults());
 
             drained.set(false);
-            let accepted = raw(addr, &patch).await;
+            let accepted = raw(addr, &patch()).await;
             assert!(accepted.starts_with("HTTP/1.1 200"), "got: {accepted}");
         })
         .await;

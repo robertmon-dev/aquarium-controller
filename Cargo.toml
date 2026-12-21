@@ -8,8 +8,10 @@ opt-level = "s"
 [profile.dev]
 debug = true
 opt-level = "z"
+incremental = false
 
 [patch.crates-io]
 esp-idf-sys = { git = "https://github.com/esp-rs/esp-idf.git" }
 esp-idf-hal = { git = "https://github.com/esp-rs/esp-idf.git" }
 esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git" }
+picoserve = { git = "https://github.com/robertmon-dev/picoserve", rev = "d831f789829d975ad5f8f8dc04bf27ae585b0000" }

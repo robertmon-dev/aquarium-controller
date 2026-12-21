@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { updatePushSubscription, type PushRegistration } from "@aquarium/api-client";
+import {
+  MissingIronVoxTokenError,
+  notificationFailure,
+  updatePushSubscription,
+  type PushRegistration,
+} from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { Alert, SegmentedControl } from "@/components/atoms";
 import { toast } from "react-toastify";
@@ -35,9 +40,15 @@ function supportsPush() {
   return window.isSecureContext && "PushManager" in window && "serviceWorker" in navigator && "Notification" in window;
 }
 
-type Step = "untouched" | "pending" | "done" | "failed";
+type Step = "untouched" | "pending" | "done" | "failed" | "missingToken" | "rejected";
 
-export function BrowserPush({ token, available }: { token: string; available: boolean }) {
+export function BrowserPush({
+  ironVoxToken,
+  available,
+}: {
+  ironVoxToken: string | undefined;
+  available: boolean;
+}) {
   const t = useT();
   const [{ step, registered, failure }, setStatus] = useState<{ step: Step; registered: boolean; failure?: string }>({ step: "untouched", registered: false });
   const supported = supportsPush();
@@ -57,6 +68,7 @@ export function BrowserPush({ token, available }: { token: string; available: bo
   async function change(enable: boolean) {
     setStatus((current) => ({ ...current, step: "pending" }));
     try {
+      if (!ironVoxToken) throw new MissingIronVoxTokenError();
       if (enable && await Notification.requestPermission() !== "granted") throw new Error("Permission denied");
       if (enable) await navigator.serviceWorker.register("/push-sw.js");
       const registration = enable ? await navigator.serviceWorker.ready : await navigator.serviceWorker.getRegistration();
@@ -65,22 +77,22 @@ export function BrowserPush({ token, available }: { token: string; available: bo
         const key = await serverKey();
         let sub = existing;
         if (sub && !madeWith(sub, key)) {
-          await updatePushSubscription("", token, serialize(sub), "DELETE");
+          await updatePushSubscription("", ironVoxToken, serialize(sub), "DELETE");
           await sub.unsubscribe();
           setStatus((current) => ({ ...current, registered: false }));
           sub = null;
         }
         sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-        await updatePushSubscription("", token, serialize(sub), "PUT");
+        await updatePushSubscription("", ironVoxToken, serialize(sub), "PUT");
       } else if (existing) {
-        await updatePushSubscription("", token, serialize(existing), "DELETE");
+        await updatePushSubscription("", ironVoxToken, serialize(existing), "DELETE");
         await existing.unsubscribe();
       }
       setStatus({ step: "done", registered: enable });
       if (enable) toast.success(t("notifications.enabled"));
       else toast.info(t("notifications.disabled"));
     } catch (error) {
-      setStatus((current) => ({ ...current, step: "failed", failure: reason(error) }));
+      setStatus((current) => ({ ...current, step: notificationFailure(error), failure: reason(error) }));
     }
   }
 
@@ -96,7 +108,7 @@ export function BrowserPush({ token, available }: { token: string; available: bo
             { value: "off", label: t("notifications.disableBrowser"), tone: "danger" },
           ]}
           selected={registered ? "on" : "off"}
-          disabled={!available || !token || step === "pending"}
+          disabled={!available || !ironVoxToken || step === "pending"}
           onSelect={(value) => void change(value === "on")}
         />
       </div>
@@ -106,6 +118,8 @@ export function BrowserPush({ token, available }: { token: string; available: bo
           <code className="notification-settings__reason">{failure}</code>
         </Alert>
       )}
+      {step === "missingToken" && <Alert variant="danger">{t("notifications.ironVoxTokenMissing")}</Alert>}
+      {step === "rejected" && <Alert variant="danger">{t("notifications.tokenRejected")}</Alert>}
     </>
   );
 }

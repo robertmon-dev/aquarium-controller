@@ -1,4 +1,7 @@
-import { updatePushSubscription } from "@aquarium/api-client";
+import {
+  MissingIronVoxTokenError,
+  updatePushSubscription,
+} from "@aquarium/api-client";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
@@ -34,7 +37,7 @@ function writeRecord(record: StoredRegistration): Promise<void> {
 
 async function removeTokens(
   base: string,
-  bearer: string,
+  ironVoxToken: string,
   tokens: string[],
 ): Promise<string[]> {
   const failed: string[] = [];
@@ -42,7 +45,7 @@ async function removeTokens(
     try {
       await updatePushSubscription(
         base,
-        bearer,
+        ironVoxToken,
         { channel: "mobile_push", token },
         "DELETE",
       );
@@ -57,8 +60,11 @@ export async function readRegistration(): Promise<string | null> {
   return (await readRecord())?.token ?? null;
 }
 
-export async function registerPhone(bearer: string): Promise<void> {
+export async function registerPhone(
+  ironVoxToken: string | undefined,
+): Promise<void> {
   if (!stack) throw new Error("Missing stack URL");
+  if (!ironVoxToken) throw new MissingIronVoxTokenError();
   const previous = await readRecord();
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("aquarium", {
@@ -78,7 +84,7 @@ export async function registerPhone(bearer: string): Promise<void> {
   });
   await updatePushSubscription(
     stack,
-    bearer,
+    ironVoxToken,
     { channel: "mobile_push", token },
     "PUT",
   );
@@ -89,15 +95,18 @@ export async function registerPhone(bearer: string): Promise<void> {
     : [];
   await writeRecord({ stack, token, stale: outdated });
   if (outdated.length > 0) {
-    const stale = await removeTokens(stack, bearer, outdated);
+    const stale = await removeTokens(stack, ironVoxToken, outdated);
     await writeRecord({ stack, token, stale });
   }
 }
 
-export async function unregisterPhone(bearer: string): Promise<void> {
+export async function unregisterPhone(
+  ironVoxToken: string | undefined,
+): Promise<void> {
+  if (!ironVoxToken) throw new MissingIronVoxTokenError();
   const record = await readRecord();
   if (!stack || !record) throw new Error("This phone is not registered");
-  const failed = await removeTokens(stack, bearer, [
+  const failed = await removeTokens(stack, ironVoxToken, [
     record.token,
     ...record.stale,
   ]);

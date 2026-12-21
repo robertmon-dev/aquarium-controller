@@ -5,6 +5,7 @@ use picoserve::ResponseSent;
 use serde::{Deserialize, Serialize};
 
 use crate::adapters::inbound::http::routes::PumpState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::pump::{
     Blocker, ChannelStatus, OperationKind, PumpId, PumpSettings, PumpSettingsPatch, PumpsStatus,
     WaterChangePlan,
@@ -123,7 +124,7 @@ pub async fn settings<P: PumpControl>(
 
 pub async fn patch_settings<P: PumpControl>(
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(patch): Json<PumpSettingsPatch>,
+    SignedJson(patch): SignedJson<PumpSettingsPatch>,
 ) -> Result<Json<PumpSettings>, Rejection> {
     match pumps.apply_settings(patch) {
         Ok(updated) => {
@@ -144,7 +145,7 @@ pub async fn patch_settings<P: PumpControl>(
 pub async fn set_override<P: PumpControl>(
     id: PumpId,
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(request): Json<SetPumpOverrideRequest>,
+    SignedJson(request): SignedJson<SetPumpOverrideRequest>,
 ) -> Result<Json<ChannelStatus>, Rejection> {
     tracing::info!(pump = id.name(), duration_s = ?request.duration_s, "PUT /api/pumps/{{id}}/override");
 
@@ -177,7 +178,7 @@ pub async fn reset_runtime<P: PumpControl>(
 
 pub async fn start_top_off<P: PumpControl>(
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(request): Json<StartTopOffRequest>,
+    SignedJson(request): SignedJson<StartTopOffRequest>,
 ) -> Result<Empty, Rejection> {
     accepted(
         "POST /api/pumps/top-off",
@@ -205,7 +206,7 @@ pub async fn cancel_top_off<P: PumpControl>(
 
 pub async fn start_water_change<P: PumpControl>(
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(plan): Json<WaterChangePlan>,
+    SignedJson(plan): SignedJson<WaterChangePlan>,
 ) -> Result<Empty, Rejection> {
     accepted("POST /api/water-change", pumps.start_water_change(plan))
 }
@@ -230,7 +231,7 @@ pub async fn cancel_water_change<P: PumpControl>(
 
 pub async fn start_full_drain<P: PumpControl>(
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(request): Json<StartFullDrainRequest>,
+    SignedJson(request): SignedJson<StartFullDrainRequest>,
 ) -> Result<Empty, Refusal> {
     confirmed(&request.confirm, DRAIN_CONFIRMATION)?;
     full_accepted("POST /api/full-drain", pumps.start_full_drain())
@@ -262,7 +263,7 @@ pub async fn clear_drained<P: PumpControl>(
 
 pub async fn start_full_fill<P: PumpControl>(
     State(PumpState(pumps)): State<PumpState<P>>,
-    Json(request): Json<StartFullFillRequest>,
+    SignedJson(request): SignedJson<StartFullFillRequest>,
 ) -> Result<Empty, Refusal> {
     confirmed(&request.confirm, FILL_CONFIRMATION)?;
     full_accepted("POST /api/full-fill", pumps.start_full_fill(request.force))
