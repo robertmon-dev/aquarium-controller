@@ -11,7 +11,7 @@ opt-level = "z"
 incremental = false
 
 [patch.crates-io]
-esp-idf-sys = { git = "https://github.com/esp-rs/esp-idf.git" }
-esp-idf-hal = { git = "https://github.com/esp-rs/esp-idf.git" }
-esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git" }
+esp-idf-sys = { git = "https://github.com/esp-rs/esp-idf.git", rev = "a7a8b5b2d97af88af75988c05d3f433f742368a2" }
+esp-idf-hal = { git = "https://github.com/esp-rs/esp-idf.git", rev = "a7a8b5b2d97af88af75988c05d3f433f742368a2" }
+esp-idf-svc = { git = "https://github.com/esp-rs/esp-idf.git", rev = "a7a8b5b2d97af88af75988c05d3f433f742368a2" }
 picoserve = { git = "https://github.com/robertmon-dev/picoserve", rev = "d831f789829d975ad5f8f8dc04bf27ae585b0000" }
