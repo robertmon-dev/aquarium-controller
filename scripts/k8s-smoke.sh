@@ -7,6 +7,7 @@ DATA=aquarium-data
 APPS=aquarium
 PORT=${PORT:-18080}
 GEN_CARGO=${GEN_CARGO:-cargo}
+LAN_SUBNET=10.250.42.0/24
 
 KUBECONFIG=$(mktemp)
 export KUBECONFIG
@@ -32,7 +33,7 @@ if [ "${SKIP_BUILD:-}" != 1 ]; then
 fi
 
 k3d cluster delete "$CLUSTER" >/dev/null 2>&1 || true
-k3d cluster create "$CLUSTER" --image "$K3S_IMAGE" --no-lb --wait --timeout 180s \
+k3d cluster create "$CLUSTER" --image "$K3S_IMAGE" --no-lb --subnet "$LAN_SUBNET" --wait --timeout 180s \
   --k3s-arg "--disable=traefik@server:0"
 k3d image import --cluster "$CLUSTER" iron-vox:ci iron-guard:ci aquarium-web:ci
 

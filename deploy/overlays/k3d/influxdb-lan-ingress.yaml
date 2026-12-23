@@ -10,13 +10,8 @@ spec:
   policyTypes: ["Ingress"]
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              svccontroller.k3s.cattle.io/svcname: influxdb-lan
-              svccontroller.k3s.cattle.io/svcnamespace: aquarium-data
+        - ipBlock:
+            cidr: 10.250.42.0/24
       ports:
         - protocol: TCP
           port: 8086
