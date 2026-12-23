@@ -92,7 +92,8 @@ it, so it must be URL safe (`openssl rand -hex 32`).
 `base/settings/settings.env`, which mirrors the non-secret part of
 `docker/.env.example` with the same defaults, plus `WORK_MIN_FREE_MB` (empty:
 iron-guard's built-in default). The name has a content hash, so
-a change rolls every pod that reads it. An overlay changes values per
+a change rolls every pod that reads it. What each setting does is described
+in [`docker/README.md`](../docker/README.md). An overlay changes values per
 namespace:
 
     configMapGenerator:
