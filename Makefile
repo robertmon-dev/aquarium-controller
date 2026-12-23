@@ -489,13 +489,14 @@ release: ## Pin deploy/base to a release and print the commit and tag commands (
 	@test "$$(git rev-parse --abbrev-ref HEAD)" = main || { $(ERR) "releases are cut from main"; exit 1; }
 	@git diff --quiet && git diff --cached --quiet || { $(ERR) "the tree has uncommitted changes"; exit 1; }
 	@! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null || { $(ERR) "v$(VERSION) already exists"; exit 1; }
+	@git fetch -q origin main && test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { $(ERR) "main differs from origin/main; pull or push first"; exit 1; }
 	@for image in iron-vox iron-guard aquarium-web; do \
 		sed -i "/name: ghcr.io\/robertmon-dev\/$$image$$/{n;s/newTag: .*/newTag: v$(VERSION)/}" deploy/base/kustomization.yaml; \
 	done
 	@test "$$(grep -c 'newTag: v$(VERSION)$$' deploy/base/kustomization.yaml)" = 3 || { $(ERR) "could not pin all three images in deploy/base/kustomization.yaml"; exit 1; }
 	@$(OK) "deploy/base pinned to v$(VERSION)"
 	@$(SUB) "git commit -am \"chore(release): v$(VERSION)\""
-	@$(SUB) "git tag v$(VERSION) && git push origin main v$(VERSION)"
+	@$(SUB) "git tag v$(VERSION) && git push --atomic origin main v$(VERSION)"
 
 # ==============================================================================
 # Device smoke test
