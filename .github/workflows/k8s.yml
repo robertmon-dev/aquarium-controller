@@ -43,6 +43,9 @@ on:
       - ".github/workflows/k8s.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   KUBECTL_VERSION: v1.33.6
