@@ -11,7 +11,7 @@ spec:
   ingress:
     - from:
         - ipBlock:
-            cidr: 10.250.42.0/24
+            cidr: 10.250.42.1/32
       ports:
         - protocol: TCP
           port: 8086

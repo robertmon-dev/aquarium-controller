@@ -57,7 +57,7 @@ Both namespaces deny all ingress and egress by default. Allowed:
 - ingress to `influxdb` on 8086 from the firmware, as an `ipBlock` with the
   controller's address (`/32`). ServiceLB keeps the client address, so the
   rule can name the device itself; `overlays/k3d/influxdb-lan-ingress.yaml`
-  is a working example for the k3d network,
+  is a working example that admits only the k3d host (`10.250.42.1/32`),
 - ingress to `web` on 8080 from its ingress controller,
 - egress from `iron-vox` to the controller (`DEVICE_URL`) on port 80.
 
