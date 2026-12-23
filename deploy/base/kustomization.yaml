@@ -16,10 +16,8 @@ resources:
   - redis/statefulset.yaml
   - redis/service.yaml
 
-configMapGenerator:
-  - name: aquarium-settings
-    envs:
-      - settings.env
+components:
+  - settings
 
 images:
   - name: ghcr.io/robertmon-dev/iron-vox
