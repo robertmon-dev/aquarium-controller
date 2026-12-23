@@ -50,7 +50,10 @@ wait_for() {
 wait_for "$DATA" statefulset/influxdb statefulset/postgres statefulset/redis
 wait_for "$APPS" deployment/iron-vox deployment/worker deployment/iron-guard deployment/web
 
-scripts/k8s-influx-tokens.sh | kubectl apply -f -
+tokens=$(scripts/k8s-influx-tokens.sh)
+printf '%s\n' "$tokens" | kubectl apply -f -
+[ "$(scripts/k8s-influx-tokens.sh)" = "$tokens" ] || fail "a second token run printed different tokens"
+echo "ok token script is idempotent"
 kubectl -n "$APPS" rollout restart deployment/web deployment/iron-vox
 wait_for "$APPS" deployment/web deployment/iron-vox
 
