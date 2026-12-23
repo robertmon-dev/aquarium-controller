@@ -1,0 +1,127 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Publish the images (only when run on a tag)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+  REGISTRY: ghcr.io/robertmon-dev
+
+jobs:
+  images:
+    name: Build and publish images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=dry-run" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ "${{ inputs.push }}" = true ]; }; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Rust (stable, for contract generation only)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install
+        run: yarn install --immutable
+
+      - name: Build the web client
+        run: make web-build GEN_CARGO="cargo +stable"
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.version.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build iron-vox
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/iron-vox/Dockerfile
+          load: true
+          tags: ${{ env.REGISTRY }}/iron-vox:${{ steps.version.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+
+      - name: Build iron-guard
+        uses: docker/build-push-action@v6
+        with:
+          context: crates/iron-guard
+          load: true
+          tags: ${{ env.REGISTRY }}/iron-guard:${{ steps.version.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+
+      - name: Build aquarium-web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/caddy/Dockerfile
+          load: true
+          tags: ${{ env.REGISTRY }}/aquarium-web:${{ steps.version.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+
+      - name: Smoke-run the images
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          docker run --rm "$REGISTRY/iron-vox:$TAG" --version
+          docker run --rm "$REGISTRY/iron-guard:$TAG" --version
+          docker run --rm -e INFLUX_READ_TOKEN=x -e INFLUX_ORG=home -e INFLUX_BUCKET=aquarium \
+            "$REGISTRY/aquarium-web:$TAG" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Publish
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          for image in iron-vox iron-guard aquarium-web; do
+            docker push "$REGISTRY/$image:$TAG"
+          done
