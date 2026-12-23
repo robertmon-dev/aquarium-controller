@@ -16,3 +16,6 @@ resources:
   - iron-guard/deployment.yaml
   - iron-guard/service.yaml
   - iron-guard/pvc.yaml
+  - web/deployment.yaml
+  - web/service.yaml
+  - web/pdb.yaml
