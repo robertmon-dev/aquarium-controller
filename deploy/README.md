@@ -68,7 +68,9 @@ unaffected. An overlay adds the rules that describe its platform and network:
   rule can name the device itself; `overlays/k3d/influxdb-lan-ingress.yaml`
   is a working example that admits only the k3d host (`10.250.42.1/32`),
 - ingress to `web` on 8080 from its ingress controller,
-- egress from `iron-vox` to the controller (`DEVICE_URL`) on port 80.
+- egress from `iron-vox` to the controller (`DEVICE_URL`) on port 80,
+- egress from `iron-guard` to a restic repository on the LAN (a REST server
+  or a NAS), if the overlay uses one instead of a public 443 endpoint.
 
 Redis requires a password (`REDIS_PASSWORD`); the apps build `REDIS_URL` from
 it, so it must be URL safe (`openssl rand -hex 32`).
