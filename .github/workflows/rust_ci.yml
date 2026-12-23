@@ -1,22 +1,7 @@
 name: Continuous Integration
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".github/workflows/rust_ci.yml"
-  pull_request:
-    paths:
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".github/workflows/rust_ci.yml"
+  workflow_call:
   workflow_dispatch:
 
 env:

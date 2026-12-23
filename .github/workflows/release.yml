@@ -2,61 +2,70 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches:
+      - main
+    paths:
+      - deploy/base/kustomization.yaml
   workflow_dispatch:
-    inputs:
-      push:
-        description: Publish the images (only when run on a tag)
-        type: boolean
-        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  packages: write
 
 env:
   CARGO_TERM_COLOR: always
   REGISTRY: ghcr.io/robertmon-dev
 
 jobs:
-  images:
-    name: Build and publish images
+  version:
+    name: Pinned version
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Tag is on main
-        if: github.ref_type == 'tag'
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-
-      - name: Base pins this release
-        if: github.ref_type == 'tag'
-        run: |
-          for image in iron-vox iron-guard aquarium-web; do
-            pinned=$(yq ".images[] | select(.name == \"$REGISTRY/$image\") | .newTag" deploy/base/kustomization.yaml)
-            if [ "$pinned" != "$GITHUB_REF_NAME" ]; then
-              echo "deploy/base pins $image to $pinned, not $GITHUB_REF_NAME; run make release" >&2
-              exit 1
-            fi
-          done
-
-      - name: Version
+      - name: Read the pin
         id: version
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-          else
+          tags=$(for image in iron-vox iron-guard aquarium-web; do
+            yq ".images[] | select(.name == \"$REGISTRY/$image\") | .newTag" deploy/base/kustomization.yaml
+          done | sort -u)
+          if [ "$(printf '%s\n' "$tags" | wc -l)" != 1 ] || ! printf '%s' "$tags" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "deploy/base must pin all three images to one vX.Y.Z, found: $tags" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
             echo "tag=dry-run" >> "$GITHUB_OUTPUT"
-          fi
-          if [ "$GITHUB_REF_TYPE" = tag ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ "${{ inputs.push }}" = true ]; }; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
             echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$tags" = v0.0.0 ] || git rev-parse -q --verify "refs/tags/$tags" >/dev/null; then
+            echo "$tags is not a new release"
+          else
+            echo "tag=$tags" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
+
+  images:
+    name: Build and publish images
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      PUBLISH: ${{ needs.version.outputs.publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Rust (stable, for contract generation only)
         uses: dtolnay/rust-toolchain@stable
@@ -77,7 +86,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
-        if: steps.version.outputs.publish == 'true'
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -90,22 +99,22 @@ jobs:
           context: .
           file: crates/iron-vox/Dockerfile
           load: true
-          tags: ${{ env.REGISTRY }}/iron-vox:${{ steps.version.outputs.tag }}
+          tags: ${{ env.REGISTRY }}/iron-vox:${{ env.TAG }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+            org.opencontainers.image.version=${{ env.TAG }}
 
       - name: Build iron-guard
         uses: docker/build-push-action@v6
         with:
           context: crates/iron-guard
           load: true
-          tags: ${{ env.REGISTRY }}/iron-guard:${{ steps.version.outputs.tag }}
+          tags: ${{ env.REGISTRY }}/iron-guard:${{ env.TAG }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+            org.opencontainers.image.version=${{ env.TAG }}
 
       - name: Build aquarium-web
         uses: docker/build-push-action@v6
@@ -113,15 +122,13 @@ jobs:
           context: .
           file: docker/caddy/Dockerfile
           load: true
-          tags: ${{ env.REGISTRY }}/aquarium-web:${{ steps.version.outputs.tag }}
+          tags: ${{ env.REGISTRY }}/aquarium-web:${{ env.TAG }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+            org.opencontainers.image.version=${{ env.TAG }}
 
       - name: Smoke-run the images
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
         run: |
           docker run --rm "$REGISTRY/iron-vox:$TAG" --version
           docker run --rm "$REGISTRY/iron-guard:$TAG" --version
@@ -129,10 +136,14 @@ jobs:
             "$REGISTRY/aquarium-web:$TAG" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Publish
-        if: steps.version.outputs.publish == 'true'
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
+        if: env.PUBLISH == 'true'
         run: |
           for image in iron-vox iron-guard aquarium-web; do
             docker push "$REGISTRY/$image:$TAG"
           done
+
+      - name: Tag the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

@@ -1,46 +1,7 @@
 name: Kubernetes
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "deploy/**"
-      - "docker/**"
-      - "crates/iron-vox/**"
-      - "crates/iron-guard/**"
-      - "crates/request-signing/**"
-      - "apps/web/**"
-      - "packages/**"
-      - "crates/core/src/domain/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "package.json"
-      - "yarn.lock"
-      - ".dockerignore"
-      - "scripts/k8s-*.sh"
-      - "Makefile"
-      - ".github/workflows/k8s.yml"
-  pull_request:
-    paths:
-      - "deploy/**"
-      - "docker/**"
-      - "crates/iron-vox/**"
-      - "crates/iron-guard/**"
-      - "crates/request-signing/**"
-      - "apps/web/**"
-      - "packages/**"
-      - "crates/core/src/domain/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "package.json"
-      - "yarn.lock"
-      - ".dockerignore"
-      - "scripts/k8s-*.sh"
-      - "Makefile"
-      - ".github/workflows/k8s.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
