@@ -33,6 +33,17 @@ jobs:
         if: github.ref_type == 'tag'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
+      - name: Base pins this release
+        if: github.ref_type == 'tag'
+        run: |
+          for image in iron-vox iron-guard aquarium-web; do
+            pinned=$(yq ".images[] | select(.name == \"$REGISTRY/$image\") | .newTag" deploy/base/kustomization.yaml)
+            if [ "$pinned" != "$GITHUB_REF_NAME" ]; then
+              echo "deploy/base pins $image to $pinned, not $GITHUB_REF_NAME; run make release" >&2
+              exit 1
+            fi
+          done
+
       - name: Version
         id: version
         run: |
