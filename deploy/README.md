@@ -12,6 +12,11 @@ At a release tag `base` already names that release's images
 (`make release`); on `main` it names the previous release's, and `v0.0.0`
 means there was none yet.
 
+An overlay must not set a top-level `namespace:`. It would fold
+`aquarium-data` and `aquarium` into one namespace and break the
+`*.aquarium-data.svc` addresses and the cross-namespace policy selectors;
+give generators and patches their own `namespace` instead.
+
 ## Namespaces and budgets
 
 | namespace | service | kind | replicas | port | CPU | memory |
