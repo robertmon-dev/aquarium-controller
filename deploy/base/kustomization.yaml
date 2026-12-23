@@ -8,6 +8,7 @@ labels:
 resources:
   - priority-classes.yaml
   - data
+  - apps
 
 images:
   - name: ghcr.io/robertmon-dev/iron-vox
