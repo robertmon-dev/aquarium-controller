@@ -1,0 +1,92 @@
+name: Kubernetes
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "deploy/**"
+      - "docker/**"
+      - "crates/iron-vox/**"
+      - "crates/iron-guard/**"
+      - "crates/request-signing/**"
+      - "apps/web/**"
+      - "packages/**"
+      - "crates/core/src/domain/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package.json"
+      - "yarn.lock"
+      - ".dockerignore"
+      - "scripts/k8s-*.sh"
+      - "Makefile"
+      - ".github/workflows/k8s.yml"
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "docker/**"
+      - "crates/iron-vox/**"
+      - "crates/iron-guard/**"
+      - "crates/request-signing/**"
+      - "apps/web/**"
+      - "packages/**"
+      - "crates/core/src/domain/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "package.json"
+      - "yarn.lock"
+      - ".dockerignore"
+      - "scripts/k8s-*.sh"
+      - "Makefile"
+      - ".github/workflows/k8s.yml"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  KUBECTL_VERSION: v1.33.6
+  KUSTOMIZE_VERSION: v5.6.0
+  KUBECONFORM_VERSION: v0.7.0
+  K3D_VERSION: v5.8.3
+
+jobs:
+  k8s:
+    name: Manifests and k3d smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Kubernetes tools
+        run: |
+          bin="$HOME/.local/bin"
+          mkdir -p "$bin"
+          curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" -o "$bin/kubectl"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$bin" kustomize
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$bin" kubeconform
+          curl -fsSL "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64" -o "$bin/k3d"
+          chmod +x "$bin/kubectl" "$bin/k3d"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Validate manifests
+        run: make k8s-check
+
+      - name: Setup Rust (stable, for contract generation only)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Enable caching
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install
+        run: yarn install --immutable
+
+      - name: Smoke test on k3d
+        run: scripts/k8s-smoke.sh
+        env:
+          GEN_CARGO: cargo +stable
