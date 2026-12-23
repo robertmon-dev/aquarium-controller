@@ -8,6 +8,7 @@ components:
 
 resources:
   - namespace.yaml
+  - quota.yaml
   - influxdb/statefulset.yaml
   - influxdb/service.yaml
   - postgres/statefulset.yaml
