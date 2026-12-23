@@ -4,6 +4,8 @@ InfluxDB stores telemetry history. Caddy serves the web app and proxies its
 read-only queries. Iron Vox observes telemetry and queues alerts in Redis with
 BullMQ. One worker process delivers them by email, SMS and push.
 
+The same stack for Kubernetes lives in [`deploy/`](../deploy/README.md).
+
 ## Make targets
 
 From the repo root, these wrap everything below:
@@ -286,6 +288,8 @@ The web app takes the org and bucket of its history queries from
 `docker/.env` needs `docker compose up -d --force-recreate caddy`, not a
 rebuild. The Vite dev server serves an empty default, and the client falls
 back to `home` and `aquarium`.
+
+Caddy proxies `/influx` to `INFLUX_UPSTREAM`, `influxdb:8086` unless set; the Kubernetes base points it at the data namespace.
 
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than
