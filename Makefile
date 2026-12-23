@@ -461,14 +461,15 @@ stack-reset: ## Destroy the stack AND the Influx data (make stack-reset CONFIRM=
 # ==============================================================================
 
 K8S_VERSION   := 1.33.6
-K8S_DIRS      := deploy/base $(wildcard deploy/overlays/*)
+K8S_DIRS      := deploy/base $(patsubst %/,%,$(wildcard deploy/overlays/*/))
 
 .PHONY: k8s-check
 k8s-check: ## Render the Kubernetes base and overlays and validate them
 	@$(MSG) "Validating Kubernetes manifests"
 	@for dir in $(K8S_DIRS); do \
 		$(SUB) "$$dir"; \
-		kustomize build $$dir | kubeconform -strict -summary -kubernetes-version $(K8S_VERSION) - || exit 1; \
+		out=$$(kustomize build $$dir) || exit 1; \
+		printf '%s\n' "$$out" | kubeconform -strict -summary -kubernetes-version $(K8S_VERSION) - || exit 1; \
 	done
 	@$(OK) "Manifests valid"
 
