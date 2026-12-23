@@ -976,12 +976,13 @@ sizes as on the web.
 
 ### Continuous integration
 
-Four workflows:
+Five workflows:
 
 * `rust_ci.yml` — formatting, clippy (core and Iron Vox on host, firmware on xtensa), host tests, Iron Vox tests against Redis and PostgreSQL, an Iron Vox image build that runs `iron-vox --version`, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
 * `js_ci.yml` — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
 * `release.yml` — on a `vX.Y.Z` tag that is on `main`: builds the web client, builds the `iron-vox`, `iron-guard` and `aquarium-web` images, runs each once, and pushes them to GHCR with the tag. Run by hand it builds everything and publishes only when run on a tag with `push` ticked.
 * `k8s.yml` — validates `deploy/` with kubeconform, then builds the three images and runs `scripts/k8s-smoke.sh` on a k3d cluster: every workload must roll out, every route behind Caddy must answer, and the network policies must block what they should.
+* `soak.yml` — every night at 03:00 and on demand: the month-long simulated-aquarium soak (`make test-soak`).
 
 ### Releases
 
