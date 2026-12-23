@@ -2,7 +2,7 @@ name: aquarium
 
 services:
   influxdb:
-    image: influxdb:2.7-alpine
+    image: influxdb:2.7.12-alpine
     restart: unless-stopped
     ports:
       - "8086:8086"
@@ -24,7 +24,7 @@ services:
       retries: 5
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: iron_vox
@@ -33,15 +33,32 @@ services:
     volumes:
       - notification-settings:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "iron_vox", "-d", "iron_vox"]
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "iron_vox",
+          "-d",
+          "iron_vox",
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
     volumes:
       - mail-redis:/data
     healthcheck:
@@ -158,7 +175,9 @@ services:
       - guard-work:/work
 
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: ..
+      dockerfile: docker/caddy/Dockerfile
     restart: unless-stopped
     depends_on:
       influxdb:
@@ -167,9 +186,9 @@ services:
       - "8080:8080"
     environment:
       INFLUX_READ_TOKEN: ${INFLUX_READ_TOKEN}
+      INFLUX_ORG: ${INFLUX_ORG}
+      INFLUX_BUCKET: ${INFLUX_BUCKET}
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../apps/web/dist:/srv/web:ro
       - caddy-data:/data
       - caddy-config:/config
 
