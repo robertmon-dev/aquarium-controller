@@ -23,6 +23,8 @@ spec:
           env:
             - name: DOCKER_INFLUXDB_INIT_MODE
               value: setup
+            - name: INFLUXD_REPORTING_DISABLED
+              value: "true"
             - name: DOCKER_INFLUXDB_INIT_USERNAME
               valueFrom:
                 configMapKeyRef:
