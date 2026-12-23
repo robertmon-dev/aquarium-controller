@@ -61,7 +61,7 @@ help: ## Display this help message
 # Scan only this Makefile, not MAKEFILE_LIST: "-include .env" appends .env to
 # that list, and with more than one input file grep prefixes every match with
 # the filename, which awk then reports as the target name.
-	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
 
 # ==============================================================================
 # Environment
@@ -455,6 +455,22 @@ stack-reset: ## Destroy the stack AND the Influx data (make stack-reset CONFIRM=
 	@$(WARN) "destroying the Influx volume, its data and every token"
 	@$(COMPOSE) down -v
 	@$(OK) "Stack and data removed - the next stack-up re-bootstraps Influx"
+
+# ==============================================================================
+# Kubernetes
+# ==============================================================================
+
+K8S_VERSION   := 1.33.6
+K8S_DIRS      := deploy/base $(wildcard deploy/overlays/*)
+
+.PHONY: k8s-check
+k8s-check: ## Render the Kubernetes base and overlays and validate them
+	@$(MSG) "Validating Kubernetes manifests"
+	@for dir in $(K8S_DIRS); do \
+		$(SUB) "$$dir"; \
+		kustomize build $$dir | kubeconform -strict -summary -kubernetes-version $(K8S_VERSION) - || exit 1; \
+	done
+	@$(OK) "Manifests valid"
 
 # ==============================================================================
 # Device smoke test
