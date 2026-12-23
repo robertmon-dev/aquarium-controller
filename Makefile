@@ -477,6 +477,12 @@ k8s-check: ## Render the Kubernetes base and overlays and validate them
 k8s-influx-tokens: ## Print the influx-scoped-tokens Secret for the cluster in the current kube context
 	@scripts/k8s-influx-tokens.sh
 
+.PHONY: k8s-test
+k8s-test: ## Run the stack on a throwaway k3d cluster and probe it (heavy: three image builds)
+	@$(MSG) "Kubernetes smoke test"
+	@GEN_CARGO="$(GEN_CARGO)" scripts/k8s-smoke.sh
+	@$(OK) "Smoke test passed"
+
 # ==============================================================================
 # Device smoke test
 # ==============================================================================
