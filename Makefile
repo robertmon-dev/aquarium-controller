@@ -473,6 +473,10 @@ k8s-check: ## Render the Kubernetes base and overlays and validate them
 	done
 	@$(OK) "Manifests valid"
 
+.PHONY: k8s-influx-tokens
+k8s-influx-tokens: ## Print the influx-scoped-tokens Secret for the cluster in the current kube context
+	@scripts/k8s-influx-tokens.sh
+
 # ==============================================================================
 # Device smoke test
 # ==============================================================================
