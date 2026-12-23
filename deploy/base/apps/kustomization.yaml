@@ -11,3 +11,5 @@ resources:
   - quota.yaml
   - iron-vox/deployment.yaml
   - iron-vox/service.yaml
+  - worker/deployment.yaml
+  - worker/pdb.yaml
