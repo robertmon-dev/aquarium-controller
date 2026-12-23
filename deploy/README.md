@@ -57,7 +57,11 @@ Both namespaces deny all ingress and egress by default. Allowed:
 | every pod in `aquarium` | kube-dns | 53 |
 | worker, iron-guard | public internet (not the private ranges) | 443 |
 
-`aquarium-data` has no egress (Influx runs with `INFLUXD_REPORTING_DISABLED=true`). The quotas reject pods without CPU and memory requests and limits, so a debug pod in either namespace needs `--overrides` with resources; `kubectl exec` into an existing pod is unaffected. An overlay adds the rules that describe its platform and network:
+`aquarium-data` has no egress (Influx runs with
+`INFLUXD_REPORTING_DISABLED=true`). The quotas reject pods without CPU and
+memory requests and limits, so a debug pod in either namespace needs
+`--overrides` with resources; `kubectl exec` into an existing pod is
+unaffected. An overlay adds the rules that describe its platform and network:
 
 - ingress to `influxdb` on 8086 from the firmware, as an `ipBlock` with the
   controller's address (`/32`). ServiceLB keeps the client address, so the
