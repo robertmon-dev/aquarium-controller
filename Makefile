@@ -247,7 +247,7 @@ lint-firmware: check-env ## Run clippy on the firmware crate
 	@$(LOAD_ENV) $(ESP_ENV) cd $(FW_DIR) && cargo clippy --release -- -D warnings
 
 .PHONY: ci
-ci: fmt-check lint test openapi-check types-check js-lint js-test ## Everything CI should gate on
+ci: fmt-check lint test openapi-check types-check js-lint js-test k8s-check ## Everything CI should gate on
 	@$(OK) "CI passed"
 
 # ==============================================================================
