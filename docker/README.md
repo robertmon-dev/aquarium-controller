@@ -289,7 +289,8 @@ The web app takes the org and bucket of its history queries from
 rebuild. The Vite dev server serves an empty default, and the client falls
 back to `home` and `aquarium`.
 
-Caddy proxies `/influx` to `INFLUX_UPSTREAM`, `influxdb:8086` unless set; the Kubernetes base points it at the data namespace.
+Caddy proxies `/influx` to `INFLUX_UPSTREAM`, `influxdb:8086` unless set; the
+Kubernetes base points it at the data namespace.
 
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than
