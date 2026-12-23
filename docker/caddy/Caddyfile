@@ -6,6 +6,12 @@
 :8080 {
 	encode gzip
 
+	handle /runtime-config.js {
+		header Content-Type "text/javascript; charset=utf-8"
+		header Cache-Control no-store
+		respond `window.__AQUARIUM__={"influxOrg":"{$INFLUX_ORG}","influxBucket":"{$INFLUX_BUCKET}"};` 200
+	}
+
 	@iron_vox path /iron-vox/settings/notifications /iron-vox/incidents /iron-vox/incidents/* /iron-vox/push/key /iron-vox/push/subscriptions /iron-vox/auth/clock
 	handle @iron_vox {
 		reverse_proxy iron-vox:8081
@@ -21,7 +27,7 @@
 	}
 	handle @influx_query {
 		uri strip_prefix /influx
-		reverse_proxy influxdb:8086 {
+		reverse_proxy {$INFLUX_UPSTREAM:influxdb:8086} {
 			header_up Authorization "Token {$INFLUX_READ_TOKEN}"
 		}
 	}
@@ -32,7 +38,7 @@
 	}
 	handle @influx_ping {
 		uri strip_prefix /influx
-		reverse_proxy influxdb:8086
+		reverse_proxy {$INFLUX_UPSTREAM:influxdb:8086}
 	}
 
 	handle /influx/* {

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      js: ${{ steps.filter.outputs.js }}
+      k8s: ${{ steps.filter.outputs.k8s }}
+    steps:
+      - name: Match changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust:
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".github/workflows/rust_ci.yml"
+              - ".github/workflows/ci.yml"
+            js:
+              - "apps/**"
+              - "packages/**"
+              - "package.json"
+              - "yarn.lock"
+              - ".yarnrc.yml"
+              - "crates/core/src/domain/**"
+              - ".github/workflows/js_ci.yml"
+              - ".github/workflows/ci.yml"
+            k8s:
+              - "deploy/**"
+              - "docker/**"
+              - "crates/iron-vox/**"
+              - "crates/iron-guard/**"
+              - "crates/request-signing/**"
+              - "apps/web/**"
+              - "packages/**"
+              - "crates/core/src/domain/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "package.json"
+              - "yarn.lock"
+              - ".dockerignore"
+              - "scripts/k8s-*.sh"
+              - "Makefile"
+              - ".github/workflows/k8s.yml"
+              - ".github/workflows/ci.yml"
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/rust_ci.yml
+
+  js:
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
+    uses: ./.github/workflows/js_ci.yml
+
+  k8s:
+    needs: changes
+    if: needs.changes.outputs.k8s == 'true'
+    uses: ./.github/workflows/k8s.yml
+
+  result:
+    name: CI result
+    needs: [changes, rust, js, k8s]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every triggered check passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

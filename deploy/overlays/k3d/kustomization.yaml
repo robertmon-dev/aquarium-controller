@@ -1,0 +1,45 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - influxdb-lan-ingress.yaml
+
+images:
+  - name: ghcr.io/robertmon-dev/iron-vox
+    newName: iron-vox
+    newTag: ci
+  - name: ghcr.io/robertmon-dev/iron-guard
+    newName: iron-guard
+    newTag: ci
+  - name: ghcr.io/robertmon-dev/aquarium-web
+    newName: aquarium-web
+    newTag: ci
+
+secretGenerator:
+  - name: aquarium-secrets
+    namespace: aquarium-data
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - INFLUX_PASSWORD=k3d-influx-password
+      - INFLUX_ADMIN_TOKEN=k3d-influx-admin-token
+      - POSTGRES_PASSWORD=k3d-postgres-password
+      - REDIS_PASSWORD=6b33642d72656469732d70617373776f7264
+  - name: aquarium-secrets
+    namespace: aquarium
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - POSTGRES_PASSWORD=k3d-postgres-password
+      - REDIS_PASSWORD=6b33642d72656469732d70617373776f7264
+      - INFLUX_ADMIN_TOKEN=k3d-influx-admin-token
+      - IRON_VOX_TOKEN=k3d-iron-vox-token
+
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never

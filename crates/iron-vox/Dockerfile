@@ -1,4 +1,4 @@
-FROM rust:bookworm AS build
+FROM rust:1.99-bookworm AS build
 WORKDIR /src
 COPY crates/request-signing/Cargo.toml crates/request-signing/Cargo.toml
 COPY crates/request-signing/src crates/request-signing/src

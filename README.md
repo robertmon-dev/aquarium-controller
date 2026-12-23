@@ -876,8 +876,9 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │       ├── components/      # atoms / molecules / organisms / pages / utility
 │   │       └── device/          # config schema, secure storage, fetch seam, SSE hook
 │   └── web/                     # web client, served by Caddy (see docker/README.md)
-├── scripts/                     # device-request.mts: signed requests from the shell
-├── docker/                      # InfluxDB, Caddy, Iron Vox, PostgreSQL preferences and Redis for BullMQ
+├── scripts/                     # device-request.mts: signed requests from the shell; k8s-*.sh: cluster tokens and smoke test
+├── docker/                      # compose stack: InfluxDB, Caddy (the aquarium-web image), Iron Vox, PostgreSQL, Redis, Iron Guard
+├── deploy/                      # Kustomize base for Kubernetes and the k3d test overlay (see deploy/README.md)
 ├── Makefile                     # build, flash, monitor, test, lint, size, smoke, types
 └── package.json                 # yarn 4 workspace root
 ```
@@ -975,10 +976,41 @@ sizes as on the web.
 
 ### Continuous integration
 
-Two workflows, split by toolchain and by path:
+Pull requests run `ci.yml`. It looks at the changed paths and calls the reusable workflows that cover them; a newer push to the same pull request cancels the run in progress. Its `CI result` job passes when every called workflow passed or was not needed.
 
-* `rust_ci.yml` — formatting, clippy (core and Iron Vox on host, firmware on xtensa), host tests, Iron Vox tests against Redis and PostgreSQL, an Iron Vox image build that runs `iron-vox --version`, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
-* `js_ci.yml` — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
+`main` takes changes only through pull requests, merged with a merge commit once `CI result` has passed on a branch that is up to date with `main`, so the merge is exactly what was tested and nothing reruns after it. Force pushes to `main` and deleting it are blocked, and merged branches are deleted.
+
+* `rust_ci.yml` (Rust changes) — formatting, clippy (core and Iron Vox on host, firmware on xtensa), host tests, Iron Vox tests against Redis and PostgreSQL, an Iron Vox image build that runs `iron-vox --version`, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
+* `js_ci.yml` (web, packages or the contract) — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
+* `k8s.yml` (anything that ends up in the images or `deploy/`) — validates `deploy/` with kubeconform, then builds the three images and runs `scripts/k8s-smoke.sh` on a k3d cluster: every workload must roll out, every route behind Caddy must answer, and the network policies must block what they should.
+
+`rust_ci.yml`, `js_ci.yml` and `k8s.yml` can also be run by hand from the Actions tab. Outside the pull request gate:
+
+* `release.yml` — when a merge into `main` changes the version `deploy/base` pins: builds the web client, builds the `iron-vox`, `iron-guard` and `aquarium-web` images, runs each once, pushes them to GHCR and creates the GitHub release with its tag on the merge commit. Run by hand it builds and runs the images without publishing.
+* `soak.yml` — every night at 03:00 and on demand: the month-long simulated-aquarium soak (`make test-soak`).
+
+### Releases
+
+A release is a merged pull request that pins `deploy/base` to a new `vX.Y.Z`. `make release VERSION=X.Y.Z` opens it: it branches `release/vX.Y.Z` off `origin/main` in a temporary worktree, so the current checkout is left alone, pins the three images in `deploy/base/kustomization.yaml`, pushes the branch and opens the pull request with `gh`. Merging it publishes the images and creates the `vX.Y.Z` release:
+
+* `ghcr.io/robertmon-dev/iron-vox:vX.Y.Z` (the API and, with the `worker` argument, the delivery worker)
+* `ghcr.io/robertmon-dev/iron-guard:vX.Y.Z`
+* `ghcr.io/robertmon-dev/aquarium-web:vX.Y.Z` (Caddy with the built web client and `docker/caddy/Caddyfile`)
+
+Only `linux/amd64` is built, and there is no `latest` tag. GHCR creates each package as private on its first push: after the first release, open every package's settings on GitHub once and set its visibility to public, so clusters can pull without credentials.
+
+The images carry no environment-specific values. The web client gets the Influx org and bucket at runtime from `/runtime-config.js`, which Caddy renders from `INFLUX_ORG` and `INFLUX_BUCKET`.
+
+### Kubernetes
+
+`deploy/base` runs the same stack as compose on Kubernetes, in two namespaces: the databases in `aquarium-data`, the services in `aquarium`. Every pod has its CPU and memory reserved (Guaranteed QoS), the databases outrank the services, each namespace has a quota, and network policies deny everything except the connections the stack needs. The base creates no Secrets and no Ingress; an overlay adds those and the environment's settings. [`deploy/README.md`](deploy/README.md) lists what an overlay has to provide.
+
+* `make k8s-check` — render and validate the manifests (part of `make ci`)
+* `make k8s-test` — the smoke test on a throwaway k3d cluster (builds three images; run it alone)
+* `make k8s-influx-tokens` — print the `influx-scoped-tokens` Secret for the current cluster
+* `make release VERSION=X.Y.Z` — open the pull request that releases `vX.Y.Z`
+
+The kube tools (`kubectl`, `kustomize`, `kubeconform`, `k3d`, `jq`) and `gh` come with the flake's dev shell.
 
 ## Support
 

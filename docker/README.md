@@ -4,6 +4,8 @@ InfluxDB stores telemetry history. Caddy serves the web app and proxies its
 read-only queries. Iron Vox observes telemetry and queues alerts in Redis with
 BullMQ. One worker process delivers them by email, SMS and push.
 
+The same stack for Kubernetes lives in [`deploy/`](../deploy/README.md).
+
 ## Make targets
 
 From the repo root, these wrap everything below:
@@ -11,15 +13,17 @@ From the repo root, these wrap everything below:
 | target | what |
 | --- | --- |
 | `make stack-env` | write `docker/.env` from the example, with generated password and admin token |
-| `make stack-up` | build the web client and Iron Vox, then start the stack |
+| `make stack-up` | build the web client and the images, then start the stack |
 | `make stack-down` | stop the stack, keeping the data volumes |
 | `make stack-ps` | what the stack is doing |
 | `make stack-logs` | follow the logs |
 | `make stack-tokens` | list the tokens and their permissions, values masked |
 | `make stack-reset CONFIRM=yes` | destroy the containers **and** the Influx data |
 
-`make stack-up` always rebuilds `apps/web/dist` first, because Caddy serves that
-directory — otherwise it would quietly serve a stale build.
+`make stack-up` always rebuilds `apps/web/dist` first, because the Caddy image
+(`caddy/Dockerfile`) copies that directory — otherwise it would quietly ship a
+stale build. Compose builds it from the same Dockerfile as the
+`aquarium-web` image a release publishes.
 
 Creating the two scoped tokens is still manual, in step 5 below: it needs the
 bucket id, which only exists after the first start.
@@ -221,8 +225,9 @@ the responses are not encrypted. With `IRON_VOX_TOKEN` empty, writes answer
 the token in the device settings, as "Iron Vox token", and without it their
 write buttons say it is missing. `make stack-up` reads `IRON_VOX_TOKEN` from
 the repo-root `.env`, and when starting Compose directly, pass it in the
-environment. `make stack-up` also restarts Caddy so that changes to the
-Caddyfile, such as the clock route, take effect. A change looks like:
+environment. `make stack-up` also rebuilds the Caddy image, which carries the
+Caddyfile, so that changes to it, such as the clock route, take effect. A change
+looks like:
 
 ```json
 {"kind":"telemetry_missing","channel":"email","enabled":false}
@@ -277,10 +282,15 @@ existence of buckets you may not read.
 
 ## Querying
 
-The web app takes the org and bucket of its history queries from `INFLUX_ORG`
-and `INFLUX_BUCKET` in `docker/.env` when it is built (`make web-build`, which
-`make stack-up` runs), falling back to `home` and `aquarium`. Rebuild after
-changing them.
+The web app takes the org and bucket of its history queries from
+`/runtime-config.js`, which Caddy answers itself from `INFLUX_ORG` and
+`INFLUX_BUCKET` in its environment (`Cache-Control: no-store`). A change in
+`docker/.env` needs `docker compose up -d --force-recreate caddy`, not a
+rebuild. The Vite dev server serves an empty default, and the client falls
+back to `home` and `aquarium`.
+
+Caddy proxies `/influx` to `INFLUX_UPSTREAM`, `influxdb:8086` unless set; the
+Kubernetes base points it at the data namespace.
 
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than

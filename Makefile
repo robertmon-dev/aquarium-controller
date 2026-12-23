@@ -61,7 +61,7 @@ help: ## Display this help message
 # Scan only this Makefile, not MAKEFILE_LIST: "-include .env" appends .env to
 # that list, and with more than one input file grep prefixes every match with
 # the filename, which awk then reports as the target name.
-	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
 
 # ==============================================================================
 # Environment
@@ -247,7 +247,7 @@ lint-firmware: check-env ## Run clippy on the firmware crate
 	@$(LOAD_ENV) $(ESP_ENV) cd $(FW_DIR) && cargo clippy --release -- -D warnings
 
 .PHONY: ci
-ci: fmt-check lint test openapi-check types-check js-lint js-test ## Everything CI should gate on
+ci: fmt-check lint test openapi-check types-check js-lint js-test k8s-check ## Everything CI should gate on
 	@$(OK) "CI passed"
 
 # ==============================================================================
@@ -360,13 +360,9 @@ js-test: ## Run JavaScript unit tests
 # ==============================================================================
 
 .PHONY: web-build
-web-build: types ## Build the browser app into apps/web/dist (what Caddy serves)
+web-build: types ## Build the browser app into apps/web/dist (what the Caddy image copies)
 	@$(MSG) "Building the web client"
-	@for name in INFLUX_ORG INFLUX_BUCKET; do \
-		value=$$(sed -n "s/^$$name=//p" $(DOCKER_ENV) 2>/dev/null \
-			| sed -E "s/^\"([^\"]*)\".*/\1/;t;s/^'([^']*)'.*/\1/;t;s/[[:space:]]+#.*//;s/[[:space:]]+$$//"); \
-		if [ -n "$$value" ]; then export "$$name=$$value"; fi; \
-	done; yarn workspace web run build
+	@yarn workspace web run build
 	@$(OK) "Built apps/web/dist"
 
 .PHONY: web-start
@@ -395,7 +391,6 @@ check-stack-env: ## Verify the stack env carries the Influx settings and iron-vo
 stack-up: check-stack-env web-build ## Build and start the web, telemetry and notification services
 	@$(MSG) "Starting the stack"
 	@$(COMPOSE) $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE)) --env-file $(DOCKER_ENV) up -d --build --wait --remove-orphans
-	@$(COMPOSE_ENV) restart caddy
 	@$(SUB) "web     http://localhost:8080"
 	@$(SUB) "influx  http://localhost:8086"
 	@$(OK) "Stack is up"
@@ -460,6 +455,37 @@ stack-reset: ## Destroy the stack AND the Influx data (make stack-reset CONFIRM=
 	@$(WARN) "destroying the Influx volume, its data and every token"
 	@$(COMPOSE) down -v
 	@$(OK) "Stack and data removed - the next stack-up re-bootstraps Influx"
+
+# ==============================================================================
+# Kubernetes
+# ==============================================================================
+
+K8S_VERSION   := 1.33.6
+K8S_DIRS      := deploy/base $(patsubst %/,%,$(wildcard deploy/overlays/*/))
+
+.PHONY: k8s-check
+k8s-check: ## Render the Kubernetes base and overlays and validate them
+	@$(MSG) "Validating Kubernetes manifests"
+	@for dir in $(K8S_DIRS); do \
+		$(SUB) "$$dir"; \
+		out=$$(kustomize build $$dir) || exit 1; \
+		printf '%s\n' "$$out" | kubeconform -strict -summary -kubernetes-version $(K8S_VERSION) - || exit 1; \
+	done
+	@$(OK) "Manifests valid"
+
+.PHONY: k8s-influx-tokens
+k8s-influx-tokens: ## Print the influx-scoped-tokens Secret for the cluster in the current kube context
+	@scripts/k8s-influx-tokens.sh
+
+.PHONY: k8s-test
+k8s-test: ## Run the stack on a throwaway k3d cluster and probe it (heavy: three image builds)
+	@$(MSG) "Kubernetes smoke test"
+	@GEN_CARGO="$(GEN_CARGO)" scripts/k8s-smoke.sh
+	@$(OK) "Smoke test passed"
+
+.PHONY: release
+release: ## Open the PR that pins deploy/base to a release; merging it publishes (make release VERSION=1.2.3)
+	@scripts/release.sh "$(VERSION)"
 
 # ==============================================================================
 # Device smoke test
