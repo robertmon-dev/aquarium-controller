@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - ../../base
+  - influxdb-lan-ingress.yaml
 
 images:
   - name: ghcr.io/robertmon-dev/iron-vox
