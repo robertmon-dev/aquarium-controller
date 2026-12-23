@@ -13,6 +13,7 @@ spec:
       labels:
         app.kubernetes.io/name: postgres
     spec:
+      priorityClassName: aquarium-data
       containers:
         - name: postgres
           image: postgres:17.12-alpine
@@ -62,8 +63,10 @@ spec:
             failureThreshold: 5
           resources:
             requests:
+              cpu: 250m
               memory: 256Mi
             limits:
+              cpu: 250m
               memory: 256Mi
           volumeMounts:
             - name: data

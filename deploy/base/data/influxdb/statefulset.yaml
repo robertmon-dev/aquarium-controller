@@ -13,6 +13,7 @@ spec:
       labels:
         app.kubernetes.io/name: influxdb
     spec:
+      priorityClassName: aquarium-data
       containers:
         - name: influxdb
           image: influxdb:2.7.12-alpine
@@ -65,8 +66,10 @@ spec:
             failureThreshold: 5
           resources:
             requests:
+              cpu: 500m
               memory: 512Mi
             limits:
+              cpu: 500m
               memory: 512Mi
           volumeMounts:
             - name: data

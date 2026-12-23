@@ -13,6 +13,7 @@ spec:
       labels:
         app.kubernetes.io/name: redis
     spec:
+      priorityClassName: aquarium-data
       containers:
         - name: redis
           image: redis:7.4-alpine
@@ -40,8 +41,10 @@ spec:
             failureThreshold: 5
           resources:
             requests:
+              cpu: 100m
               memory: 128Mi
             limits:
+              cpu: 100m
               memory: 128Mi
           volumeMounts:
             - name: data
