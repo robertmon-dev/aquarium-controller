@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iron-vox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: iron-vox
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: iron-vox
+    spec:
+      priorityClassName: aquarium-apps
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: iron-vox
+          image: ghcr.io/robertmon-dev/iron-vox
+          ports:
+            - name: http
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: aquarium-settings
+          env:
+            - name: PGHOST
+              value: postgres.aquarium-data.svc
+            - name: PGUSER
+              value: iron_vox
+            - name: PGDATABASE
+              value: iron_vox
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aquarium-secrets
+                  key: POSTGRES_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aquarium-secrets
+                  key: REDIS_PASSWORD
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@redis.aquarium-data.svc:6379
+            - name: IRON_VOX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: aquarium-secrets
+                  key: IRON_VOX_TOKEN
+            - name: DEVICE_READ_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: aquarium-secrets
+                  key: API_READ_TOKEN
+                  optional: true
+            - name: INFLUX_URL
+              value: http://influxdb.aquarium-data.svc:8086
+            - name: INFLUX_READ_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: influx-scoped-tokens
+                  key: read
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
