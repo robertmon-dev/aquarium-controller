@@ -876,8 +876,9 @@ Refusals and status codes for each barrel request are in the OpenAPI document (`
 │   │       ├── components/      # atoms / molecules / organisms / pages / utility
 │   │       └── device/          # config schema, secure storage, fetch seam, SSE hook
 │   └── web/                     # web client, served by Caddy (see docker/README.md)
-├── scripts/                     # device-request.mts: signed requests from the shell
+├── scripts/                     # device-request.mts: signed requests from the shell; k8s-*.sh: cluster tokens and smoke test
 ├── docker/                      # compose stack: InfluxDB, Caddy (the aquarium-web image), Iron Vox, PostgreSQL, Redis, Iron Guard
+├── deploy/                      # Kustomize base for Kubernetes and the k3d test overlay (see deploy/README.md)
 ├── Makefile                     # build, flash, monitor, test, lint, size, smoke, types
 └── package.json                 # yarn 4 workspace root
 ```
@@ -975,15 +976,16 @@ sizes as on the web.
 
 ### Continuous integration
 
-Three workflows:
+Four workflows:
 
 * `rust_ci.yml` — formatting, clippy (core and Iron Vox on host, firmware on xtensa), host tests, Iron Vox tests against Redis and PostgreSQL, an Iron Vox image build that runs `iron-vox --version`, contract generation, clippy with the openapi feature, the OpenAPI freshness check (make openapi-check), and a release firmware build, via `esp-rs/xtensa-toolchain`.
 * `js_ci.yml` — installs stable Rust only to run `make types`, then lints, type-checks and tests the yarn workspaces.
 * `release.yml` — on a `vX.Y.Z` tag that is on `main`: builds the web client, builds the `iron-vox`, `iron-guard` and `aquarium-web` images, runs each once, and pushes them to GHCR with the tag. Run by hand it builds everything and publishes only when run on a tag with `push` ticked.
+* `k8s.yml` — validates `deploy/` with kubeconform, then builds the three images and runs `scripts/k8s-smoke.sh` on a k3d cluster: every workload must roll out, every route behind Caddy must answer, and the network policies must block what they should.
 
 ### Releases
 
-A release is a `vX.Y.Z` tag on a commit of `main`. Pushing it publishes:
+A release is a `vX.Y.Z` tag on a commit of `main` whose `deploy/base` names the same version. `make release VERSION=X.Y.Z` (on a clean `main`) pins the three images in `deploy/base/kustomization.yaml` and prints the `git commit` and `git tag` commands; the workflow refuses a tag that differs from the pinned version. Pushing the tag publishes:
 
 * `ghcr.io/robertmon-dev/iron-vox:vX.Y.Z` (the API and, with the `worker` argument, the delivery worker)
 * `ghcr.io/robertmon-dev/iron-guard:vX.Y.Z`
@@ -992,6 +994,17 @@ A release is a `vX.Y.Z` tag on a commit of `main`. Pushing it publishes:
 Only `linux/amd64` is built, and there is no `latest` tag. GHCR creates each package as private on its first push: after the first release, open every package's settings on GitHub once and set its visibility to public, so clusters can pull without credentials.
 
 The images carry no environment-specific values. The web client gets the Influx org and bucket at runtime from `/runtime-config.js`, which Caddy renders from `INFLUX_ORG` and `INFLUX_BUCKET`.
+
+### Kubernetes
+
+`deploy/base` runs the same stack as compose on Kubernetes, in two namespaces: the databases in `aquarium-data`, the services in `aquarium`. Every pod has its CPU and memory reserved (Guaranteed QoS), the databases outrank the services, each namespace has a quota, and network policies deny everything except the connections the stack needs. The base creates no Secrets and no Ingress; an overlay adds those and the environment's settings. [`deploy/README.md`](deploy/README.md) lists what an overlay has to provide.
+
+* `make k8s-check` — render and validate the manifests (part of `make ci`)
+* `make k8s-test` — the smoke test on a throwaway k3d cluster (builds three images; run it alone)
+* `make k8s-influx-tokens` — print the `influx-scoped-tokens` Secret for the current cluster
+* `make release VERSION=X.Y.Z` — pin `deploy/base` to a release
+
+The kube tools (`kubectl`, `kustomize`, `kubeconform`, `k3d`, `jq`) come with the flake's dev shell.
 
 ## Support
 
