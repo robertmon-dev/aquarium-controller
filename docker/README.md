@@ -22,8 +22,8 @@ From the repo root, these wrap everything below:
 
 `make stack-up` always rebuilds `apps/web/dist` first, because the Caddy image
 (`caddy/Dockerfile`) copies that directory — otherwise it would quietly ship a
-stale build. Compose builds the same `aquarium-web` image that a release
-publishes.
+stale build. Compose builds it from the same Dockerfile as the
+`aquarium-web` image a release publishes.
 
 Creating the two scoped tokens is still manual, in step 5 below: it needs the
 bucket id, which only exists after the first start.
