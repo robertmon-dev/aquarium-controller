@@ -9,6 +9,12 @@ labels:
 
 resources:
   - namespace.yaml
+  - influxdb/statefulset.yaml
+  - influxdb/service.yaml
+  - postgres/statefulset.yaml
+  - postgres/service.yaml
+  - redis/statefulset.yaml
+  - redis/service.yaml
 
 configMapGenerator:
   - name: aquarium-settings
