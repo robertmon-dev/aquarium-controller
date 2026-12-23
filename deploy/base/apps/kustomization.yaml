@@ -13,3 +13,6 @@ resources:
   - iron-vox/service.yaml
   - worker/deployment.yaml
   - worker/pdb.yaml
+  - iron-guard/deployment.yaml
+  - iron-guard/service.yaml
+  - iron-guard/pvc.yaml
