@@ -1,0 +1,13 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: aquarium-data
+value: 100000
+description: Aquarium databases, evicted after the apps.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: aquarium-apps
+value: 10000
+description: Aquarium services.

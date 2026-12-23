@@ -8,6 +8,7 @@ labels:
       app.kubernetes.io/part-of: aquarium
 
 resources:
+  - priority-classes.yaml
   - namespace.yaml
   - influxdb/statefulset.yaml
   - influxdb/service.yaml
