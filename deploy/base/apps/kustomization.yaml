@@ -9,6 +9,7 @@ components:
 resources:
   - namespace.yaml
   - quota.yaml
+  - network-policies.yaml
   - iron-vox/deployment.yaml
   - iron-vox/service.yaml
   - worker/deployment.yaml
