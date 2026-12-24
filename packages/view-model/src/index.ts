@@ -38,6 +38,15 @@ export type { CardData, HeroCardData } from "./cards";
 
 export { isWaterLevelRole, SENSOR_NAMES, waterLevelCard } from "./water-level";
 export type { WaterLevelCardData, WaterLevelChip } from "./water-level";
+export { waterLevelSchematic } from "./water-level-schematic";
+export type {
+  ChamberFill,
+  ChamberId,
+  SchematicChamber,
+  SchematicSensor,
+  SensorState,
+  WaterLevelSchematicData,
+} from "./water-level-schematic";
 export { floatsCard, FLOAT_NAMES } from "./floats";
 
 export {
