@@ -1,0 +1,138 @@
+@use "sass:color";
+
+.water-schematic {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  text {
+    font-family: $font-stack;
+  }
+
+  &__wall {
+    fill: none;
+    stroke: $text-muted;
+    stroke-width: 2;
+  }
+
+  &__baffle {
+    stroke: $text-muted;
+    stroke-width: 1.5;
+    stroke-dasharray: 3 3;
+  }
+
+  &__water {
+    fill: color.change($primary, $alpha: 0.16);
+  }
+
+  &__surface {
+    stroke: $primary;
+    stroke-width: 1.5;
+    opacity: 0.7;
+  }
+
+  &__hatch-line {
+    stroke: $danger;
+    stroke-width: 1.5;
+    opacity: 0.35;
+  }
+
+  &__pipe {
+    fill: none;
+    stroke: $highlight-dim;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    opacity: 0.8;
+  }
+
+  &__arrow {
+    fill: $highlight-dim;
+  }
+
+  &__pipe-label {
+    font-size: 9px;
+    fill: $highlight-dim;
+  }
+
+  &__caption {
+    font-size: 10px;
+    fill: $tn-grey-muted;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  &__label {
+    font-size: 10px;
+    fill: $text-main;
+  }
+
+  &__state {
+    font-size: 9px;
+
+    &--wet { fill: $primary; }
+    &--dry { fill: $tn-grey-muted; }
+    &--faulty { fill: $danger; }
+  }
+
+  &__marker {
+    &--wet circle { fill: $primary; }
+    &--dry circle { fill: none; stroke: $tn-grey-muted; stroke-width: 2; }
+    &--faulty circle { fill: $danger; }
+    &--unknown circle {
+      fill: none;
+      stroke: $text-muted;
+      stroke-width: 2;
+      stroke-dasharray: 2 2;
+    }
+  }
+
+  &__bang {
+    font-size: 9px;
+    font-weight: 700;
+    fill: $bg-app;
+  }
+
+  &--unavailable &__wall,
+  &--unavailable &__baffle {
+    stroke-dasharray: 4 3;
+  }
+
+  &--unavailable &__pipe,
+  &--unavailable &__pipe-label {
+    opacity: 0.4;
+  }
+
+  &__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.7rem;
+    color: $tn-grey-muted;
+  }
+
+  &__legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  &__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-sizing: border-box;
+
+    &--wet { background: $primary; }
+    &--dry { border: 2px solid $tn-grey-muted; }
+    &--faulty { background: $danger; }
+  }
+}
