@@ -88,6 +88,7 @@ const kinds = [
   "floats_power_suspect",
   "floats_unavailable",
   "float_sensor_mismatch",
+  "flood_lockout",
   "barrel_fault",
   "co2_valve_fault",
   "storage_fault",
@@ -99,7 +100,7 @@ it("parses every incident kind", async () => {
   const history = kinds.map((kind, id) => ({ ...incident, id, kind }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 0, active: [], history })));
   const read = await readIncidents("", new AbortController().signal);
-  expect(kinds).toHaveLength(23);
+  expect(kinds).toHaveLength(24);
   expect(read.history.map((entry) => entry.kind)).toEqual([...kinds]);
 });
 

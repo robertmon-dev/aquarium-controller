@@ -23,6 +23,7 @@ const kind = z.enum([
   "floats_power_suspect",
   "floats_unavailable",
   "float_sensor_mismatch",
+  "flood_lockout",
   "barrel_fault",
   "co2_valve_fault",
   "storage_fault",

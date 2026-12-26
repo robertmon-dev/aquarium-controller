@@ -7,6 +7,13 @@ mod debug;
 mod faults;
 mod incidents;
 
+const DRY: Flood = Flood {
+    under_reservoir: false,
+    under_sump: false,
+    unlocated: false,
+    latched: false,
+};
+
 const LIMITS: Thresholds = Thresholds {
     outage_after: Duration::from_secs(300),
     recovery_after: Duration::from_secs(120),
@@ -216,6 +223,45 @@ fn notices_keep_their_wire_names() {
 }
 
 #[test]
+fn leak_sentences_name_the_flooded_probe() {
+    let message = |notice: Notice, subject: Option<&str>| {
+        Alert {
+            notice,
+            celsius: None,
+            subject: subject.and_then(Subject::new),
+            debug: false,
+        }
+        .message()
+    };
+    assert_eq!(
+        message(Notice::LeakDetected, Some("under_reservoir")),
+        "Flood under the barrel at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakDetected, Some("under_sump")),
+        "Flood under the sump at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakDetected, None),
+        "Leak detected at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, Some("under_reservoir")),
+        "The floor under the barrel is dry again."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, Some("under_sump")),
+        "The floor under the sump is dry again."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, None),
+        "The aquarium leak alarm has cleared."
+    );
+    assert_eq!(Notice::LeakDetected.title(), "leak detected");
+    assert_eq!(Notice::LeakCleared.title(), "leak cleared");
+}
+
+#[test]
 fn alerts_from_notices_and_faults_are_not_debug() {
     assert!(!Alert::from(Notice::LeakDetected).debug);
     let fault = Fault {
@@ -236,6 +282,31 @@ fn float_notices_keep_their_wire_names_and_topic() {
         assert_eq!(serde_json::to_value(notice).unwrap(), wire);
         assert_eq!(notice.topic(), Topic::Water);
     }
+}
+
+#[test]
+fn lockout_notices_keep_their_wire_names_and_topic() {
+    for (notice, wire) in [
+        (Notice::FloodLockout, "flood_lockout"),
+        (Notice::FloodLockoutReleased, "flood_lockout_released"),
+    ] {
+        assert_eq!(serde_json::to_value(notice).unwrap(), wire);
+        assert_eq!(notice.topic(), Topic::Leak);
+        assert!(!notice.waits_to_be_sure());
+    }
+    assert_eq!(Notice::FloodLockout.title(), "pumps locked out");
+    assert_eq!(
+        Notice::FloodLockoutReleased.title(),
+        "pump lockout released"
+    );
+    assert_eq!(
+        Alert::from(Notice::FloodLockout).message(),
+        "Pumps locked out after a flood: check the floor, then release the lockout on the dashboard."
+    );
+    assert_eq!(
+        Alert::from(Notice::FloodLockoutReleased).message(),
+        "The pump lockout after the flood has been released."
+    );
 }
 
 #[test]
