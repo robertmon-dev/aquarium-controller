@@ -251,7 +251,7 @@ describe("TelemetryDashboard", () => {
     expect(legend.textContent).toBe("workingneeds attentionoff or no data");
   });
 
-  it("stacks the co2 card under the water card and stretches the last tile on four columns", async () => {
+  it("stacks the co2 card under the water card and keeps every tile at its size on four columns", async () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -279,8 +279,6 @@ describe("TelemetryDashboard", () => {
     await waitFor(() =>
       expect((grid?.children[1] as HTMLElement).style.gridColumn).toBe("1 / span 2"),
     );
-    const stretched = container.querySelector<HTMLElement>(".dashboard-stretch");
-    expect(stretched?.style.gridColumn).toBe("span 2");
-    expect(stretched?.textContent).toContain("supervision");
+    expect(container.querySelector(".dashboard-stretch")).toBeNull();
   });
 });

@@ -68,7 +68,6 @@ export function TelemetryDashboard({
     columns === null
       ? null
       : planDashboardGrid({ columns, smallCount: smalls.length, hasCo2: Boolean(children) });
-  const stretch = plan?.stretch ?? null;
 
   return (
     <>
@@ -113,19 +112,7 @@ export function TelemetryDashboard({
           </div>
         ) : null}
 
-        {smalls.map((node, index) =>
-          stretch?.index === index ? (
-            <div
-              key="stretch"
-              className="dashboard-stretch"
-              style={{ gridColumn: `span ${stretch.span}` }}
-            >
-              {node}
-            </div>
-          ) : (
-            node
-          ),
-        )}
+        {smalls}
       </MetricGrid>
     </>
   );
