@@ -76,7 +76,7 @@ describe("WaterLevelSchematic", () => {
     render(<WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />);
 
     const legend = screen.getByRole("list", { name: "sensor states" });
-    expect(legend.textContent).toBe("wetdryfaultyfloat okfloat tripped");
+    expect(legend.textContent).toBe("wetdryfaultyfloat normalfloat alarm");
   });
 
   it("draws the floats with their state", () => {
@@ -86,8 +86,8 @@ describe("WaterLevelSchematic", () => {
 
     expect(container.querySelectorAll(".water-schematic__float")).toHaveLength(4);
     expect(screen.getAllByText("float min", { selector: "text" })).toHaveLength(2);
-    expect(screen.getAllByText("ok", { selector: "text" })).toHaveLength(3);
-    expect(screen.getByText("tripped", { selector: "text" })).toBeTruthy();
+    expect(screen.getAllByText("up", { selector: "text" })).toHaveLength(3);
+    expect(screen.getByText("down", { selector: "text" })).toBeTruthy();
     expect(container.querySelectorAll(".water-schematic__float--tripped")).toHaveLength(1);
   });
 
@@ -111,6 +111,6 @@ describe("WaterLevelSchematic", () => {
     );
 
     expect(container.querySelectorAll(".water-schematic__float--unknown")).toHaveLength(4);
-    expect(screen.queryByText("ok", { selector: "text" })).toBeNull();
+    expect(screen.queryByText("up", { selector: "text" })).toBeNull();
   });
 });

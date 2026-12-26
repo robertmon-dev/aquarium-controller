@@ -167,14 +167,19 @@ describe("waterLevelSchematic", () => {
     }
   });
 
-  it("places the floats below and above the level sensors", () => {
+  it("places the floats below and above the level sensors, lifted while the level is good", () => {
     const { chambers } = waterLevelSchematic(healthy, floats, t);
 
     expect(chambers.sump_return.floats.map((f) => f.role)).toEqual(["sump_min", "sump_max"]);
     expect(chambers.sump_return.floats.map((f) => f.label)).toEqual(["float min", "float max"]);
-    for (const float of [...chambers.sump_return.floats, ...chambers.reservoir.floats]) {
-      expect(float).toMatchObject({ state: "ok", stateLabel: "ok" });
-    }
+    expect(chambers.sump_return.floats.map((f) => [f.state, f.stateLabel])).toEqual([
+      ["ok", "up"],
+      ["ok", "down"],
+    ]);
+    expect(chambers.reservoir.floats.map((f) => [f.state, f.stateLabel])).toEqual([
+      ["ok", "up"],
+      ["ok", "down"],
+    ]);
     expect(chambers.reservoir.floats.map((f) => f.role)).toEqual([
       "reservoir_min",
       "reservoir_max",
@@ -184,17 +189,15 @@ describe("waterLevelSchematic", () => {
     expect(chambers.sump_biological.floats).toEqual([]);
   });
 
-  it("names a tripped float", () => {
+  it("names where a tripped float hangs", () => {
     const { chambers } = waterLevelSchematic(
       healthy,
-      { ...floats, reservoir_max: "tripped" },
+      { ...floats, reservoir_max: "tripped", sump_min: "tripped" },
       t,
     );
 
-    expect(chambers.reservoir.floats[1]).toMatchObject({
-      state: "tripped",
-      stateLabel: "tripped",
-    });
+    expect(chambers.reservoir.floats[1]).toMatchObject({ state: "tripped", stateLabel: "up" });
+    expect(chambers.sump_return.floats[0]).toMatchObject({ state: "tripped", stateLabel: "down" });
   });
 
   it("hides float states without readings", () => {
@@ -255,5 +258,6 @@ describe("waterLevelSchematic", () => {
 
     const withFloats = waterLevelSchematic(healthy, floats, pl);
     expect(withFloats.chambers.sump_return.floats[1]?.label).toBe("pływak max");
+    expect(withFloats.chambers.sump_return.floats[0]?.stateLabel).toBe("w górze");
   });
 });

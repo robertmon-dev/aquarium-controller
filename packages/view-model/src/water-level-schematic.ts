@@ -93,10 +93,10 @@ function sensorState(entry: WaterLevelEntryDto, available: boolean): SensorState
   return entry.wet ? "wet" : "dry";
 }
 
-const FLOAT_STATE_LABELS: Record<Exclude<FloatMarkerState, "unknown">, TranslationKey> = {
-  ok: "common.ok",
-  tripped: "cards.floats.tripped",
-};
+function floatPosition(role: FloatRole, state: Exclude<FloatMarkerState, "unknown">): TranslationKey {
+  const lifted = role.endsWith("_min") ? state === "ok" : state === "tripped";
+  return lifted ? "water.schematic.floatUp" : "water.schematic.floatDown";
+}
 
 function floatState(floats: FloatsMetricsDto, role: FloatRole): FloatMarkerState {
   if (!floats.available || floats.power_suspect) return "unknown";
@@ -115,7 +115,7 @@ function chamberFloats(
       role,
       label: t(key),
       state,
-      stateLabel: state === "unknown" ? null : t(FLOAT_STATE_LABELS[state]),
+      stateLabel: state === "unknown" ? null : t(floatPosition(role, state)),
     };
   });
 }
