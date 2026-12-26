@@ -1,5 +1,6 @@
 import type {
   FloatsMetricsDto,
+  FloodStatus,
   WaterLevelEntryDto,
   WaterLevelMetricsDto,
   WaterLevelRole,
@@ -37,6 +38,17 @@ export interface SchematicFloat {
   stateLabel: string | null;
 }
 
+export type ProbeZone = "sump" | "reservoir";
+
+export type SchematicProbeState = "dry" | "flooded" | "unknown";
+
+export interface SchematicProbe {
+  zone: ProbeZone;
+  label: string;
+  state: SchematicProbeState;
+  stateLabel: string | null;
+}
+
 export interface SchematicChamber {
   id: ChamberId;
   sensors: SchematicSensor[];
@@ -50,6 +62,7 @@ export interface WaterLevelSchematicData {
   statusLabel: string;
   available: boolean;
   chambers: Record<ChamberId, SchematicChamber>;
+  probes: SchematicProbe[];
 }
 
 const CHAMBERS: Record<ChamberId, [WaterLevelRole, TranslationKey][]> = {
@@ -131,6 +144,19 @@ function chamberFill(sensors: SchematicSensor[], floats: SchematicFloat[]): Cham
   return highest;
 }
 
+const PROBE_ZONES: ProbeZone[] = ["sump", "reservoir"];
+
+function schematicProbes(flood: FloodStatus | undefined, t: Translate): SchematicProbe[] {
+  if (!flood) return [];
+  return PROBE_ZONES.map((zone) => {
+    const label = t("water.schematic.floodProbe");
+    if (!flood.probes) return { zone, label, state: "unknown", stateLabel: null };
+    return flood.probes[zone]
+      ? { zone, label, state: "flooded", stateLabel: t("cards.flood.wet") }
+      : { zone, label, state: "dry", stateLabel: t("cards.flood.dry") };
+  });
+}
+
 function cardStatus(
   levels: WaterLevelMetricsDto,
   faulty: number,
@@ -155,6 +181,7 @@ function cardStatus(
 export function waterLevelSchematic(
   levels: WaterLevelMetricsDto,
   floats: FloatsMetricsDto | undefined,
+  flood: FloodStatus | undefined,
   t: Translate,
 ): WaterLevelSchematicData {
   const available = levels.available !== false;
@@ -186,6 +213,7 @@ export function waterLevelSchematic(
     title: t("water.title"),
     available,
     chambers,
+    probes: schematicProbes(flood, t),
     ...cardStatus(levels, faulty, t),
   };
 }

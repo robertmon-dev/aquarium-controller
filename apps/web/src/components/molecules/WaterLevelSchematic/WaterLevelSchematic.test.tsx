@@ -33,7 +33,7 @@ const floats: FloatsMetricsDto = {
 
 describe("WaterLevelSchematic", () => {
   it("labels every sensor with its state", () => {
-    render(<WaterLevelSchematic data={waterLevelSchematic(levels, undefined, t)} labels={t} />);
+    render(<WaterLevelSchematic data={waterLevelSchematic(levels, undefined, undefined, t)} labels={t} />);
 
     expect(screen.getAllByText("wet", { selector: "text" })).toHaveLength(6);
     expect(screen.getAllByText("dry", { selector: "text" })).toHaveLength(1);
@@ -43,7 +43,7 @@ describe("WaterLevelSchematic", () => {
 
   it("draws water only where the fill is known", () => {
     const { container } = render(
-      <WaterLevelSchematic data={waterLevelSchematic(levels, undefined, t)} labels={t} />,
+      <WaterLevelSchematic data={waterLevelSchematic(levels, undefined, undefined, t)} labels={t} />,
     );
 
     expect(container.querySelectorAll(".water-schematic__water")).toHaveLength(4);
@@ -53,7 +53,7 @@ describe("WaterLevelSchematic", () => {
   it("dims the drawing and drops the states without data", () => {
     const { container } = render(
       <WaterLevelSchematic
-        data={waterLevelSchematic({ ...levels, available: false }, undefined, t)}
+        data={waterLevelSchematic({ ...levels, available: false }, undefined, undefined, t)}
         labels={t}
       />,
     );
@@ -66,14 +66,14 @@ describe("WaterLevelSchematic", () => {
   });
 
   it("explains the markers in a legend", () => {
-    render(<WaterLevelSchematic data={waterLevelSchematic(levels, undefined, t)} labels={t} />);
+    render(<WaterLevelSchematic data={waterLevelSchematic(levels, undefined, undefined, t)} labels={t} />);
 
     const legend = screen.getByRole("list", { name: "sensor states" });
     expect(legend.textContent).toBe("wetdryfaulty");
   });
 
   it("lists the float markers in the legend when floats are drawn", () => {
-    render(<WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />);
+    render(<WaterLevelSchematic data={waterLevelSchematic(levels, floats, undefined, t)} labels={t} />);
 
     const legend = screen.getByRole("list", { name: "sensor states" });
     expect(legend.textContent).toBe("wetdryfaultyfloat normalfloat alarm");
@@ -81,7 +81,7 @@ describe("WaterLevelSchematic", () => {
 
   it("draws the floats with their state", () => {
     const { container } = render(
-      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />,
+      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, undefined, t)} labels={t} />,
     );
 
     expect(container.querySelectorAll(".water-schematic__float")).toHaveLength(4);
@@ -93,7 +93,7 @@ describe("WaterLevelSchematic", () => {
 
   it("raises the water to a tripped maximum float", () => {
     const { container } = render(
-      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />,
+      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, undefined, t)} labels={t} />,
     );
 
     const water = [...container.querySelectorAll(".water-schematic__water")].find(
@@ -105,7 +105,7 @@ describe("WaterLevelSchematic", () => {
   it("dims the floats without readings", () => {
     const { container } = render(
       <WaterLevelSchematic
-        data={waterLevelSchematic(levels, { ...floats, available: false }, t)}
+        data={waterLevelSchematic(levels, { ...floats, available: false }, undefined, t)}
         labels={t}
       />,
     );

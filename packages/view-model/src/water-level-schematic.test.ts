@@ -1,4 +1,4 @@
-import type { FloatsMetricsDto, WaterLevelMetricsDto } from "@aquarium/api-client";
+import type { FloatsMetricsDto, FloodStatus, WaterLevelMetricsDto } from "@aquarium/api-client";
 import { translator } from "@aquarium/i18n";
 import { describe, expect, it } from "vitest";
 import { waterLevelSchematic } from "./water-level-schematic";
@@ -29,7 +29,7 @@ const floats: FloatsMetricsDto = {
 
 describe("waterLevelSchematic", () => {
   it("groups the sensors into chambers from the bottom up", () => {
-    const { chambers } = waterLevelSchematic(healthy, undefined, t);
+    const { chambers } = waterLevelSchematic(healthy, undefined, undefined, t);
 
     expect(chambers.main_tank.sensors.map((s) => s.role)).toEqual(["main_tank"]);
     expect(chambers.sump_return.sensors.map((s) => s.label)).toEqual(["low", "operating"]);
@@ -43,6 +43,7 @@ describe("waterLevelSchematic", () => {
   it("names each sensor state in words", () => {
     const { chambers } = waterLevelSchematic(
       { ...healthy, sump_biological: { wet: true, faulty: true } },
+      undefined,
       undefined,
       t,
     );
@@ -58,6 +59,7 @@ describe("waterLevelSchematic", () => {
   it("fills a chamber up to its highest wet sensor", () => {
     const { chambers } = waterLevelSchematic(
       { ...healthy, sump_return_level: { wet: false, faulty: false } },
+      undefined,
       undefined,
       t,
     );
@@ -75,6 +77,7 @@ describe("waterLevelSchematic", () => {
         reservoir_ready: { wet: false, faulty: false },
       },
       undefined,
+      undefined,
       t,
     );
 
@@ -85,6 +88,7 @@ describe("waterLevelSchematic", () => {
     const { chambers } = waterLevelSchematic(
       { ...healthy, reservoir_full: { wet: false, faulty: true } },
       undefined,
+      undefined,
       t,
     );
 
@@ -93,13 +97,15 @@ describe("waterLevelSchematic", () => {
   });
 
   it("reports healthy and sensors-off states", () => {
-    expect(waterLevelSchematic(healthy, undefined, t)).toMatchObject({
+    expect(waterLevelSchematic(healthy, undefined, undefined, t)).toMatchObject({
       title: "water level",
       status: "ok",
       statusLabel: "healthy",
       available: true,
     });
-    expect(waterLevelSchematic({ ...healthy, sensors_healthy: false }, undefined, t)).toMatchObject({
+    expect(
+      waterLevelSchematic({ ...healthy, sensors_healthy: false }, undefined, undefined, t),
+    ).toMatchObject({
       status: "off",
       statusLabel: "sensors off",
     });
@@ -108,6 +114,7 @@ describe("waterLevelSchematic", () => {
   it("counts faulty sensors in the status", () => {
     const one = waterLevelSchematic(
       { ...healthy, main_tank: { wet: true, faulty: true } },
+      undefined,
       undefined,
       t,
     );
@@ -118,6 +125,7 @@ describe("waterLevelSchematic", () => {
         sump_pump: { wet: false, faulty: true },
       },
       undefined,
+      undefined,
       t,
     );
 
@@ -126,7 +134,7 @@ describe("waterLevelSchematic", () => {
   });
 
   it("hides every state while the levels are unavailable", () => {
-    const data = waterLevelSchematic({ ...healthy, available: false }, undefined, t);
+    const data = waterLevelSchematic({ ...healthy, available: false }, undefined, undefined, t);
 
     expect(data).toMatchObject({ available: false, status: "off", statusLabel: "no data" });
     for (const chamber of Object.values(data.chambers)) {
@@ -141,15 +149,18 @@ describe("waterLevelSchematic", () => {
     const unreachable = waterLevelSchematic(
       { ...healthy, available: false, expander: { state: "unreachable", restores: 0 } },
       undefined,
+      undefined,
       t,
     );
     const rejected = waterLevelSchematic(
       { ...healthy, available: false, expander: { state: "rejected", restores: 2 } },
       undefined,
+      undefined,
       t,
     );
     const ready = waterLevelSchematic(
       { ...healthy, available: false, expander: { state: "ready", restores: 0 } },
+      undefined,
       undefined,
       t,
     );
@@ -160,7 +171,7 @@ describe("waterLevelSchematic", () => {
   });
 
   it("draws no floats when the controller reports none", () => {
-    const { chambers } = waterLevelSchematic(healthy, undefined, t);
+    const { chambers } = waterLevelSchematic(healthy, undefined, undefined, t);
 
     for (const chamber of Object.values(chambers)) {
       expect(chamber.floats).toEqual([]);
@@ -168,7 +179,7 @@ describe("waterLevelSchematic", () => {
   });
 
   it("places the floats below and above the level sensors, lifted while the level is good", () => {
-    const { chambers } = waterLevelSchematic(healthy, floats, t);
+    const { chambers } = waterLevelSchematic(healthy, floats, undefined, t);
 
     expect(chambers.sump_return.floats.map((f) => f.role)).toEqual(["sump_min", "sump_max"]);
     expect(chambers.sump_return.floats.map((f) => f.label)).toEqual(["float min", "float max"]);
@@ -193,6 +204,7 @@ describe("waterLevelSchematic", () => {
     const { chambers } = waterLevelSchematic(
       healthy,
       { ...floats, reservoir_max: "tripped", sump_min: "tripped" },
+      undefined,
       t,
     );
 
@@ -201,9 +213,9 @@ describe("waterLevelSchematic", () => {
   });
 
   it("hides float states without readings", () => {
-    const unavailable = waterLevelSchematic(healthy, { ...floats, available: false }, t);
-    const suspect = waterLevelSchematic(healthy, { ...floats, power_suspect: true }, t);
-    const missing = waterLevelSchematic(healthy, { ...floats, sump_min: null }, t);
+    const unavailable = waterLevelSchematic(healthy, { ...floats, available: false }, undefined, t);
+    const suspect = waterLevelSchematic(healthy, { ...floats, power_suspect: true }, undefined, t);
+    const missing = waterLevelSchematic(healthy, { ...floats, sump_min: null }, undefined, t);
 
     for (const data of [unavailable, suspect]) {
       for (const chamber of Object.values(data.chambers)) {
@@ -221,7 +233,7 @@ describe("waterLevelSchematic", () => {
   });
 
   it("raises the water to a tripped maximum float", () => {
-    const { chambers } = waterLevelSchematic(healthy, { ...floats, sump_max: "tripped" }, t);
+    const { chambers } = waterLevelSchematic(healthy, { ...floats, sump_max: "tripped" }, undefined, t);
 
     expect(chambers.sump_return.fill).toBe("sump_max");
   });
@@ -233,9 +245,9 @@ describe("waterLevelSchematic", () => {
       sump_return_level: { wet: false, faulty: false },
     };
 
-    expect(waterLevelSchematic(dry, floats, t).chambers.sump_return.fill).toBe("sump_min");
+    expect(waterLevelSchematic(dry, floats, undefined, t).chambers.sump_return.fill).toBe("sump_min");
     expect(
-      waterLevelSchematic(dry, { ...floats, sump_min: "tripped" }, t).chambers.sump_return.fill,
+      waterLevelSchematic(dry, { ...floats, sump_min: "tripped" }, undefined, t).chambers.sump_return.fill,
     ).toBeNull();
   });
 
@@ -243,21 +255,81 @@ describe("waterLevelSchematic", () => {
     const { chambers } = waterLevelSchematic(
       { ...healthy, sump_pump: { wet: true, faulty: true } },
       { ...floats, sump_max: "tripped" },
+      undefined,
       t,
     );
 
     expect(chambers.sump_return.fill).toBe("unknown");
   });
 
+  it("places no probes without flood data", () => {
+    expect(waterLevelSchematic(healthy, undefined, undefined, t).probes).toEqual([]);
+  });
+
+  it("places a probe under the sump and one under the reservoir", () => {
+    const flood: FloodStatus = { probes: { reservoir: false, sump: false }, latched: false };
+    const { probes } = waterLevelSchematic(healthy, undefined, flood, t);
+
+    expect(probes).toMatchObject([
+      { zone: "sump", label: "flood probe", state: "dry", stateLabel: "dry" },
+      { zone: "reservoir", label: "flood probe", state: "dry", stateLabel: "dry" },
+    ]);
+  });
+
+  it("marks a flooded probe", () => {
+    const flood: FloodStatus = { probes: { reservoir: true, sump: false }, latched: false };
+    const { probes } = waterLevelSchematic(healthy, undefined, flood, t);
+
+    expect(probes).toMatchObject([
+      { zone: "sump", state: "dry", stateLabel: "dry" },
+      { zone: "reservoir", state: "flooded", stateLabel: "flooded" },
+    ]);
+  });
+
+  it("leaves the probes unknown without a reading", () => {
+    const { probes } = waterLevelSchematic(
+      healthy,
+      undefined,
+      { probes: null, latched: true },
+      t,
+    );
+
+    expect(probes).toMatchObject([
+      { zone: "sump", state: "unknown", stateLabel: null },
+      { zone: "reservoir", state: "unknown", stateLabel: null },
+    ]);
+  });
+
+  it("does not take the lockout for a probe state", () => {
+    const flood: FloodStatus = { probes: { reservoir: false, sump: false }, latched: true };
+    const { probes } = waterLevelSchematic(healthy, undefined, flood, t);
+
+    expect(probes.map((probe) => probe.state)).toEqual(["dry", "dry"]);
+  });
+
+  it("keeps the card status on the sensors while a probe is flooded", () => {
+    const flood: FloodStatus = { probes: { reservoir: true, sump: true }, latched: true };
+
+    expect(waterLevelSchematic(healthy, undefined, flood, t)).toMatchObject({
+      status: "ok",
+      statusLabel: "healthy",
+    });
+  });
+
   it("speaks polish", () => {
     const pl = translator("pl");
-    const { chambers } = waterLevelSchematic(healthy, undefined, pl);
+    const { chambers } = waterLevelSchematic(healthy, undefined, undefined, pl);
 
     expect(chambers.reservoir.sensors.map((s) => s.label)).toEqual(["dno", "podmiana", "pełny"]);
     expect(chambers.main_tank.sensors[0]?.stateLabel).toBe("woda");
 
-    const withFloats = waterLevelSchematic(healthy, floats, pl);
+    const withFloats = waterLevelSchematic(healthy, floats, undefined, pl);
     expect(withFloats.chambers.sump_return.floats[1]?.label).toBe("pływak max");
     expect(withFloats.chambers.sump_return.floats[0]?.stateLabel).toBe("w górze");
+
+    const flood: FloodStatus = { probes: { reservoir: true, sump: false }, latched: false };
+    const { probes } = waterLevelSchematic(healthy, undefined, flood, pl);
+    expect(probes[0]?.label).toBe("sonda zalania");
+    expect(probes[1]?.stateLabel).toBe("zalanie");
   });
 });

@@ -39,7 +39,7 @@ export function TelemetryDashboard({
 }) {
   const t = useT();
   const [gridRef, columns] = useGridColumns<HTMLDivElement>();
-  const levels = waterLevelSchematic(snapshot.water_level, snapshot.floats, t);
+  const levels = waterLevelSchematic(snapshot.water_level, snapshot.floats, snapshot.flood, t);
   const alarm = floodMessage(snapshot, t);
   const storage = storageNotice(snapshot, t);
   const cards = [
