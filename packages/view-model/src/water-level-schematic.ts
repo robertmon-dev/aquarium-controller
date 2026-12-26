@@ -1,9 +1,11 @@
 import type {
+  FloatsMetricsDto,
   WaterLevelEntryDto,
   WaterLevelMetricsDto,
   WaterLevelRole,
 } from "@aquarium/api-client";
 import type { Translate, TranslationKey } from "@aquarium/i18n";
+import type { FloatRole } from "./floats";
 import type { StatusTone } from "./semantics";
 
 export type SensorState = "wet" | "dry" | "faulty" | "unknown";
@@ -15,7 +17,11 @@ export type ChamberId =
   | "sump_return"
   | "reservoir";
 
-export type ChamberFill = number | "unknown" | null;
+export type FloatMarkerState = "ok" | "tripped" | "unknown";
+
+export type LevelPoint = WaterLevelRole | FloatRole;
+
+export type ChamberFill = LevelPoint | "unknown" | null;
 
 export interface SchematicSensor {
   role: WaterLevelRole;
@@ -24,9 +30,17 @@ export interface SchematicSensor {
   stateLabel: string | null;
 }
 
+export interface SchematicFloat {
+  role: FloatRole;
+  label: string;
+  state: FloatMarkerState;
+  stateLabel: string | null;
+}
+
 export interface SchematicChamber {
   id: ChamberId;
   sensors: SchematicSensor[];
+  floats: SchematicFloat[];
   fill: ChamberFill;
 }
 
@@ -53,6 +67,20 @@ const CHAMBERS: Record<ChamberId, [WaterLevelRole, TranslationKey][]> = {
   ],
 };
 
+const CHAMBER_FLOATS: Record<ChamberId, [FloatRole, TranslationKey][]> = {
+  main_tank: [],
+  sump_mechanical: [],
+  sump_biological: [],
+  sump_return: [
+    ["sump_min", "water.schematic.floatMin"],
+    ["sump_max", "water.schematic.floatMax"],
+  ],
+  reservoir: [
+    ["reservoir_min", "water.schematic.floatMin"],
+    ["reservoir_max", "water.schematic.floatMax"],
+  ],
+};
+
 const STATE_LABELS: Record<Exclude<SensorState, "unknown">, TranslationKey> = {
   wet: "water.schematic.wet",
   dry: "water.schematic.dry",
@@ -65,11 +93,40 @@ function sensorState(entry: WaterLevelEntryDto, available: boolean): SensorState
   return entry.wet ? "wet" : "dry";
 }
 
-function chamberFill(sensors: SchematicSensor[]): ChamberFill {
+const FLOAT_STATE_LABELS: Record<Exclude<FloatMarkerState, "unknown">, TranslationKey> = {
+  ok: "common.ok",
+  tripped: "cards.floats.tripped",
+};
+
+function floatState(floats: FloatsMetricsDto, role: FloatRole): FloatMarkerState {
+  if (!floats.available || floats.power_suspect) return "unknown";
+  return floats[role] ?? "unknown";
+}
+
+function chamberFloats(
+  id: ChamberId,
+  floats: FloatsMetricsDto | undefined,
+  t: Translate,
+): SchematicFloat[] {
+  if (!floats) return [];
+  return CHAMBER_FLOATS[id].map(([role, key]) => {
+    const state = floatState(floats, role);
+    return {
+      role,
+      label: t(key),
+      state,
+      stateLabel: state === "unknown" ? null : t(FLOAT_STATE_LABELS[state]),
+    };
+  });
+}
+
+function chamberFill(sensors: SchematicSensor[], floats: SchematicFloat[]): ChamberFill {
   if (sensors.some((s) => s.state === "faulty" || s.state === "unknown")) return "unknown";
-  let highest: number | null = null;
-  for (const [index, sensor] of sensors.entries()) {
-    if (sensor.state === "wet") highest = index;
+  const [min, max] = floats;
+  if (max?.state === "tripped") return max.role;
+  let highest: LevelPoint | null = min?.state === "ok" ? min.role : null;
+  for (const sensor of sensors) {
+    if (sensor.state === "wet") highest = sensor.role;
   }
   return highest;
 }
@@ -97,6 +154,7 @@ function cardStatus(
 
 export function waterLevelSchematic(
   levels: WaterLevelMetricsDto,
+  floats: FloatsMetricsDto | undefined,
   t: Translate,
 ): WaterLevelSchematicData {
   const available = levels.available !== false;
@@ -115,7 +173,11 @@ export function waterLevelSchematic(
             stateLabel: state === "unknown" ? null : t(STATE_LABELS[state]),
           };
         });
-        return [id, { id, sensors, fill: chamberFill(sensors) }];
+        const chamberFloatList = chamberFloats(id, floats, t);
+        return [
+          id,
+          { id, sensors, floats: chamberFloatList, fill: chamberFill(sensors, chamberFloatList) },
+        ];
       },
     ),
   ) as Record<ChamberId, SchematicChamber>;

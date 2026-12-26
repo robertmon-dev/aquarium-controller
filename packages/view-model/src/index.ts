@@ -42,12 +42,16 @@ export { waterLevelSchematic } from "./water-level-schematic";
 export type {
   ChamberFill,
   ChamberId,
+  FloatMarkerState,
+  LevelPoint,
   SchematicChamber,
+  SchematicFloat,
   SchematicSensor,
   SensorState,
   WaterLevelSchematicData,
 } from "./water-level-schematic";
 export { floatsCard, FLOAT_NAMES } from "./floats";
+export type { FloatRole } from "./floats";
 
 export {
   CHANNEL_KEYS,

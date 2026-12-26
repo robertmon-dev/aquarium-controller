@@ -13,6 +13,7 @@ import {
   LABEL_OFFSET,
   MARKER_OFFSET,
   PIPES,
+  POINT_Y,
   SENSOR_Y,
   VIEW_BOX,
   WALLS,
@@ -39,9 +40,8 @@ function Chamber({ chamber, hatch }: { chamber: SchematicChamber; hatch: string 
   const markerX = box.x + MARKER_OFFSET;
   const labelX = box.x + LABEL_OFFSET;
   const top = Math.min(...chamber.sensors.map((s) => SENSOR_Y[s.role]));
-  const filledSensor =
-    typeof chamber.fill === "number" ? chamber.sensors[chamber.fill] : undefined;
-  const surface = filledSensor ? SENSOR_Y[filledSensor.role] : null;
+  const surface =
+    chamber.fill !== null && chamber.fill !== "unknown" ? POINT_Y[chamber.fill] : null;
   const faulty = chamber.sensors.some((s) => s.state === "faulty");
 
   return (

@@ -36,7 +36,7 @@ export function TelemetryDashboard({
   children?: ReactNode;
 }) {
   const t = useT();
-  const levels = waterLevelSchematic(snapshot.water_level, t);
+  const levels = waterLevelSchematic(snapshot.water_level, snapshot.floats, t);
   const alarm = floodMessage(snapshot, t);
   const storage = storageNotice(snapshot, t);
   const cards = [

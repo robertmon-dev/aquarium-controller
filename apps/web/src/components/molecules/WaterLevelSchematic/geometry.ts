@@ -1,7 +1,7 @@
 import type { WaterLevelRole } from "@aquarium/api-client";
-import type { ChamberId } from "@aquarium/view-model";
+import type { ChamberId, FloatRole, LevelPoint } from "@aquarium/view-model";
 
-export const VIEW_BOX = "0 0 576 275";
+export const VIEW_BOX = "0 0 576 320";
 
 export interface ChamberBox {
   x: number;
@@ -10,33 +10,42 @@ export interface ChamberBox {
 }
 
 export const CHAMBER_BOXES: Record<ChamberId, ChamberBox> = {
-  main_tank: { x: 10, width: 90, bottom: 200 },
-  sump_mechanical: { x: 130, width: 100, bottom: 240 },
-  sump_biological: { x: 230, width: 100, bottom: 240 },
-  sump_return: { x: 330, width: 100, bottom: 240 },
-  reservoir: { x: 460, width: 106, bottom: 240 },
+  main_tank: { x: 10, width: 90, bottom: 245 },
+  sump_mechanical: { x: 130, width: 100, bottom: 285 },
+  sump_biological: { x: 230, width: 100, bottom: 285 },
+  sump_return: { x: 330, width: 100, bottom: 285 },
+  reservoir: { x: 460, width: 106, bottom: 285 },
 };
 
 export const SENSOR_Y: Record<WaterLevelRole, number> = {
   main_tank: 44,
   sump_mechanical: 162,
   sump_biological: 162,
-  sump_pump: 222,
-  sump_return_level: 168,
-  sump_reserve: 222,
-  reservoir_ready: 145,
-  reservoir_full: 72,
+  sump_pump: 228,
+  sump_return_level: 172,
+  sump_reserve: 225,
+  reservoir_ready: 160,
+  reservoir_full: 100,
 };
 
+export const FLOAT_Y: Record<FloatRole, number> = {
+  sump_min: 262,
+  sump_max: 138,
+  reservoir_min: 260,
+  reservoir_max: 66,
+};
+
+export const POINT_Y: Record<LevelPoint, number> = { ...SENSOR_Y, ...FLOAT_Y };
+
 export const WALLS = [
-  "M10 20 V200 H100 V20",
-  "M130 120 V240 H430 V120",
-  "M460 50 V240 H566 V50",
+  "M10 20 V245 H100 V20",
+  "M130 120 V285 H430 V120",
+  "M460 50 V285 H566 V50",
 ];
 
 export const BAFFLES = [
-  { x: 230, top: 135, bottom: 240 },
-  { x: 330, top: 120, bottom: 225 },
+  { x: 230, top: 135, bottom: 285 },
+  { x: 330, top: 120, bottom: 270 },
 ];
 
 export const PIPES = {
@@ -49,15 +58,15 @@ export const PIPES = {
     label: { x: 250, y: 22, anchor: "middle" },
   },
   topOff: {
-    d: "M520 56 V36 H415 V116",
+    d: "M520 52 V36 H415 V116",
     label: { x: 467, y: 30, anchor: "middle" },
   },
 } as const;
 
 export const CAPTIONS = {
-  tank: { x: 55, y: 222 },
-  sump: { x: 280, y: 262 },
-  reservoir: { x: 513, y: 262 },
+  tank: { x: 55, y: 267 },
+  sump: { x: 280, y: 307 },
+  reservoir: { x: 513, y: 307 },
 } as const;
 
 export const MARKER_OFFSET = 12;
