@@ -7,6 +7,13 @@ mod debug;
 mod faults;
 mod incidents;
 
+const DRY: Flood = Flood {
+    under_reservoir: false,
+    under_sump: false,
+    unlocated: false,
+    latched: false,
+};
+
 const LIMITS: Thresholds = Thresholds {
     outage_after: Duration::from_secs(300),
     recovery_after: Duration::from_secs(120),
@@ -213,6 +220,45 @@ fn notices_keep_their_wire_names() {
         serde_json::to_value(Notice::DebugReminder).unwrap(),
         "debug_reminder"
     );
+}
+
+#[test]
+fn leak_sentences_name_the_flooded_probe() {
+    let message = |notice: Notice, subject: Option<&str>| {
+        Alert {
+            notice,
+            celsius: None,
+            subject: subject.and_then(Subject::new),
+            debug: false,
+        }
+        .message()
+    };
+    assert_eq!(
+        message(Notice::LeakDetected, Some("under_reservoir")),
+        "Flood under the barrel at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakDetected, Some("under_sump")),
+        "Flood under the sump at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakDetected, None),
+        "Leak detected at the aquarium."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, Some("under_reservoir")),
+        "The floor under the barrel is dry again."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, Some("under_sump")),
+        "The floor under the sump is dry again."
+    );
+    assert_eq!(
+        message(Notice::LeakCleared, None),
+        "The aquarium leak alarm has cleared."
+    );
+    assert_eq!(Notice::LeakDetected.title(), "leak detected");
+    assert_eq!(Notice::LeakCleared.title(), "leak cleared");
 }
 
 #[test]

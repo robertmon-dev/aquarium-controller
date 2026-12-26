@@ -12,7 +12,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
 };
 
 const CALM: Vitals = Vitals {
-    leak: false,
+    flood: DRY,
     tank_c: Some(26.5),
     sump_c: Some(26.4),
     ph_latched: false,
@@ -27,7 +27,7 @@ fn at_tank(tank_c: f32) -> Option<Vitals> {
     })
 }
 
-fn replay(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
+fn alerts(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Alert)> {
     let start = Instant::now();
     let mut alarms = Alarms::default();
     let mut raised = Vec::new();
@@ -43,19 +43,54 @@ fn replay(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
                 alerts
                     .into_iter()
                     .filter_map(Occurrence::raised)
-                    .map(|alert| (at, alert.notice)),
+                    .map(|alert| (at, alert)),
             );
         }
     }
     raised
 }
 
+fn replay(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice)> {
+    alerts(script)
+        .into_iter()
+        .map(|(at, alert)| (at, alert.notice))
+        .collect()
+}
+
+fn replay_named(script: &[(u64, Option<Vitals>)]) -> Vec<(u64, Notice, Option<Subject>)> {
+    alerts(script)
+        .into_iter()
+        .map(|(at, alert)| (at, alert.notice, alert.subject))
+        .collect()
+}
+
+fn flooded(flood: Flood) -> Option<Vitals> {
+    Some(Vitals { flood, ..CALM })
+}
+
+const UNDER_RESERVOIR: Flood = Flood {
+    under_reservoir: true,
+    ..DRY
+};
+
+const UNDER_SUMP: Flood = Flood {
+    under_sump: true,
+    ..DRY
+};
+
+const BOTH: Flood = Flood {
+    under_reservoir: true,
+    under_sump: true,
+    ..DRY
+};
+
 #[test]
-fn a_leak_alerts_at_once_and_clears_only_after_staying_dry() {
-    let wet = Some(Vitals { leak: true, ..CALM });
+fn a_probe_alerts_with_its_subject_and_clears_only_after_staying_dry() {
+    let wet = flooded(UNDER_RESERVOIR);
     let dry = Some(CALM);
+    let barrel = Subject::new("under_reservoir");
     assert_eq!(
-        replay(&[
+        replay_named(&[
             (0, wet.clone()),
             (10, wet.clone()),
             (20, dry.clone()),
@@ -64,7 +99,67 @@ fn a_leak_alerts_at_once_and_clears_only_after_staying_dry() {
             (259, dry.clone()),
             (260, dry.clone())
         ]),
-        [(0, Notice::LeakDetected), (260, Notice::LeakCleared)]
+        [
+            (0, Notice::LeakDetected, barrel),
+            (260, Notice::LeakCleared, barrel)
+        ]
+    );
+}
+
+#[test]
+fn both_probes_open_two_incidents_and_clear_one_by_one() {
+    let barrel = Subject::new("under_reservoir");
+    let sump = Subject::new("under_sump");
+    assert_eq!(
+        replay_named(&[
+            (0, flooded(UNDER_RESERVOIR)),
+            (30, flooded(BOTH)),
+            (60, flooded(UNDER_SUMP)),
+            (200, Some(CALM)),
+            (400, Some(CALM)),
+        ]),
+        [
+            (0, Notice::LeakDetected, barrel),
+            (30, Notice::LeakDetected, sump),
+            (180, Notice::LeakCleared, barrel),
+            (320, Notice::LeakCleared, sump),
+        ]
+    );
+}
+
+#[test]
+fn an_unlocated_leak_has_no_subject() {
+    let unlocated = flooded(Flood {
+        unlocated: true,
+        ..DRY
+    });
+    assert_eq!(
+        replay_named(&[(0, unlocated), (10, Some(CALM)), (200, Some(CALM))]),
+        [
+            (0, Notice::LeakDetected, None),
+            (130, Notice::LeakCleared, None)
+        ]
+    );
+}
+
+#[test]
+fn a_long_silence_restarts_the_dry_wait_of_every_zone() {
+    let barrel = Subject::new("under_reservoir");
+    let sump = Subject::new("under_sump");
+    assert_eq!(
+        replay_named(&[
+            (0, flooded(BOTH)),
+            (10, Some(CALM)),
+            (60, None),
+            (140, Some(CALM)),
+            (300, Some(CALM)),
+        ]),
+        [
+            (0, Notice::LeakDetected, barrel),
+            (0, Notice::LeakDetected, sump),
+            (260, Notice::LeakCleared, barrel),
+            (260, Notice::LeakCleared, sump),
+        ]
     );
 }
 

@@ -201,6 +201,7 @@ pub enum Effect {
     Open(IncidentKey),
     Momentary(IncidentKey),
     Close(&'static [IncidentKind]),
+    End(IncidentKey),
     Attach(IncidentKind),
     None,
 }
@@ -209,7 +210,10 @@ impl Notice {
     pub fn effect(self, subject: Option<Subject>) -> Effect {
         match self {
             Self::TelemetryRestored => Effect::Close(&[IncidentKind::TelemetryMissing]),
-            Self::LeakCleared => Effect::Close(&[IncidentKind::Leak]),
+            Self::LeakCleared => Effect::End(IncidentKey {
+                kind: IncidentKind::Leak,
+                subject,
+            }),
             Self::TemperatureNormal => {
                 Effect::Close(&[IncidentKind::TemperatureHigh, IncidentKind::TemperatureLow])
             }

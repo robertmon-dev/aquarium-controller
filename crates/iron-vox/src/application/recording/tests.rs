@@ -20,7 +20,10 @@ impl DeviceFeed for Feed {
             reading: Reading {
                 telemetry: Telemetry::Fresh { uptime_s: 1 },
                 vitals: Some(Vitals {
-                    leak,
+                    flood: Flood {
+                        under_sump: leak,
+                        ..Flood::default()
+                    },
                     tank_c: None,
                     sump_c: None,
                     ph_latched: false,

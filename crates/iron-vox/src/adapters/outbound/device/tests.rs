@@ -3,15 +3,15 @@ use serde_json::json;
 use super::*;
 use crate::domain::{Notice, Topic};
 
-pub(super) fn payload(leak: bool, flood_latched: Option<bool>) -> String {
+pub(super) fn payload(leak: bool, flood: Option<serde_json::Value>) -> String {
     let mut body = json!({
         "system_health": {"uptime_seconds": 42, "free_heap_kb": 100},
         "temperature": {"tank_celsius": 26.5, "sump_celsius": null, "sensors_healthy": false, "available": false},
         "co2": {"solenoid_open": false, "ph_latched": true},
         "leak_detected": leak,
     });
-    if let Some(latched) = flood_latched {
-        body["flood"] = json!({"latched": latched});
+    if let Some(flood) = flood {
+        body["flood"] = flood;
     }
     body.to_string()
 }
@@ -24,7 +24,7 @@ fn reads_vitals_and_keeps_the_snapshot_as_received() {
     assert_eq!(
         snapshot.reading.vitals,
         Some(Vitals {
-            leak: false,
+            flood: Flood::default(),
             tank_c: Some(26.5),
             sump_c: None,
             ph_latched: true,
@@ -35,12 +35,51 @@ fn reads_vitals_and_keeps_the_snapshot_as_received() {
     assert_eq!(snapshot.payload, raw);
 }
 
+fn flood_of(leak: bool, flood: Option<serde_json::Value>) -> Flood {
+    parse_snapshot(payload(leak, flood))
+        .unwrap()
+        .reading
+        .vitals
+        .unwrap()
+        .flood
+}
+
 #[test]
-fn a_latched_flood_counts_as_a_leak() {
-    for (leak, latched) in [(true, None), (false, Some(true))] {
-        let snapshot = parse_snapshot(payload(leak, latched)).unwrap();
-        assert!(snapshot.reading.vitals.unwrap().leak);
+fn a_wet_probe_names_where_the_water_is() {
+    let probes = json!({"probes": {"reservoir": true, "sump": false}, "latched": false});
+    assert_eq!(
+        flood_of(true, Some(probes)),
+        Flood {
+            under_reservoir: true,
+            ..Flood::default()
+        }
+    );
+}
+
+#[test]
+fn a_leak_without_probe_readings_is_unlocated() {
+    let unread = json!({"probes": null, "latched": false});
+    for flood in [Some(unread), None] {
+        assert_eq!(
+            flood_of(true, flood),
+            Flood {
+                unlocated: true,
+                ..Flood::default()
+            }
+        );
     }
+}
+
+#[test]
+fn a_latched_lockout_with_dry_floors_is_not_a_leak() {
+    let latched = json!({"probes": {"reservoir": false, "sump": false}, "latched": true});
+    assert_eq!(
+        flood_of(false, Some(latched)),
+        Flood {
+            latched: true,
+            ..Flood::default()
+        }
+    );
 }
 
 #[test]

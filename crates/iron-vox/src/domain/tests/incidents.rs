@@ -40,8 +40,12 @@ fn clearing_notices_close_and_reminders_attach() {
         Effect::Close(&[IncidentKind::TelemetryMissing])
     );
     assert_eq!(
+        Notice::LeakCleared.effect(Subject::new("under_reservoir")),
+        Effect::End(key(IncidentKind::Leak, "under_reservoir"))
+    );
+    assert_eq!(
         Notice::LeakCleared.effect(None),
-        Effect::Close(&[IncidentKind::Leak])
+        Effect::End(IncidentKey::plain(IncidentKind::Leak))
     );
     assert_eq!(
         Notice::DebugLeft.effect(None),
@@ -147,7 +151,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
 };
 
 const CALM: Vitals = Vitals {
-    leak: false,
+    flood: DRY,
     tank_c: Some(26.5),
     sump_c: Some(26.4),
     ph_latched: false,
@@ -368,16 +372,49 @@ fn open(key: IncidentKey) -> OpenIncident {
     }
 }
 
+fn raised_named(seen: &[(u64, Occurrence)]) -> Vec<(u64, Notice, Option<Subject>)> {
+    seen.iter()
+        .filter_map(|(at, o)| o.raised().map(|a| (*at, a.notice, a.subject)))
+        .collect()
+}
+
 #[test]
 fn a_resumed_leak_is_not_told_again_and_clears_when_dry() {
     let alarms = resumed(&[open(IncidentKey::plain(IncidentKind::Leak))], LIMITS);
-    let wet = Vitals { leak: true, ..CALM };
+    let wet = Vitals {
+        flood: Flood {
+            unlocated: true,
+            ..DRY
+        },
+        ..CALM
+    };
     let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
-    let raised: Vec<(u64, Notice)> = seen
-        .iter()
-        .filter_map(|(at, o)| o.raised().map(|a| (*at, a.notice)))
-        .collect();
-    assert_eq!(raised, [(150, Notice::LeakCleared)]);
+    assert_eq!(raised_named(&seen), [(150, Notice::LeakCleared, None)]);
+}
+
+#[test]
+fn a_resumed_sump_leak_stays_quiet_while_wet_and_clears_after_staying_dry() {
+    let sump = key(IncidentKind::Leak, "under_sump");
+    let alarms = resumed(&[open(sump)], LIMITS);
+    let wet = Vitals {
+        flood: Flood {
+            under_sump: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
+    assert_eq!(
+        raised_named(&seen),
+        [(150, Notice::LeakCleared, Subject::new("under_sump"))]
+    );
+}
+
+#[test]
+fn a_resumed_leak_without_a_probe_clears_once_the_probes_read_dry() {
+    let alarms = resumed(&[open(IncidentKey::plain(IncidentKind::Leak))], LIMITS);
+    let seen = run(alarms, &[(0, CALM), (200, CALM)]);
+    assert_eq!(raised_named(&seen), [(120, Notice::LeakCleared, None)]);
 }
 
 #[test]

@@ -7,8 +7,8 @@ use anyhow::{ensure, Result};
 
 use super::*;
 use crate::domain::{
-    AlarmLimits, Alert, Boot, IncidentKey, IncidentKind, Notice, Occurrence, OpenIncident, Reading,
-    Subject, Telemetry, Thresholds, Vitals,
+    AlarmLimits, Alert, Boot, Flood, IncidentKey, IncidentKind, Notice, Occurrence, OpenIncident,
+    Reading, Subject, Telemetry, Thresholds, Vitals,
 };
 use crate::dto::{Availability, NotificationChannel, NotificationDto};
 use crate::ports::Waiting;
@@ -28,7 +28,10 @@ impl TelemetrySource for Wet {
         Ok(Reading {
             telemetry: Telemetry::Fresh { uptime_s: 1 },
             vitals: Some(Vitals {
-                leak: true,
+                flood: Flood {
+                    under_reservoir: true,
+                    ..Flood::default()
+                },
                 tank_c: Some(26.0),
                 sump_c: None,
                 ph_latched: false,
@@ -352,7 +355,10 @@ async fn open_incidents_are_resumed_before_the_first_reading() {
     let mut observer = observer();
     let sink = Sink::default();
     sink.open.lock().unwrap().push(OpenIncident {
-        key: IncidentKey::plain(IncidentKind::Leak),
+        key: IncidentKey {
+            kind: IncidentKind::Leak,
+            subject: Subject::new("under_reservoir"),
+        },
         elapsed: Duration::from_secs(60),
         peak: None,
     });

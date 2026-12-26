@@ -15,7 +15,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
 
 fn vitals(debug: bool, faults: Vec<Fault>) -> Vitals {
     Vitals {
-        leak: false,
+        flood: Flood::default(),
         tank_c: Some(26.5),
         sump_c: Some(26.4),
         ph_latched: false,
@@ -141,7 +141,10 @@ fn alerts_raised_in_debug_are_marked_debug() {
     let mut run = Run::new();
     run.at(Duration::ZERO, &vitals(true, vec![]), LIMITS);
     let wet = Vitals {
-        leak: true,
+        flood: Flood {
+            under_sump: true,
+            ..Flood::default()
+        },
         ..vitals(true, vec![])
     };
     let leak = run.at(Duration::from_secs(10), &wet, LIMITS);

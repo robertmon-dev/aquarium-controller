@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::domain::{Fault, Reading, Vitals};
+use crate::domain::{Fault, Flood, Reading, Vitals};
 use crate::ports::{DeviceFeed, SnapshotStore, TelemetrySource};
 
 const PRUNE_EVERY: Duration = Duration::from_secs(3600);
@@ -14,7 +14,7 @@ pub struct Retention {
     pub keep: Duration,
 }
 
-type Flags = (bool, bool, bool, Vec<Fault>);
+type Flags = (Flood, bool, bool, Vec<Fault>);
 
 #[derive(Default)]
 struct Progress {
@@ -74,7 +74,7 @@ impl<F: DeviceFeed, S: SnapshotStore> RecordedDevice<F, S> {
 
 fn alarm_flags(vitals: &Vitals) -> Flags {
     (
-        vitals.leak,
+        vitals.flood,
         vitals.ph_latched,
         vitals.debug,
         vitals.faults.clone(),

@@ -184,8 +184,16 @@ impl Notice {
         let fixed = match self {
             Self::TelemetryMissing => "No recent aquarium telemetry",
             Self::TelemetryRestored => "Aquarium telemetry is arriving again",
-            Self::LeakDetected => "Leak detected at the aquarium",
-            Self::LeakCleared => "The aquarium leak alarm has cleared",
+            Self::LeakDetected => match name {
+                "under_reservoir" => "Flood under the barrel at the aquarium",
+                "under_sump" => "Flood under the sump at the aquarium",
+                _ => "Leak detected at the aquarium",
+            },
+            Self::LeakCleared => match name {
+                "under_reservoir" => "The floor under the barrel is dry again",
+                "under_sump" => "The floor under the sump is dry again",
+                _ => "The aquarium leak alarm has cleared",
+            },
             Self::TemperatureHigh => "Aquarium water is too warm",
             Self::TemperatureLow => "Aquarium water is too cold",
             Self::TemperatureNormal => "Aquarium water temperature is back in range",

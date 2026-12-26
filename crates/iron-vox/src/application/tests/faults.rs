@@ -15,7 +15,10 @@ impl TelemetrySource for Sample {
                 uptime_s: self.uptime_s,
             },
             vitals: Some(Vitals {
-                leak: self.leak,
+                flood: Flood {
+                    under_reservoir: self.leak,
+                    ..Flood::default()
+                },
                 tank_c: Some(self.tank_c),
                 sump_c: None,
                 ph_latched: false,
