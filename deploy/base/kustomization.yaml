@@ -12,8 +12,8 @@ resources:
 
 images:
   - name: ghcr.io/robertmon-dev/iron-vox
-    newTag: v1.0.0
+    newTag: v1.1.0
   - name: ghcr.io/robertmon-dev/iron-guard
-    newTag: v1.0.0
+    newTag: v1.1.0
   - name: ghcr.io/robertmon-dev/aquarium-web
-    newTag: v1.0.0
+    newTag: v1.1.0
