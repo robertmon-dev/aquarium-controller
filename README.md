@@ -271,6 +271,7 @@ Notes:
 * `sump_return_level` sits in the return-pump chamber, the only chamber whose level moves with a top-off or a refill. It is the default refill-stop sensor. A sensor in a baffled chamber only gets wet once the whole sump has flooded above the baffles.
 * `reservoir_ready` marks enough water for a water change, and `reservoir_full` a full reservoir. `sump_reserve` marks an empty reservoir and protects the makeup pump.
 * Enable sampling with `components.water_level` in `crates/firmware/src/settings.rs`.
+* The web dashboard opens with a 2×2 water level card: a schematic of the tank, the sump chambers and the makeup reservoir with every sensor at its mounting height, its state in words (wet, dry or faulty) and the water drawn up to the highest wet sensor in each chamber. A chamber with a faulty sensor is hatched, and without readings the drawing is dimmed and names the expander when it is unreachable or rejected. The mobile dashboard keeps the compact sensor chips.
 
 ### Float switches
 
