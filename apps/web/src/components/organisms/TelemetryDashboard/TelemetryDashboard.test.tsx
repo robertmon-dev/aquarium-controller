@@ -2,7 +2,7 @@ import type { FloatsMetricsDto, TankTelemetryDto } from "@aquarium/api-client";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelemetryDashboard } from "./TelemetryDashboard";
 
 function snapshot(overrides: Partial<TankTelemetryDto> = {}): TankTelemetryDto {
@@ -98,6 +98,11 @@ function renderDashboard(dto: TankTelemetryDto) {
 }
 
 describe("TelemetryDashboard", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("puts the water level schematic first and the co2 controls next to it", async () => {
     const { container } = render(
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
@@ -244,5 +249,38 @@ describe("TelemetryDashboard", () => {
 
     const legend = screen.getByRole("list", { name: "status legend" });
     expect(legend.textContent).toBe("workingneeds attentionoff or no data");
+  });
+
+  it("stacks the co2 card under the water card and stretches the last tile on four columns", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element.classList.contains("metric-grid")
+        ? ({ gridTemplateColumns: "260px 260px 260px 260px" } as CSSStyleDeclaration)
+        : real(element, pseudo),
+    );
+
+    const { container } = render(
+      <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
+        <TelemetryDashboard snapshot={snapshot()}>
+          <p>co2 panel</p>
+        </TelemetryDashboard>
+      </LocaleProvider>,
+    );
+
+    await screen.findByText("co2 panel");
+    const grid = container.querySelector<HTMLElement>(".metric-grid");
+    await waitFor(() =>
+      expect((grid?.children[1] as HTMLElement).style.gridColumn).toBe("1 / span 2"),
+    );
+    const stretched = container.querySelector<HTMLElement>(".dashboard-stretch");
+    expect(stretched?.style.gridColumn).toBe("span 2");
+    expect(stretched?.textContent).toContain("supervision");
   });
 });

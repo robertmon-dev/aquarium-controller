@@ -22,8 +22,10 @@ import {
   StatusLegend,
   WaterLevelSchematic,
 } from "@/components/molecules";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { planDashboardGrid } from "./grid-plan";
 import { HeroCard } from "./HeroCard";
+import { useGridColumns } from "./use-grid-columns";
 import "./TelemetryDashboard.scss";
 
 export function TelemetryDashboard({
@@ -36,6 +38,7 @@ export function TelemetryDashboard({
   children?: ReactNode;
 }) {
   const t = useT();
+  const [gridRef, columns] = useGridColumns<HTMLDivElement>();
   const levels = waterLevelSchematic(snapshot.water_level, snapshot.floats, t);
   const alarm = floodMessage(snapshot, t);
   const storage = storageNotice(snapshot, t);
@@ -50,6 +53,22 @@ export function TelemetryDashboard({
     systemCard(snapshot, t),
     watchdogCard(snapshot, t),
   ].filter((card) => card !== null);
+  const smalls: ReactNode[] = cards.map((card) => (
+    <MetricCard
+      key={card.title}
+      title={card.title}
+      status={card.status}
+      statusLabel={card.statusLabel}
+      metrics={card.metrics}
+      dotOnly
+    />
+  ));
+  if (tiles) smalls.push(<Fragment key="tiles">{tiles}</Fragment>);
+  const plan =
+    columns === null
+      ? null
+      : planDashboardGrid({ columns, smallCount: smalls.length, hasCo2: Boolean(children) });
+  const stretch = plan?.stretch ?? null;
 
   return (
     <>
@@ -74,7 +93,7 @@ export function TelemetryDashboard({
 
       <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
-      <MetricGrid>
+      <MetricGrid ref={gridRef}>
         <div className="dashboard-lead">
           <MetricCard
             title={levels.title}
@@ -85,20 +104,28 @@ export function TelemetryDashboard({
           </MetricCard>
         </div>
 
-        {children ? <div className="dashboard-lead">{children}</div> : null}
+        {children ? (
+          <div
+            className="dashboard-lead"
+            style={plan?.pinCo2 ? { gridColumn: "1 / span 2" } : undefined}
+          >
+            {children}
+          </div>
+        ) : null}
 
-        {cards.map((card) => (
-          <MetricCard
-            key={card.title}
-            title={card.title}
-            status={card.status}
-            statusLabel={card.statusLabel}
-            metrics={card.metrics}
-            dotOnly
-          />
-        ))}
-
-        {tiles}
+        {smalls.map((node, index) =>
+          stretch?.index === index ? (
+            <div
+              key="stretch"
+              className="dashboard-stretch"
+              style={{ gridColumn: `span ${stretch.span}` }}
+            >
+              {node}
+            </div>
+          ) : (
+            node
+          ),
+        )}
       </MetricGrid>
     </>
   );
