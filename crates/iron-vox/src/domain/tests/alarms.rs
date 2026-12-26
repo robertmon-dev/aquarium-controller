@@ -164,6 +164,36 @@ fn a_long_silence_restarts_the_dry_wait_of_every_zone() {
 }
 
 #[test]
+fn a_latched_flood_locks_the_pumps_out_until_released() {
+    let barrel = Subject::new("under_reservoir");
+    let latched = Flood {
+        latched: true,
+        ..DRY
+    };
+    assert_eq!(
+        replay_named(&[
+            (
+                0,
+                flooded(Flood {
+                    latched: true,
+                    ..UNDER_RESERVOIR
+                })
+            ),
+            (30, flooded(latched)),
+            (200, flooded(latched)),
+            (300, Some(CALM)),
+            (400, Some(CALM)),
+        ]),
+        [
+            (0, Notice::LeakDetected, barrel),
+            (0, Notice::FloodLockout, None),
+            (150, Notice::LeakCleared, barrel),
+            (300, Notice::FloodLockoutReleased, None),
+        ]
+    );
+}
+
+#[test]
 fn a_short_temperature_spike_is_ignored() {
     assert_eq!(
         replay(&[

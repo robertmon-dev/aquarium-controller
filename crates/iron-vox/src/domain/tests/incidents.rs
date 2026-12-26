@@ -27,6 +27,10 @@ fn openers_open_an_incident_keyed_by_their_subject() {
         Notice::DebugEntered.effect(None),
         Effect::Open(IncidentKey::plain(IncidentKind::Debug))
     );
+    assert_eq!(
+        Notice::FloodLockout.effect(None),
+        Effect::Open(IncidentKey::plain(IncidentKind::FloodLockout))
+    );
 }
 
 #[test]
@@ -52,6 +56,10 @@ fn clearing_notices_close_and_reminders_attach() {
         Effect::Close(&[IncidentKind::Debug])
     );
     assert_eq!(
+        Notice::FloodLockoutReleased.effect(None),
+        Effect::Close(&[IncidentKind::FloodLockout])
+    );
+    assert_eq!(
         Notice::DebugReminder.effect(Subject::new("120")),
         Effect::Attach(IncidentKind::Debug)
     );
@@ -64,6 +72,7 @@ fn clearing_notices_close_and_reminders_attach() {
 #[test]
 fn severity_follows_the_toast_tones() {
     assert_eq!(IncidentKind::Leak.severity(), Severity::Critical);
+    assert_eq!(IncidentKind::FloodLockout.severity(), Severity::Critical);
     assert_eq!(IncidentKind::FloatTripped.severity(), Severity::Critical);
     assert_eq!(IncidentKind::TelemetryMissing.severity(), Severity::Warning);
     assert_eq!(IncidentKind::StorageFault.severity(), Severity::Warning);
@@ -106,6 +115,7 @@ fn faults_map_back_to_their_notice() {
     assert_eq!(key.kind, IncidentKind::BarrelFault);
     assert_eq!(key.kind.fault_notice(), Some(Notice::BarrelFault));
     assert_eq!(IncidentKind::Leak.fault_notice(), None);
+    assert_eq!(IncidentKind::FloodLockout.fault_notice(), None);
 }
 
 #[test]
@@ -418,6 +428,26 @@ fn a_resumed_leak_without_a_probe_clears_once_the_probes_read_dry() {
 }
 
 #[test]
+fn a_resumed_lockout_stays_quiet_while_latched_and_is_released_once() {
+    let alarms = resumed(
+        &[open(IncidentKey::plain(IncidentKind::FloodLockout))],
+        LIMITS,
+    );
+    let latched = Vitals {
+        flood: Flood {
+            latched: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, latched), (100, CALM), (200, CALM)]);
+    assert_eq!(
+        raised_named(&seen),
+        [(100, Notice::FloodLockoutReleased, None)]
+    );
+}
+
+#[test]
 fn a_resumed_fault_ends_when_gone_and_stays_quiet_while_present() {
     let fault = Fault {
         notice: Notice::FloatTripped,
@@ -572,6 +602,7 @@ fn incident_kind_names_match_their_serialised_form() {
     let kinds = [
         IncidentKind::TelemetryMissing,
         IncidentKind::Leak,
+        IncidentKind::FloodLockout,
         IncidentKind::TemperatureHigh,
         IncidentKind::TemperatureLow,
         IncidentKind::PhLatched,
@@ -594,7 +625,7 @@ fn incident_kind_names_match_their_serialised_form() {
         IncidentKind::Debug,
         IncidentKind::ControllerRestarted,
     ];
-    assert_eq!(kinds.len(), 23);
+    assert_eq!(kinds.len(), 24);
     for kind in kinds {
         assert_eq!(serde_json::to_value(kind).unwrap(), kind.as_str());
     }

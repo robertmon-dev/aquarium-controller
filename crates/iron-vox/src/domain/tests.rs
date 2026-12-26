@@ -285,6 +285,31 @@ fn float_notices_keep_their_wire_names_and_topic() {
 }
 
 #[test]
+fn lockout_notices_keep_their_wire_names_and_topic() {
+    for (notice, wire) in [
+        (Notice::FloodLockout, "flood_lockout"),
+        (Notice::FloodLockoutReleased, "flood_lockout_released"),
+    ] {
+        assert_eq!(serde_json::to_value(notice).unwrap(), wire);
+        assert_eq!(notice.topic(), Topic::Leak);
+        assert!(!notice.waits_to_be_sure());
+    }
+    assert_eq!(Notice::FloodLockout.title(), "pumps locked out");
+    assert_eq!(
+        Notice::FloodLockoutReleased.title(),
+        "pump lockout released"
+    );
+    assert_eq!(
+        Alert::from(Notice::FloodLockout).message(),
+        "Pumps locked out after a flood: check the floor, then release the lockout on the dashboard."
+    );
+    assert_eq!(
+        Alert::from(Notice::FloodLockoutReleased).message(),
+        "The pump lockout after the flood has been released."
+    );
+}
+
+#[test]
 fn a_resumed_outage_is_not_told_again_and_ends_on_steady_telemetry() {
     let start = Instant::now();
     let mut monitor = Monitor::default();

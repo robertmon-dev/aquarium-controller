@@ -153,6 +153,22 @@ fn alerts_raised_in_debug_are_marked_debug() {
 }
 
 #[test]
+fn a_lockout_latched_in_debug_is_still_told() {
+    let mut run = Run::new();
+    run.at(Duration::ZERO, &vitals(true, vec![]), LIMITS);
+    let latched = Vitals {
+        flood: Flood {
+            latched: true,
+            ..Flood::default()
+        },
+        ..vitals(true, vec![])
+    };
+    let lockout = run.at(Duration::from_secs(10), &latched, LIMITS);
+    assert_eq!(notices(&lockout), [Notice::FloodLockout]);
+    assert!(lockout[0].debug);
+}
+
+#[test]
 fn a_fault_told_before_debug_does_not_recover_while_in_debug() {
     let mut run = Run::new();
     let faulty = vitals(false, vec![heater_fault()]);

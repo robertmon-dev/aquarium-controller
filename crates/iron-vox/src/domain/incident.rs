@@ -9,6 +9,7 @@ use super::{Alert, Boot, Fault, Notice, Subject};
 pub enum IncidentKind {
     TelemetryMissing,
     Leak,
+    FloodLockout,
     TemperatureHigh,
     TemperatureLow,
     PhLatched,
@@ -55,6 +56,7 @@ impl IncidentKind {
         match self {
             Self::TelemetryMissing => "telemetry_missing",
             Self::Leak => "leak",
+            Self::FloodLockout => "flood_lockout",
             Self::TemperatureHigh => "temperature_high",
             Self::TemperatureLow => "temperature_low",
             Self::PhLatched => "ph_latched",
@@ -83,6 +85,7 @@ impl IncidentKind {
         match notice {
             Notice::TelemetryMissing => Some(Self::TelemetryMissing),
             Notice::LeakDetected => Some(Self::Leak),
+            Notice::FloodLockout => Some(Self::FloodLockout),
             Notice::TemperatureHigh => Some(Self::TemperatureHigh),
             Notice::TemperatureLow => Some(Self::TemperatureLow),
             Notice::PhLatched => Some(Self::PhLatched),
@@ -105,6 +108,7 @@ impl IncidentKind {
             Notice::DebugEntered => Some(Self::Debug),
             Notice::TelemetryRestored
             | Notice::LeakCleared
+            | Notice::FloodLockoutReleased
             | Notice::TemperatureNormal
             | Notice::HeaterRecovered
             | Notice::DebugLeft
@@ -133,6 +137,7 @@ impl IncidentKind {
             Self::TemperatureProbeLost => Some(Notice::TemperatureProbeLost),
             Self::TelemetryMissing
             | Self::Leak
+            | Self::FloodLockout
             | Self::TemperatureHigh
             | Self::TemperatureLow
             | Self::PhLatched
@@ -144,6 +149,7 @@ impl IncidentKind {
     pub fn severity(self) -> Severity {
         match self {
             Self::Leak
+            | Self::FloodLockout
             | Self::HeaterProbeDivergence
             | Self::HeaterOverTemperature
             | Self::HeaterOutputFault
@@ -217,6 +223,7 @@ impl Notice {
             Self::TemperatureNormal => {
                 Effect::Close(&[IncidentKind::TemperatureHigh, IncidentKind::TemperatureLow])
             }
+            Self::FloodLockoutReleased => Effect::Close(&[IncidentKind::FloodLockout]),
             Self::DebugLeft => Effect::Close(&[IncidentKind::Debug]),
             Self::DebugReminder => Effect::Attach(IncidentKind::Debug),
             Self::HeaterRecovered => Effect::None,
@@ -226,6 +233,7 @@ impl Notice {
             }),
             Self::TelemetryMissing
             | Self::LeakDetected
+            | Self::FloodLockout
             | Self::TemperatureHigh
             | Self::TemperatureLow
             | Self::PhLatched

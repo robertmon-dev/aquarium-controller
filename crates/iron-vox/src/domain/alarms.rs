@@ -26,6 +26,7 @@ pub struct AlarmLimits {
 pub struct Alarms {
     sample: Option<(u64, Instant)>,
     floor: Floor,
+    lockout: bool,
     temperature: Temperature,
     ph_latched: bool,
     faults: Faults,
@@ -38,6 +39,7 @@ impl Alarms {
             let kind = incident.key.kind;
             match kind {
                 IncidentKind::Leak => self.floor.resume(incident.key.subject),
+                IncidentKind::FloodLockout => self.lockout = true,
                 IncidentKind::TemperatureHigh | IncidentKind::TemperatureLow => {
                     self.temperature.resume(kind, incident.peak);
                 }
@@ -101,6 +103,13 @@ impl Alarms {
                 .into_iter()
                 .map(Occurrence::from),
         );
+        if vitals.flood.latched && !self.lockout {
+            occurrences.push(Alert::from(Notice::FloodLockout).into());
+        }
+        if !vitals.flood.latched && self.lockout {
+            occurrences.push(Alert::from(Notice::FloodLockoutReleased).into());
+        }
+        self.lockout = vitals.flood.latched;
         occurrences.extend(self.temperature.observe(vitals, now, limits));
         if vitals.ph_latched && !self.ph_latched {
             occurrences.push(Alert::from(Notice::PhLatched).into());
