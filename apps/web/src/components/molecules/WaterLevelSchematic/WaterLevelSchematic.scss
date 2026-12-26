@@ -78,6 +78,19 @@
     &--wet { fill: $primary; }
     &--dry { fill: $tn-grey-muted; }
     &--faulty { fill: $danger; }
+    &--float-ok { fill: $success; }
+    &--float-tripped { fill: $danger; }
+  }
+
+  &__float {
+    &--ok { fill: $success; }
+    &--tripped { fill: $danger; }
+    &--unknown {
+      fill: none;
+      stroke: $text-muted;
+      stroke-width: 1.5;
+      stroke-dasharray: 2 2;
+    }
   }
 
   &__marker {
@@ -138,5 +151,15 @@
     &--wet { background: $primary; }
     &--dry { border: 2px solid $tn-grey-muted; }
     &--faulty { background: $danger; }
+
+    &--float-ok,
+    &--float-tripped {
+      width: 12px;
+      height: 8px;
+      border-radius: 2px;
+    }
+
+    &--float-ok { background: $success; }
+    &--float-tripped { background: $danger; }
   }
 }

@@ -1,6 +1,7 @@
 import type { Translate } from "@aquarium/i18n";
 import type {
   SchematicChamber,
+  SchematicFloat,
   SchematicSensor,
   WaterLevelSchematicData,
 } from "@aquarium/view-model";
@@ -10,6 +11,7 @@ import {
   BAFFLES,
   CAPTIONS,
   CHAMBER_BOXES,
+  FLOAT_Y,
   LABEL_OFFSET,
   MARKER_OFFSET,
   PIPES,
@@ -32,6 +34,46 @@ function SensorMarker({ sensor, x }: { sensor: SchematicSensor; x: number }) {
         </text>
       ) : null}
     </g>
+  );
+}
+
+function FloatMarker({ float, x }: { float: SchematicFloat; x: number }) {
+  return (
+    <rect
+      className={bem("water-schematic__float", [float.state])}
+      x={x - 6}
+      y={FLOAT_Y[float.role] - 4}
+      width={12}
+      height={8}
+      rx={2}
+    />
+  );
+}
+
+function PointLabel({
+  x,
+  y,
+  label,
+  stateLabel,
+  tone,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  stateLabel: string | null;
+  tone: string;
+}) {
+  return (
+    <>
+      <text className="water-schematic__label" x={x} y={y - 2}>
+        {label}
+      </text>
+      {stateLabel ? (
+        <text className={bem("water-schematic__state", [tone])} x={x} y={y + 11}>
+          {stateLabel}
+        </text>
+      ) : null}
+    </>
   );
 }
 
@@ -79,21 +121,28 @@ function Chamber({ chamber, hatch }: { chamber: SchematicChamber; hatch: string 
         return (
           <g key={sensor.role}>
             <SensorMarker sensor={sensor} x={markerX} />
-            <text className="water-schematic__label" x={labelX} y={y - 2}>
-              {sensor.label}
-            </text>
-            {sensor.stateLabel ? (
-              <text
-                className={bem("water-schematic__state", [sensor.state])}
-                x={labelX}
-                y={y + 11}
-              >
-                {sensor.stateLabel}
-              </text>
-            ) : null}
+            <PointLabel
+              x={labelX}
+              y={y}
+              label={sensor.label}
+              stateLabel={sensor.stateLabel}
+              tone={sensor.state}
+            />
           </g>
         );
       })}
+      {chamber.floats.map((float) => (
+        <g key={float.role}>
+          <FloatMarker float={float} x={markerX} />
+          <PointLabel
+            x={labelX}
+            y={FLOAT_Y[float.role]}
+            label={float.label}
+            stateLabel={float.stateLabel}
+            tone={`float-${float.state}`}
+          />
+        </g>
+      ))}
     </g>
   );
 }
@@ -108,6 +157,7 @@ export function WaterLevelSchematic({
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const hatch = `water-hatch-${id}`;
   const arrow = `water-arrow-${id}`;
+  const hasFloats = Object.values(data.chambers).some((chamber) => chamber.floats.length > 0);
 
   return (
     <div className={bem("water-schematic", data.available ? [] : ["unavailable"])}>
@@ -190,6 +240,19 @@ export function WaterLevelSchematic({
             {t(`water.schematic.${state}`)}
           </li>
         ))}
+        {hasFloats
+          ? (["floatOk", "floatTripped"] as const).map((item) => (
+              <li key={item} className="water-schematic__legend-item">
+                <span
+                  className={bem("water-schematic__swatch", [
+                    item === "floatOk" ? "float-ok" : "float-tripped",
+                  ])}
+                  aria-hidden="true"
+                />
+                {t(`water.schematic.${item}`)}
+              </li>
+            ))
+          : null}
       </ul>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { WaterLevelMetricsDto } from "@aquarium/api-client";
+import type { FloatsMetricsDto, WaterLevelMetricsDto } from "@aquarium/api-client";
 import { translator } from "@aquarium/i18n";
 import { waterLevelSchematic } from "@aquarium/view-model";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -19,6 +19,16 @@ const levels: WaterLevelMetricsDto = {
   reservoir_ready: { wet: true, faulty: false },
   reservoir_full: { wet: false, faulty: false },
   sensors_healthy: true,
+};
+
+const floats: FloatsMetricsDto = {
+  available: true,
+  sump_min: "ok",
+  sump_max: "tripped",
+  reservoir_min: "ok",
+  reservoir_max: "ok",
+  power_suspect: false,
+  suspect_sensors: [],
 };
 
 describe("WaterLevelSchematic", () => {
@@ -60,5 +70,47 @@ describe("WaterLevelSchematic", () => {
 
     const legend = screen.getByRole("list", { name: "sensor states" });
     expect(legend.textContent).toBe("wetdryfaulty");
+  });
+
+  it("lists the float markers in the legend when floats are drawn", () => {
+    render(<WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />);
+
+    const legend = screen.getByRole("list", { name: "sensor states" });
+    expect(legend.textContent).toBe("wetdryfaultyfloat okfloat tripped");
+  });
+
+  it("draws the floats with their state", () => {
+    const { container } = render(
+      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />,
+    );
+
+    expect(container.querySelectorAll(".water-schematic__float")).toHaveLength(4);
+    expect(screen.getAllByText("float min", { selector: "text" })).toHaveLength(2);
+    expect(screen.getAllByText("ok", { selector: "text" })).toHaveLength(3);
+    expect(screen.getByText("tripped", { selector: "text" })).toBeTruthy();
+    expect(container.querySelectorAll(".water-schematic__float--tripped")).toHaveLength(1);
+  });
+
+  it("raises the water to a tripped maximum float", () => {
+    const { container } = render(
+      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, t)} labels={t} />,
+    );
+
+    const water = [...container.querySelectorAll(".water-schematic__water")].find(
+      (rect) => rect.getAttribute("x") === "331",
+    );
+    expect(water?.getAttribute("y")).toBe("138");
+  });
+
+  it("dims the floats without readings", () => {
+    const { container } = render(
+      <WaterLevelSchematic
+        data={waterLevelSchematic(levels, { ...floats, available: false }, t)}
+        labels={t}
+      />,
+    );
+
+    expect(container.querySelectorAll(".water-schematic__float--unknown")).toHaveLength(4);
+    expect(screen.queryByText("ok", { selector: "text" })).toBeNull();
   });
 });
