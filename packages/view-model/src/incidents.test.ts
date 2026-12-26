@@ -58,6 +58,28 @@ describe("incidents", () => {
     expect(
       incidentTitle(incident({ kind: "temperature_probe_lost" }), t),
     ).toBe("Brak odczytu sond temperatury");
+  });
+
+  it("names the flood probe in a leak and the pump lockout", () => {
+    const en = translator("en");
+    expect(
+      incidentTitle(incident({ kind: "leak", subject: "under_reservoir" }), en),
+    ).toBe("Leak · under the barrel");
+    expect(
+      incidentTitle(incident({ kind: "leak", subject: "under_sump" }), en),
+    ).toBe("Leak · under the sump");
+    expect(
+      incidentTitle(incident({ kind: "leak", subject: "under_reservoir" }), t),
+    ).toBe("Wyciek · pod beczką");
+    expect(
+      incidentTitle(incident({ kind: "leak", subject: "under_sump" }), t),
+    ).toBe("Wyciek · pod sumpem");
+    expect(incidentTitle(incident({ kind: "flood_lockout" }), en)).toBe(
+      "Pump lockout",
+    );
+    expect(incidentTitle(incident({ kind: "flood_lockout" }), t)).toBe(
+      "Blokada pomp",
+    );
     expect(
       incidentTitle(
         incident({
@@ -203,6 +225,7 @@ describe("incidents", () => {
     expect(diagnosticsTarget("debug")).toBe("debug");
     expect(diagnosticsTarget("controller_restarted")).toBe("dashboard");
     expect(diagnosticsTarget("leak")).toBe("dashboard");
+    expect(diagnosticsTarget("flood_lockout")).toBe("dashboard");
     expect(diagnosticsTarget("ph_latched")).toBe("dashboard");
   });
 });
