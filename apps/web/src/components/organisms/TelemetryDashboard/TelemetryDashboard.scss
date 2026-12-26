@@ -1,5 +1,6 @@
 .metric-grid:has(> .dashboard-lead) {
   container-type: inline-size;
+  grid-auto-flow: row dense;
 }
 
 .dashboard-lead {
@@ -9,6 +10,11 @@
   > * {
     height: 100%;
   }
+}
+
+.dashboard-lead--water > * {
+  display: flex;
+  flex-direction: column;
 }
 
 @container (max-width: 535px) {

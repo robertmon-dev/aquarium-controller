@@ -12,7 +12,7 @@ import {
   systemCard,
   tdsCard,
   temperatureCard,
-  waterLevelCard,
+  waterLevelSchematic,
   watchdogCard,
 } from "@aquarium/view-model";
 import { Alert } from "@/components/atoms";
@@ -20,10 +20,12 @@ import {
   MetricCard,
   MetricGrid,
   StatusLegend,
-  WaterLevelGrid,
+  WaterLevelSchematic,
 } from "@/components/molecules";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { planDashboardGrid } from "./grid-plan";
 import { HeroCard } from "./HeroCard";
+import { useGridColumns } from "./use-grid-columns";
 import "./TelemetryDashboard.scss";
 
 export function TelemetryDashboard({
@@ -36,7 +38,8 @@ export function TelemetryDashboard({
   children?: ReactNode;
 }) {
   const t = useT();
-  const levels = waterLevelCard(snapshot.water_level, t);
+  const [gridRef, columns] = useGridColumns<HTMLDivElement>();
+  const levels = waterLevelSchematic(snapshot.water_level, snapshot.floats, snapshot.flood, t);
   const alarm = floodMessage(snapshot, t);
   const storage = storageNotice(snapshot, t);
   const cards = [
@@ -50,6 +53,21 @@ export function TelemetryDashboard({
     systemCard(snapshot, t),
     watchdogCard(snapshot, t),
   ].filter((card) => card !== null);
+  const smalls: ReactNode[] = cards.map((card) => (
+    <MetricCard
+      key={card.title}
+      title={card.title}
+      status={card.status}
+      statusLabel={card.statusLabel}
+      metrics={card.metrics}
+      dotOnly
+    />
+  ));
+  if (tiles) smalls.push(<Fragment key="tiles">{tiles}</Fragment>);
+  const plan =
+    columns === null
+      ? null
+      : planDashboardGrid({ columns, smallCount: smalls.length, hasCo2: Boolean(children) });
 
   return (
     <>
@@ -74,30 +92,27 @@ export function TelemetryDashboard({
 
       <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
-      <MetricGrid>
-        {children ? <div className="dashboard-lead">{children}</div> : null}
-
-        <MetricCard
-          title={levels.title}
-          status={levels.status}
-          statusLabel={levels.statusLabel}
-          dotOnly
-        >
-          <WaterLevelGrid chips={levels.chips} />
-        </MetricCard>
-
-        {cards.map((card) => (
+      <MetricGrid ref={gridRef}>
+        <div className="dashboard-lead dashboard-lead--water">
           <MetricCard
-            key={card.title}
-            title={card.title}
-            status={card.status}
-            statusLabel={card.statusLabel}
-            metrics={card.metrics}
-            dotOnly
-          />
-        ))}
+            title={levels.title}
+            status={levels.status}
+            statusLabel={levels.statusLabel}
+          >
+            <WaterLevelSchematic data={levels} labels={t} />
+          </MetricCard>
+        </div>
 
-        {tiles}
+        {children ? (
+          <div
+            className="dashboard-lead"
+            style={plan?.pinCo2 ? { gridColumn: "1 / span 2" } : undefined}
+          >
+            {children}
+          </div>
+        ) : null}
+
+        {smalls}
       </MetricGrid>
     </>
   );
