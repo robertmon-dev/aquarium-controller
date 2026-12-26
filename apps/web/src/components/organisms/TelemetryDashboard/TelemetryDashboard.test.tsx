@@ -98,7 +98,7 @@ function renderDashboard(dto: TankTelemetryDto) {
 }
 
 describe("TelemetryDashboard", () => {
-  it("puts the co2 controls first in the status tile grid", async () => {
+  it("puts the water level schematic first and the co2 controls next to it", async () => {
     const { container } = render(
       <LocaleProvider adapter={memoryAdapter({ stored: "en", system: "en" })}>
         <TelemetryDashboard snapshot={snapshot()}>
@@ -108,8 +108,24 @@ describe("TelemetryDashboard", () => {
     );
 
     const panel = await screen.findByText("co2 panel");
-    const tiles = container.querySelector(".metric-grid")!;
-    expect(tiles.firstElementChild?.contains(panel)).toBe(true);
+    const [water, co2] = Array.from(
+      container.querySelector(".metric-grid")?.children ?? [],
+    );
+    expect(water?.classList.contains("dashboard-lead")).toBe(true);
+    expect(water?.textContent).toContain("water level");
+    expect(co2?.classList.contains("dashboard-lead")).toBe(true);
+    expect(co2?.contains(panel)).toBe(true);
+  });
+
+  it("names every water level sensor state on the schematic", async () => {
+    const dto = snapshot();
+    dto.water_level.sump_biological = { wet: true, faulty: true };
+    renderDashboard(dto);
+
+    expect(await screen.findByText("1 sensor faulty")).toBeTruthy();
+    expect(screen.getAllByText("wet", { selector: "text" })).toHaveLength(5);
+    expect(screen.getAllByText("dry", { selector: "text" })).toHaveLength(2);
+    expect(screen.getByText("faulty", { selector: "text" })).toBeTruthy();
   });
 
   it("shows the tank temperature as the hero value", async () => {
@@ -142,7 +158,9 @@ describe("TelemetryDashboard", () => {
     ];
     renderDashboard(dto);
 
-    expect(await screen.findByText(/pump overrides, future_record/)).toBeTruthy();
+    expect(
+      await screen.findByText(/pump overrides, future_record/),
+    ).toBeTruthy();
     expect(screen.getByText(/Check the return pump and UV modes/)).toBeTruthy();
   });
 
@@ -180,7 +198,9 @@ describe("TelemetryDashboard", () => {
 
   it("shows the flood probes card when the controller reports them", async () => {
     renderDashboard(
-      snapshot({ flood: { probes: { reservoir: false, sump: true }, latched: true } }),
+      snapshot({
+        flood: { probes: { reservoir: false, sump: true }, latched: true },
+      }),
     );
 
     expect(await screen.findByText("flooded: under sump")).toBeTruthy();
@@ -191,7 +211,12 @@ describe("TelemetryDashboard", () => {
     dto.system_health.watchdog = {
       state: "stalled",
       loops: [
-        { name: "pumps", silent_ms: 3000, max_silent_ms: 3000, budget_ms: 2000 },
+        {
+          name: "pumps",
+          silent_ms: 3000,
+          max_silent_ms: 3000,
+          budget_ms: 2000,
+        },
       ],
     };
     renderDashboard(dto);
@@ -202,14 +227,20 @@ describe("TelemetryDashboard", () => {
 
   it("shows tile statuses as dots with the label in a tooltip and a legend next to the temperature", async () => {
     const { container } = renderDashboard(
-      snapshot({ flood: { probes: { reservoir: true, sump: false }, latched: true } }),
+      snapshot({
+        flood: { probes: { reservoir: true, sump: false }, latched: true },
+      }),
     );
 
     const label = await screen.findByText("flooded: under barrel");
     const dot = label.closest(".status--dot-only");
     expect(dot?.getAttribute("data-tooltip")).toBe("flooded: under barrel");
     expect(dot?.getAttribute("tabindex")).toBe("0");
-    expect(container.querySelector(".metric-grid .status-label")).toBeNull();
+    expect(
+      container.querySelector(
+        ".metric-grid > :not(.dashboard-lead) .status-label",
+      ),
+    ).toBeNull();
 
     const legend = screen.getByRole("list", { name: "status legend" });
     expect(legend.textContent).toBe("workingneeds attentionoff or no data");

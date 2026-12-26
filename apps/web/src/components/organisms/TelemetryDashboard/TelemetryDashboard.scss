@@ -1,5 +1,6 @@
 .metric-grid:has(> .dashboard-lead) {
   container-type: inline-size;
+  grid-auto-flow: row dense;
 }
 
 .dashboard-lead {

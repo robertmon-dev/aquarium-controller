@@ -40,9 +40,18 @@ export const BAFFLES = [
 ];
 
 export const PIPES = {
-  overflow: { d: "M100 44 H112 V105 H170 V116", label: { x: 116, y: 80, anchor: "start" } },
-  returnPump: { d: "M400 116 V10 H60 V28", label: { x: 250, y: 22, anchor: "middle" } },
-  topOff: { d: "M520 56 V36 H415 V116", label: { x: 467, y: 32, anchor: "middle" } },
+  overflow: {
+    d: "M100 44 H112 V105 H170 V116",
+    label: { x: 116, y: 80, anchor: "start" },
+  },
+  returnPump: {
+    d: "M400 116 V10 H60 V28",
+    label: { x: 250, y: 22, anchor: "middle" },
+  },
+  topOff: {
+    d: "M520 56 V36 H415 V116",
+    label: { x: 467, y: 30, anchor: "middle" },
+  },
 } as const;
 
 export const CAPTIONS = {

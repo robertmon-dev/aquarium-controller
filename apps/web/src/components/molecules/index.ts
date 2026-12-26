@@ -4,5 +4,5 @@ export { MetricGrid } from "./MetricGrid/MetricGrid";
 export { MetricList } from "./MetricList/MetricList";
 export { ScreenMessage } from "./ScreenMessage/ScreenMessage";
 export { StatusLegend } from "./StatusLegend/StatusLegend";
-export { WaterLevelGrid } from "./WaterLevelGrid/WaterLevelGrid";
+export { WaterLevelSchematic } from "./WaterLevelSchematic/WaterLevelSchematic";
 export { Modal } from "./Modal/Modal";

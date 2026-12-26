@@ -12,7 +12,7 @@ import {
   systemCard,
   tdsCard,
   temperatureCard,
-  waterLevelCard,
+  waterLevelSchematic,
   watchdogCard,
 } from "@aquarium/view-model";
 import { Alert } from "@/components/atoms";
@@ -20,7 +20,7 @@ import {
   MetricCard,
   MetricGrid,
   StatusLegend,
-  WaterLevelGrid,
+  WaterLevelSchematic,
 } from "@/components/molecules";
 import type { ReactNode } from "react";
 import { HeroCard } from "./HeroCard";
@@ -36,7 +36,7 @@ export function TelemetryDashboard({
   children?: ReactNode;
 }) {
   const t = useT();
-  const levels = waterLevelCard(snapshot.water_level, t);
+  const levels = waterLevelSchematic(snapshot.water_level, t);
   const alarm = floodMessage(snapshot, t);
   const storage = storageNotice(snapshot, t);
   const cards = [
@@ -75,16 +75,17 @@ export function TelemetryDashboard({
       <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
       <MetricGrid>
-        {children ? <div className="dashboard-lead">{children}</div> : null}
+        <div className="dashboard-lead">
+          <MetricCard
+            title={levels.title}
+            status={levels.status}
+            statusLabel={levels.statusLabel}
+          >
+            <WaterLevelSchematic data={levels} labels={t} />
+          </MetricCard>
+        </div>
 
-        <MetricCard
-          title={levels.title}
-          status={levels.status}
-          statusLabel={levels.statusLabel}
-          dotOnly
-        >
-          <WaterLevelGrid chips={levels.chips} />
-        </MetricCard>
+        {children ? <div className="dashboard-lead">{children}</div> : null}
 
         {cards.map((card) => (
           <MetricCard
