@@ -428,6 +428,20 @@ fn a_resumed_leak_without_a_probe_clears_once_the_probes_read_dry() {
 }
 
 #[test]
+fn a_resumed_leak_with_an_unknown_subject_is_unlocated() {
+    let alarms = resumed(&[open(key(IncidentKind::Leak, "something"))], LIMITS);
+    let wet = Vitals {
+        flood: Flood {
+            unlocated: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
+    assert_eq!(raised_named(&seen), [(150, Notice::LeakCleared, None)]);
+}
+
+#[test]
 fn a_resumed_lockout_stays_quiet_while_latched_and_is_released_once() {
     let alarms = resumed(
         &[open(IncidentKey::plain(IncidentKind::FloodLockout))],

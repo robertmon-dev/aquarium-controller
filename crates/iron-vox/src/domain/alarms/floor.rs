@@ -53,13 +53,9 @@ impl Floor {
     }
 
     pub(super) fn lapse(&mut self) {
-        for zone in [
-            &mut self.under_reservoir,
-            &mut self.under_sump,
-            &mut self.unlocated,
-        ] {
-            zone.dry_since = None;
-        }
+        self.under_reservoir.dry_since = None;
+        self.under_sump.dry_since = None;
+        self.unlocated.dry_since = None;
     }
 
     pub(super) fn observe(

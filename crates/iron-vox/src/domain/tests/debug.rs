@@ -152,20 +152,72 @@ fn alerts_raised_in_debug_are_marked_debug() {
     assert!(leak[0].debug);
 }
 
-#[test]
-fn a_lockout_latched_in_debug_is_still_told() {
-    let mut run = Run::new();
-    run.at(Duration::ZERO, &vitals(true, vec![]), LIMITS);
-    let latched = Vitals {
+fn latched(debug: bool, latched: bool) -> Vitals {
+    Vitals {
         flood: Flood {
-            latched: true,
+            latched,
             ..Flood::default()
         },
-        ..vitals(true, vec![])
+        ..vitals(debug, vec![])
+    }
+}
+
+fn lockout_notices(alerts: &[Alert]) -> Vec<Notice> {
+    notices(alerts)
+        .into_iter()
+        .filter(|notice| matches!(notice, Notice::FloodLockout | Notice::FloodLockoutReleased))
+        .collect()
+}
+
+#[test]
+fn debug_hides_the_lockout_without_releasing_it() {
+    let mut run = Run::new();
+    let told = run.at(Duration::ZERO, &latched(false, true), LIMITS);
+    assert_eq!(lockout_notices(&told), [Notice::FloodLockout]);
+    let in_debug = run.every_10s(
+        Duration::from_secs(10),
+        Duration::from_secs(100),
+        &latched(true, false),
+    );
+    assert_eq!(lockout_notices(&in_debug), []);
+    let back = run.every_10s(
+        Duration::from_secs(100),
+        Duration::from_secs(150),
+        &latched(false, true),
+    );
+    assert_eq!(lockout_notices(&back), []);
+    let released = run.every_10s(
+        Duration::from_secs(150),
+        Duration::from_secs(200),
+        &latched(false, false),
+    );
+    assert_eq!(lockout_notices(&released), [Notice::FloodLockoutReleased]);
+}
+
+#[test]
+fn a_resumed_lockout_stays_quiet_in_debug() {
+    let start = Instant::now();
+    let mut alarms = Alarms::default();
+    alarms.resume(
+        &[OpenIncident {
+            key: IncidentKey::plain(IncidentKind::FloodLockout),
+            elapsed: Duration::from_secs(600),
+            peak: None,
+        }],
+        start,
+        LIMITS,
+    );
+    let mut run = Run {
+        alarms,
+        start,
+        sample: 0,
     };
-    let lockout = run.at(Duration::from_secs(10), &latched, LIMITS);
-    assert_eq!(notices(&lockout), [Notice::FloodLockout]);
-    assert!(lockout[0].debug);
+    let in_debug = run.every_10s(
+        Duration::ZERO,
+        Duration::from_secs(100),
+        &latched(true, false),
+    );
+    assert_eq!(lockout_notices(&in_debug), []);
 }
 
 #[test]

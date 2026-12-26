@@ -103,13 +103,15 @@ impl Alarms {
                 .into_iter()
                 .map(Occurrence::from),
         );
-        if vitals.flood.latched && !self.lockout {
-            occurrences.push(Alert::from(Notice::FloodLockout).into());
+        if !vitals.debug {
+            if vitals.flood.latched && !self.lockout {
+                occurrences.push(Alert::from(Notice::FloodLockout).into());
+            }
+            if !vitals.flood.latched && self.lockout {
+                occurrences.push(Alert::from(Notice::FloodLockoutReleased).into());
+            }
+            self.lockout = vitals.flood.latched;
         }
-        if !vitals.flood.latched && self.lockout {
-            occurrences.push(Alert::from(Notice::FloodLockoutReleased).into());
-        }
-        self.lockout = vitals.flood.latched;
         occurrences.extend(self.temperature.observe(vitals, now, limits));
         if vitals.ph_latched && !self.ph_latched {
             occurrences.push(Alert::from(Notice::PhLatched).into());
