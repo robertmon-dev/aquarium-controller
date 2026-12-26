@@ -90,6 +90,26 @@
     &--faulty { fill: $danger; }
     &--float-ok { fill: $success; }
     &--float-tripped { fill: $danger; }
+    &--probe-dry { fill: $success; }
+    &--probe-flooded { fill: $danger; }
+  }
+
+  &__floor {
+    fill: none;
+    stroke: $text-muted;
+    stroke-width: 1.5;
+    stroke-opacity: 0.6;
+  }
+
+  &__probe {
+    &--dry { fill: $success; }
+    &--flooded { fill: $danger; }
+    &--unknown {
+      fill: none;
+      stroke: $text-muted;
+      stroke-width: 1.5;
+      stroke-dasharray: 2 2;
+    }
   }
 
   &__float {
@@ -171,5 +191,16 @@
 
     &--float-ok { background: $success; }
     &--float-tripped { background: $danger; }
+
+    &--probe-dry,
+    &--probe-flooded {
+      width: 8px;
+      height: 8px;
+      border-radius: 0;
+      transform: rotate(45deg);
+    }
+
+    &--probe-dry { background: $success; }
+    &--probe-flooded { background: $danger; }
   }
 }

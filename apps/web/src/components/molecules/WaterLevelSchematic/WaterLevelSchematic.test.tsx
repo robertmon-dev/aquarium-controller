@@ -1,4 +1,4 @@
-import type { FloatsMetricsDto, WaterLevelMetricsDto } from "@aquarium/api-client";
+import type { FloatsMetricsDto, FloodStatus, WaterLevelMetricsDto } from "@aquarium/api-client";
 import { translator } from "@aquarium/i18n";
 import { waterLevelSchematic } from "@aquarium/view-model";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -30,6 +30,8 @@ const floats: FloatsMetricsDto = {
   power_suspect: false,
   suspect_sensors: [],
 };
+
+const flood: FloodStatus = { probes: { reservoir: true, sump: false }, latched: true };
 
 describe("WaterLevelSchematic", () => {
   it("labels every sensor with its state", () => {
@@ -112,5 +114,60 @@ describe("WaterLevelSchematic", () => {
 
     expect(container.querySelectorAll(".water-schematic__float--unknown")).toHaveLength(4);
     expect(screen.queryByText("up", { selector: "text" })).toBeNull();
+  });
+
+  it("draws the flood probes on the floor with their state", () => {
+    const { container } = render(
+      <WaterLevelSchematic
+        data={waterLevelSchematic(levels, undefined, flood, t)}
+        labels={t}
+      />,
+    );
+
+    expect(container.querySelector(".water-schematic__floor")).not.toBeNull();
+    expect(container.querySelectorAll(".water-schematic__probe")).toHaveLength(2);
+    expect(container.querySelectorAll(".water-schematic__probe--flooded")).toHaveLength(1);
+    expect(screen.getAllByText("flood probe", { selector: "text" })).toHaveLength(2);
+  });
+
+  it("dims the flood probes without a reading", () => {
+    const { container } = render(
+      <WaterLevelSchematic
+        data={waterLevelSchematic(levels, undefined, { probes: null, latched: false }, t)}
+        labels={t}
+      />,
+    );
+
+    expect(container.querySelectorAll(".water-schematic__probe--unknown")).toHaveLength(2);
+  });
+
+  it("draws no floor or probes without flood data", () => {
+    const { container } = render(
+      <WaterLevelSchematic data={waterLevelSchematic(levels, undefined, undefined, t)} labels={t} />,
+    );
+
+    expect(container.querySelector(".water-schematic__floor")).toBeNull();
+    expect(container.querySelectorAll(".water-schematic__probe")).toHaveLength(0);
+  });
+
+  it("lists the flood probes in the legend when they are drawn", () => {
+    render(
+      <WaterLevelSchematic
+        data={waterLevelSchematic(levels, undefined, flood, t)}
+        labels={t}
+      />,
+    );
+
+    const legend = screen.getByRole("list", { name: "sensor states" });
+    expect(legend.textContent).toBe("wetdryfaultyprobe dryprobe flooded");
+  });
+
+  it("puts the probes after the floats in the legend", () => {
+    render(
+      <WaterLevelSchematic data={waterLevelSchematic(levels, floats, flood, t)} labels={t} />,
+    );
+
+    const legend = screen.getByRole("list", { name: "sensor states" });
+    expect(legend.textContent).toBe("wetdryfaultyfloat normalfloat alarmprobe dryprobe flooded");
   });
 });

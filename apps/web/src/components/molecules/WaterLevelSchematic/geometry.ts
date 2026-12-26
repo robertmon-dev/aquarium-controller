@@ -1,7 +1,7 @@
 import type { WaterLevelRole } from "@aquarium/api-client";
-import type { ChamberId, FloatRole, LevelPoint } from "@aquarium/view-model";
+import type { ChamberId, FloatRole, LevelPoint, ProbeZone } from "@aquarium/view-model";
 
-export const VIEW_BOX = "0 0 576 320";
+export const VIEW_BOX = "0 0 576 352";
 
 export interface ChamberBox {
   x: number;
@@ -65,9 +65,15 @@ export const PIPES = {
 
 export const CAPTIONS = {
   tank: { x: 55, y: 267 },
-  sump: { x: 280, y: 307 },
-  reservoir: { x: 513, y: 307 },
+  sump: { x: 280, y: 343 },
+  reservoir: { x: 513, y: 343 },
 } as const;
+
+export const FLOOR = { d: "M120 298 H572", y: 298 };
+
+export const PROBE_X: Record<ProbeZone, number> = { sump: 280, reservoir: 513 };
+export const PROBE_LABEL_Y = 314;
+export const PROBE_STATE_Y = 326;
 
 export const MARKER_OFFSET = 12;
 export const LABEL_OFFSET = 22;

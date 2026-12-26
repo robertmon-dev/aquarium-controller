@@ -2,6 +2,7 @@ import type { Translate } from "@aquarium/i18n";
 import type {
   SchematicChamber,
   SchematicFloat,
+  SchematicProbe,
   SchematicSensor,
   WaterLevelSchematicData,
 } from "@aquarium/view-model";
@@ -12,10 +13,14 @@ import {
   CAPTIONS,
   CHAMBER_BOXES,
   FLOAT_Y,
+  FLOOR,
   LABEL_OFFSET,
   MARKER_OFFSET,
   PIPES,
   POINT_Y,
+  PROBE_LABEL_Y,
+  PROBE_STATE_Y,
+  PROBE_X,
   SENSOR_Y,
   VIEW_BOX,
   WALLS,
@@ -47,6 +52,32 @@ function FloatMarker({ float, x }: { float: SchematicFloat; x: number }) {
       height={8}
       rx={2}
     />
+  );
+}
+
+function FloodProbe({ probe }: { probe: SchematicProbe }) {
+  const x = PROBE_X[probe.zone];
+  const y = FLOOR.y;
+  return (
+    <g>
+      <polygon
+        className={bem("water-schematic__probe", [probe.state])}
+        points={`${x},${y - 6} ${x + 6},${y} ${x},${y + 6} ${x - 6},${y}`}
+      />
+      <text className="water-schematic__label" x={x} y={PROBE_LABEL_Y} textAnchor="middle">
+        {probe.label}
+      </text>
+      {probe.stateLabel ? (
+        <text
+          className={bem("water-schematic__state", [`probe-${probe.state}`])}
+          x={x}
+          y={PROBE_STATE_Y}
+          textAnchor="middle"
+        >
+          {probe.stateLabel}
+        </text>
+      ) : null}
+    </g>
   );
 }
 
@@ -158,6 +189,7 @@ export function WaterLevelSchematic({
   const hatch = `water-hatch-${id}`;
   const arrow = `water-arrow-${id}`;
   const hasFloats = Object.values(data.chambers).some((chamber) => chamber.floats.length > 0);
+  const hasProbes = data.probes.length > 0;
 
   return (
     <div className={bem("water-schematic", data.available ? [] : ["unavailable"])}>
@@ -221,6 +253,15 @@ export function WaterLevelSchematic({
             />
           ))}
 
+          {hasProbes ? (
+            <>
+              <path className="water-schematic__floor" d={FLOOR.d} />
+              {data.probes.map((probe) => (
+                <FloodProbe key={probe.zone} probe={probe} />
+              ))}
+            </>
+          ) : null}
+
           {(Object.keys(CAPTIONS) as (keyof typeof CAPTIONS)[]).map((caption) => (
             <text
               key={caption}
@@ -248,6 +289,19 @@ export function WaterLevelSchematic({
                 <span
                   className={bem("water-schematic__swatch", [
                     item === "floatOk" ? "float-ok" : "float-tripped",
+                  ])}
+                  aria-hidden="true"
+                />
+                {t(`water.schematic.${item}`)}
+              </li>
+            ))
+          : null}
+        {hasProbes
+          ? (["probeDry", "probeFlooded"] as const).map((item) => (
+              <li key={item} className="water-schematic__legend-item">
+                <span
+                  className={bem("water-schematic__swatch", [
+                    item === "probeDry" ? "probe-dry" : "probe-flooded",
                   ])}
                   aria-hidden="true"
                 />
