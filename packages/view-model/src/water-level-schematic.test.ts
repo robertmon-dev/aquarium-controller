@@ -185,11 +185,11 @@ describe("waterLevelSchematic", () => {
     expect(chambers.sump_return.floats.map((f) => f.label)).toEqual(["float min", "float max"]);
     expect(chambers.sump_return.floats.map((f) => [f.state, f.stateLabel])).toEqual([
       ["ok", "up"],
-      ["ok", "down"],
+      ["ok", "up"],
     ]);
     expect(chambers.reservoir.floats.map((f) => [f.state, f.stateLabel])).toEqual([
       ["ok", "up"],
-      ["ok", "down"],
+      ["ok", "up"],
     ]);
     expect(chambers.reservoir.floats.map((f) => f.role)).toEqual([
       "reservoir_min",
@@ -208,7 +208,7 @@ describe("waterLevelSchematic", () => {
       t,
     );
 
-    expect(chambers.reservoir.floats[1]).toMatchObject({ state: "tripped", stateLabel: "up" });
+    expect(chambers.reservoir.floats[1]).toMatchObject({ state: "tripped", stateLabel: "down" });
     expect(chambers.sump_return.floats[0]).toMatchObject({ state: "tripped", stateLabel: "down" });
   });
 

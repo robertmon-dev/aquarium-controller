@@ -106,9 +106,8 @@ function sensorState(entry: WaterLevelEntryDto, available: boolean): SensorState
   return entry.wet ? "wet" : "dry";
 }
 
-function floatPosition(role: FloatRole, state: Exclude<FloatMarkerState, "unknown">): TranslationKey {
-  const lifted = role.endsWith("_min") ? state === "ok" : state === "tripped";
-  return lifted ? "water.schematic.floatUp" : "water.schematic.floatDown";
+function floatPosition(state: Exclude<FloatMarkerState, "unknown">): TranslationKey {
+  return state === "ok" ? "water.schematic.floatUp" : "water.schematic.floatDown";
 }
 
 function floatState(floats: FloatsMetricsDto, role: FloatRole): FloatMarkerState {
@@ -128,7 +127,7 @@ function chamberFloats(
       role,
       label: t(key),
       state,
-      stateLabel: state === "unknown" ? null : t(floatPosition(role, state)),
+      stateLabel: state === "unknown" ? null : t(floatPosition(state)),
     };
   });
 }
