@@ -93,7 +93,7 @@ export function TelemetryDashboard({
       <HeroCard card={temperatureCard(snapshot, t)} aside={<StatusLegend />} />
 
       <MetricGrid ref={gridRef}>
-        <div className="dashboard-lead">
+        <div className="dashboard-lead dashboard-lead--water">
           <MetricCard
             title={levels.title}
             status={levels.status}

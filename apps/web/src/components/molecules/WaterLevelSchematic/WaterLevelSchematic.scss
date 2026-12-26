@@ -2,13 +2,23 @@
 
 .water-schematic {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 0.5rem;
+  min-height: 0;
+
+  &__canvas {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 12rem;
+  }
 
   svg {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
   }
 
   text {

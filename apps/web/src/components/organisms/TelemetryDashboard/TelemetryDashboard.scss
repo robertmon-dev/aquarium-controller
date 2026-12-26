@@ -12,6 +12,11 @@
   }
 }
 
+.dashboard-lead--water > * {
+  display: flex;
+  flex-direction: column;
+}
+
 @container (max-width: 535px) {
   .dashboard-lead {
     grid-column: 1 / -1;

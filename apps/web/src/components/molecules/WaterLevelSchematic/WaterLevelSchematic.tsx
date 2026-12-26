@@ -161,77 +161,79 @@ export function WaterLevelSchematic({
 
   return (
     <div className={bem("water-schematic", data.available ? [] : ["unavailable"])}>
-      <svg viewBox={VIEW_BOX} role="img" aria-label={`${data.title}: ${data.statusLabel}`}>
-        <defs>
-          <pattern
-            id={hatch}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <line className="water-schematic__hatch-line" x1="3" y1="0" x2="3" y2="6" />
-          </pattern>
-          <marker
-            id={arrow}
-            viewBox="0 0 10 10"
-            refX="8"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto"
-          >
-            <path className="water-schematic__arrow" d="M0 0 L10 5 L0 10 z" />
-          </marker>
-        </defs>
+      <div className="water-schematic__canvas">
+        <svg viewBox={VIEW_BOX} role="img" aria-label={`${data.title}: ${data.statusLabel}`}>
+          <defs>
+            <pattern
+              id={hatch}
+              width="6"
+              height="6"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line className="water-schematic__hatch-line" x1="3" y1="0" x2="3" y2="6" />
+            </pattern>
+            <marker
+              id={arrow}
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto"
+            >
+              <path className="water-schematic__arrow" d="M0 0 L10 5 L0 10 z" />
+            </marker>
+          </defs>
 
-        {(Object.keys(PIPES) as (keyof typeof PIPES)[]).map((pipe) => {
-          const { d, label } = PIPES[pipe];
-          return (
-            <g key={pipe}>
-              <path className="water-schematic__pipe" d={d} markerEnd={`url(#${arrow})`} />
-              <text
-                className="water-schematic__pipe-label"
-                x={label.x}
-                y={label.y}
-                textAnchor={label.anchor}
-              >
-                {t(`water.schematic.${pipe}`)}
-              </text>
-            </g>
-          );
-        })}
+          {(Object.keys(PIPES) as (keyof typeof PIPES)[]).map((pipe) => {
+            const { d, label } = PIPES[pipe];
+            return (
+              <g key={pipe}>
+                <path className="water-schematic__pipe" d={d} markerEnd={`url(#${arrow})`} />
+                <text
+                  className="water-schematic__pipe-label"
+                  x={label.x}
+                  y={label.y}
+                  textAnchor={label.anchor}
+                >
+                  {t(`water.schematic.${pipe}`)}
+                </text>
+              </g>
+            );
+          })}
 
-        {Object.values(data.chambers).map((chamber) => (
-          <Chamber key={chamber.id} chamber={chamber} hatch={hatch} />
-        ))}
+          {Object.values(data.chambers).map((chamber) => (
+            <Chamber key={chamber.id} chamber={chamber} hatch={hatch} />
+          ))}
 
-        {WALLS.map((d) => (
-          <path key={d} className="water-schematic__wall" d={d} />
-        ))}
-        {BAFFLES.map((b) => (
-          <line
-            key={b.x}
-            className="water-schematic__baffle"
-            x1={b.x}
-            x2={b.x}
-            y1={b.top}
-            y2={b.bottom}
-          />
-        ))}
+          {WALLS.map((d) => (
+            <path key={d} className="water-schematic__wall" d={d} />
+          ))}
+          {BAFFLES.map((b) => (
+            <line
+              key={b.x}
+              className="water-schematic__baffle"
+              x1={b.x}
+              x2={b.x}
+              y1={b.top}
+              y2={b.bottom}
+            />
+          ))}
 
-        {(Object.keys(CAPTIONS) as (keyof typeof CAPTIONS)[]).map((caption) => (
-          <text
-            key={caption}
-            className="water-schematic__caption"
-            x={CAPTIONS[caption].x}
-            y={CAPTIONS[caption].y}
-            textAnchor="middle"
-          >
-            {t(`water.schematic.${caption}`)}
-          </text>
-        ))}
-      </svg>
+          {(Object.keys(CAPTIONS) as (keyof typeof CAPTIONS)[]).map((caption) => (
+            <text
+              key={caption}
+              className="water-schematic__caption"
+              x={CAPTIONS[caption].x}
+              y={CAPTIONS[caption].y}
+              textAnchor="middle"
+            >
+              {t(`water.schematic.${caption}`)}
+            </text>
+          ))}
+        </svg>
+      </div>
 
       <ul className="water-schematic__legend" aria-label={t("water.schematic.legend")}>
         {(["wet", "dry", "faulty"] as const).map((state) => (
