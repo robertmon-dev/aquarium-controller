@@ -93,7 +93,7 @@ export function LineChart({
                 ...(stepped && steppedPath ? { paths: steppedPath } : {}),
                 ...(reference ? { dash: [4, 4] } : {}),
                 points: {
-                  show: !reference,
+                  ...(reference ? { show: false } : {}),
                   size: POINT_SIZE,
                   stroke: SURFACE,
                   width: 2,
