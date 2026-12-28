@@ -1,6 +1,22 @@
 # aquarium-controller
 
-**aquarium-controller** is ESP32-S3 firmware for a reef/planted tank controller, written in Rust on top of ESP-IDF. It samples the tank (DS18B20 temperature probes, XKC-Y25 non-contact water-level sensors behind an MCP23017 I2C expander, analog pH and TDS probes behind an ADS1115), drives heaters, pumps, barrel relays, the CO2 solenoid and PWM lighting, publishes a single telemetry snapshot over HTTP and SSE, and optionally streams the same snapshots to InfluxDB. The code is split into a hardware-free `aquarium-core` crate — domain, protocols, ports and the HTTP layer, all testable on the host — and a thin firmware crate that wires real peripherals into those ports.
+**aquarium-controller** is ESP32-S3 firmware for a freshwater planted tank controller, written in Rust on top of ESP-IDF. It samples the tank (DS18B20 temperature probes, XKC-Y25 non-contact water-level sensors behind an MCP23017 I2C expander, analog pH and TDS probes behind an ADS1115), drives heaters, pumps, barrel relays, the CO2 solenoid and PWM lighting, publishes a single telemetry snapshot over HTTP and SSE, and optionally streams the same snapshots to InfluxDB. The code is split into a hardware-free `aquarium-core` crate — domain, protocols, ports and the HTTP layer, all testable on the host — and a thin firmware crate that wires real peripherals into those ports.
+
+## Screenshots
+
+The web app, rendered against simulated telemetry and history.
+
+**Dashboard:** live telemetry over SSE: temperature, the water-level schematic with float switches and flood probes, CO2, filtration, top-off, pumps, lighting and system health.
+
+![Dashboard](screens/dashboard.png)
+
+**History:** 24 hours from InfluxDB: water temperature against the target, the pH dip while CO2 doses through the photoperiod, the RGBW lighting schedule, and the flow drop during a water change.
+
+![History](screens/history.png)
+
+**Settings:** the device connection, device health, the CO2 schedule, and the Iron Vox notification channels.
+
+![Settings](screens/settings.png)
 
 ## Hardware
 
