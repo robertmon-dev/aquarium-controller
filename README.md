@@ -1038,3 +1038,9 @@ For a flashed board on the network, `make smoke IP=...` exercises authentication
 ### Known issues
 
 * **Firefox exhausts the HTTP slots.** The controller serves at most four connections at once (`http.max_connections`) and closes any further one at once (`connection rejected: all slots busy`). Firefox opens spare connections ahead of time and holds them idle, which can fill every slot next to the event stream and the polling of the Debug screen. Requests then fail with `NetworkError when attempting to fetch resource` and the Debug screen reports `the device refused that`. Other browsers are not affected. Raising the slot count is not an option: the internal heap runs low already.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
