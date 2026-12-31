@@ -3,6 +3,7 @@ use picoserve::response::{Json, StatusCode};
 use serde::Deserialize;
 
 use crate::adapters::inbound::http::routes::SumpLightState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::sump_light::SumpLightStatus;
 use crate::ports::inbound::SumpLightControl;
 
@@ -27,7 +28,7 @@ pub async fn status<S: SumpLightControl>(
 
 pub async fn set<S: SumpLightControl>(
     State(SumpLightState(sump_light)): State<SumpLightState<S>>,
-    Json(request): Json<SetSumpLightRequest>,
+    SignedJson(request): SignedJson<SetSumpLightRequest>,
 ) -> Result<Json<SumpLightStatus>, (StatusCode, &'static str)> {
     match sump_light.set(request.on, request.duration_s) {
         Ok(status) => {

@@ -7,18 +7,20 @@ use picoserve::response::{IntoResponse, NoContent, ResponseWriter, StatusCode};
 use picoserve::routing::{Layer, Next};
 use picoserve::ResponseSent;
 
-use crate::adapters::inbound::http::auth::TokenCheck;
+use crate::adapters::inbound::http::auth::{Authenticator, Verdict, CLOCK_PATH, EVENTS_PATH};
+use crate::adapters::inbound::http::context::VERIFIED;
 use crate::adapters::inbound::http::cors::CorsPolicy;
+use crate::adapters::inbound::http::sealed::SealingWriter;
 
 pub struct ApiLayer {
-    token: TokenCheck,
+    auth: Authenticator,
     cors: CorsPolicy,
 }
 
 impl ApiLayer {
-    pub const fn new(token: &'static str, origin: &'static str) -> Self {
+    pub fn new(auth: Authenticator, origin: &'static str) -> Self {
         Self {
-            token: TokenCheck::new(token),
+            auth,
             cors: CorsPolicy::new(origin),
         }
     }
@@ -51,17 +53,48 @@ impl<State, PathParameters> Layer<State, PathParameters> for ApiLayer {
                 .await;
         }
 
-        if !self.token.is_authorized(&request_parts) {
-            return (StatusCode::UNAUTHORIZED, "unauthorized\n")
-                .write_to(
-                    next.into_connection().await?,
-                    self.cors.writer(response_writer),
-                )
-                .await;
+        let writer = self.cors.writer(response_writer);
+
+        if request_parts.path() == CLOCK_PATH {
+            return box_call(|| next.run(state, path_parameters, writer)).await;
         }
 
-        let writer = self.cors.writer(response_writer);
-        box_call(|| next.run(state, path_parameters, writer)).await
+        match self.auth.check(&request_parts) {
+            Verdict::Rejected(rejection) => {
+                (StatusCode::UNAUTHORIZED, rejection.body())
+                    .write_to(next.into_connection().await?, writer)
+                    .await
+            }
+            Verdict::Refused(verified, refusal) => {
+                let writer = SealingWriter::new(verified, request_parts.path().encoded(), writer);
+                VERIFIED
+                    .scope(verified, async move {
+                        (refusal.status(), refusal.body())
+                            .write_to(next.into_connection().await?, writer)
+                            .await
+                    })
+                    .await
+            }
+            Verdict::Allowed(verified)
+                if request_parts.method() == "GET" && request_parts.path() == EVENTS_PATH =>
+            {
+                VERIFIED
+                    .scope(
+                        verified,
+                        box_call(|| next.run(state, path_parameters, writer)),
+                    )
+                    .await
+            }
+            Verdict::Allowed(verified) => {
+                let writer = SealingWriter::new(verified, request_parts.path().encoded(), writer);
+                VERIFIED
+                    .scope(
+                        verified,
+                        box_call(|| next.run(state, path_parameters, writer)),
+                    )
+                    .await
+            }
+        }
     }
 }
 

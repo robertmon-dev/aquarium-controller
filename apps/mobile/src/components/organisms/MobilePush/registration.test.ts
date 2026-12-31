@@ -1,3 +1,4 @@
+import { MissingIronVoxTokenError } from "@aquarium/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readRegistration, registerPhone, unregisterPhone } from "./registration";
 
@@ -9,7 +10,7 @@ const { storage, update, issue } = vi.hoisted(() => {
       vi.fn<
         (
           base: string,
-          bearer: string,
+          ironVoxToken: string | undefined,
           registration: { token: string },
           method: "PUT" | "DELETE",
         ) => Promise<void>
@@ -18,7 +19,10 @@ const { storage, update, issue } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@aquarium/api-client", () => ({ updatePushSubscription: update }));
+vi.mock("@aquarium/api-client", async (original) => ({
+  ...(await original<typeof import("@aquarium/api-client")>()),
+  updatePushSubscription: update,
+}));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-constants", () => ({
   default: { easConfig: { projectId: "project" } },
@@ -50,7 +54,7 @@ const deleted = () =>
     .map((call) => call[2].token);
 
 const failDeleting = (...tokens: string[]) =>
-  update.mockImplementation(async (_base, _bearer, { token }, method) => {
+  update.mockImplementation(async (_base, _ivt, { token }, method) => {
     if (method === "DELETE" && tokens.includes(token)) throw new Error("down");
   });
 
@@ -63,14 +67,35 @@ beforeEach(() => {
 });
 
 describe("registering a phone", () => {
+  it("writes to the stack with the Iron Vox token", async () => {
+    save({ stack, token: "old" });
+
+    await registerPhone("ivt");
+
+    const writes = update.mock.calls.map((call) => [call[0], call[1], call[3]]);
+    expect(writes).toEqual([
+      [stack, "ivt", "PUT"],
+      [stack, "ivt", "DELETE"],
+    ]);
+  });
+
+  it("refuses without an Iron Vox token before issuing a push token", async () => {
+    await expect(registerPhone(undefined)).rejects.toBeInstanceOf(
+      MissingIronVoxTokenError,
+    );
+
+    expect(issue).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("has the new token saved before the previous one is removed", async () => {
     save({ stack, token: "old" });
     let during: unknown;
-    update.mockImplementation(async (_base, _bearer, _registration, method) => {
+    update.mockImplementation(async (_base, _ivt, _registration, method) => {
       if (method === "DELETE") during = saved();
     });
 
-    await registerPhone("bearer");
+    await registerPhone("ivt");
 
     expect(during).toEqual({ stack, token: "new", stale: ["old"] });
     expect(saved()).toEqual({ stack, token: "new", stale: [] });
@@ -80,7 +105,7 @@ describe("registering a phone", () => {
     save({ stack, token: "old" });
     failDeleting("old");
 
-    await expect(registerPhone("bearer")).resolves.toBeUndefined();
+    await expect(registerPhone("ivt")).resolves.toBeUndefined();
 
     expect(await readRegistration()).toBe("new");
     expect(saved()).toEqual({ stack, token: "new", stale: ["old"] });
@@ -90,7 +115,7 @@ describe("registering a phone", () => {
     save({ stack, token: "new", stale: ["first", "second"] });
     failDeleting("second");
 
-    await registerPhone("bearer");
+    await registerPhone("ivt");
 
     expect(deleted()).toEqual(["first", "second"]);
     expect(saved()).toEqual({ stack, token: "new", stale: ["second"] });
@@ -100,17 +125,28 @@ describe("registering a phone", () => {
     save({ stack, token: "old" });
     update.mockRejectedValue(new Error("refused"));
 
-    await expect(registerPhone("bearer")).rejects.toThrow("refused");
+    await expect(registerPhone("ivt")).rejects.toThrow("refused");
 
     expect(saved()).toEqual({ stack, token: "old" });
   });
 });
 
 describe("unregistering a phone", () => {
+  it("refuses without an Iron Vox token and stays registered", async () => {
+    save({ stack, token: "current" });
+
+    await expect(unregisterPhone(undefined)).rejects.toBeInstanceOf(
+      MissingIronVoxTokenError,
+    );
+
+    expect(update).not.toHaveBeenCalled();
+    expect(await readRegistration()).toBe("current");
+  });
+
   it("removes the current and every stale token", async () => {
     save({ stack, token: "current", stale: ["first", "second"] });
 
-    await unregisterPhone("bearer");
+    await unregisterPhone("ivt");
 
     expect(deleted()).toEqual(["current", "first", "second"]);
     expect(storage.has(key)).toBe(false);
@@ -120,7 +156,7 @@ describe("unregistering a phone", () => {
     save({ stack, token: "current", stale: ["first", "second"] });
     failDeleting("first");
 
-    await expect(unregisterPhone("bearer")).rejects.toThrow();
+    await expect(unregisterPhone("ivt")).rejects.toThrow();
 
     expect(deleted()).toEqual(["current", "first", "second"]);
     expect(await readRegistration()).toBe("current");
@@ -139,7 +175,7 @@ describe("an unreadable record", () => {
     storage.set(key, record);
 
     expect(await readRegistration()).toBeNull();
-    await registerPhone("bearer");
+    await registerPhone("ivt");
 
     expect(await readRegistration()).toBe("new");
   });

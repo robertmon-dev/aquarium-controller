@@ -1,6 +1,10 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import "./MetricGrid.scss";
 
-export function MetricGrid({ children }: { children: ReactNode }) {
-  return <div className="metric-grid">{children}</div>;
+export function MetricGrid({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="metric-grid">
+      {children}
+    </div>
+  );
 }

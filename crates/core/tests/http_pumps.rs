@@ -246,14 +246,14 @@ async fn a_top_off_needs_levels_and_conflicts_with_itself() {
         .run_until(async {
             let pumps = pumps();
             let addr = start_with_pumps(Arc::clone(&pumps)).await;
-            let start = body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
+            let start = || body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
 
-            assert_status(&raw(addr, &start).await, 423);
+            assert_status(&raw(addr, &start()).await, 423);
 
             pumps.observe(Some(HEALTHY), Duration::ZERO, Instant::now());
 
-            assert_status(&raw(addr, &start).await, 202);
-            assert_status(&raw(addr, &start).await, 409);
+            assert_status(&raw(addr, &start()).await, 202);
+            assert_status(&raw(addr, &start()).await, 409);
             assert_status(
                 &raw(
                     addr,
@@ -566,13 +566,15 @@ async fn refill_blockers_explain_themselves() {
             assert_status(&full, 423);
             assert!(full.contains("the sump is full"), "got: {full}");
 
-            let water_change = body(
-                "POST",
-                WATER_CHANGE,
-                Some(TOKEN),
-                r#"{"drain_s":10,"refill_s":10}"#,
-            );
-            assert_status(&raw(addr, &water_change).await, 202);
+            let water_change = || {
+                body(
+                    "POST",
+                    WATER_CHANGE,
+                    Some(TOKEN),
+                    r#"{"drain_s":10,"refill_s":10}"#,
+                )
+            };
+            assert_status(&raw(addr, &water_change()).await, 202);
             let levels = Some(LevelConditions {
                 sump_full: true,
                 ..HEALTHY
@@ -585,7 +587,7 @@ async fn refill_blockers_explain_themselves() {
                 204,
             );
 
-            let too_soon = raw(addr, &water_change).await;
+            let too_soon = raw(addr, &water_change()).await;
             assert_status(&too_soon, 423);
             assert!(
                 too_soon.contains("the previous water change was too recent"),
@@ -601,13 +603,15 @@ async fn a_flooded_sump_or_tank_refuses_a_start() {
         .run_until(async {
             let pumps = pumps();
             let addr = start_with_pumps(Arc::clone(&pumps)).await;
-            let water_change = body(
-                "POST",
-                WATER_CHANGE,
-                Some(TOKEN),
-                r#"{"drain_s":10,"refill_s":10}"#,
-            );
-            let top_off = body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
+            let water_change = || {
+                body(
+                    "POST",
+                    WATER_CHANGE,
+                    Some(TOKEN),
+                    r#"{"drain_s":10,"refill_s":10}"#,
+                )
+            };
+            let top_off = || body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
 
             pumps.observe(
                 Some(LevelConditions {
@@ -617,8 +621,8 @@ async fn a_flooded_sump_or_tank_refuses_a_start() {
                 Duration::ZERO,
                 Instant::now(),
             );
-            for request in [&water_change, &top_off] {
-                let refused = raw(addr, request).await;
+            for request in [water_change(), top_off()] {
+                let refused = raw(addr, &request).await;
                 assert_status(&refused, 423);
                 assert!(
                     refused.contains("a sump flood sensor is wet"),
@@ -634,7 +638,7 @@ async fn a_flooded_sump_or_tank_refuses_a_start() {
                 Duration::ZERO,
                 Instant::now(),
             );
-            let refused = raw(addr, &water_change).await;
+            let refused = raw(addr, &water_change()).await;
             assert_status(&refused, 423);
             assert!(
                 refused.contains("the tank overflow sensor is wet"),
@@ -694,13 +698,15 @@ async fn top_off_and_water_change_answer_only_to_the_barrel_flags() {
         .run_until(async {
             let pumps = pumps();
             let addr = start_with_pumps(Arc::clone(&pumps)).await;
-            let top_off = body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
-            let water_change = body(
-                "POST",
-                WATER_CHANGE,
-                Some(TOKEN),
-                r#"{"drain_s":10,"refill_s":10}"#,
-            );
+            let top_off = || body("POST", TOP_OFF, Some(TOKEN), r#"{"duration_s":60}"#);
+            let water_change = || {
+                body(
+                    "POST",
+                    WATER_CHANGE,
+                    Some(TOKEN),
+                    r#"{"drain_s":10,"refill_s":10}"#,
+                )
+            };
 
             pumps.observe(
                 Some(LevelConditions {
@@ -711,7 +717,7 @@ async fn top_off_and_water_change_answer_only_to_the_barrel_flags() {
                 Duration::ZERO,
                 Instant::now(),
             );
-            let empty = raw(addr, &top_off).await;
+            let empty = raw(addr, &top_off()).await;
             assert_status(&empty, 423);
             assert!(
                 empty.contains("the makeup reservoir is empty"),
@@ -726,14 +732,14 @@ async fn top_off_and_water_change_answer_only_to_the_barrel_flags() {
                 Duration::ZERO,
                 Instant::now(),
             );
-            let low = raw(addr, &water_change).await;
+            let low = raw(addr, &water_change()).await;
             assert_status(&low, 423);
             assert!(
                 low.contains("the makeup reservoir does not hold enough for a water change"),
                 "got: {low}"
             );
 
-            assert_status(&raw(addr, &top_off).await, 202);
+            assert_status(&raw(addr, &top_off()).await, 202);
         })
         .await;
 }

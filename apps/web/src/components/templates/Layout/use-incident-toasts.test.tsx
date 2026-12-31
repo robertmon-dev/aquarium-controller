@@ -25,7 +25,7 @@ function incident(
     id,
     kind,
     subject: null,
-    severity: kind === "leak" ? "critical" : "warning",
+    severity: kind === "leak" || kind === "flood_lockout" ? "critical" : "warning",
     run_mode: "normal",
     started_at_epoch_s: 1_750_000_000,
     ended_at_epoch_s: ended ? 1_750_000_600 : null,
@@ -65,6 +65,16 @@ it("announces a new active incident and keeps a leak on screen", () => {
   expect(toast).toHaveBeenCalledWith("Leak", {
     type: "error",
     toastId: "incident-5",
+    autoClose: false,
+  });
+});
+
+it("keeps the pump lockout on screen", () => {
+  const view = watch(dto([]));
+  view.rerender(dto([incident(6, "flood_lockout", false)]));
+  expect(toast).toHaveBeenCalledWith("Pump lockout", {
+    type: "error",
+    toastId: "incident-6",
     autoClose: false,
   });
 });

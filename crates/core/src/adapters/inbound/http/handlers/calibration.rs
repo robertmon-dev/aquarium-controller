@@ -2,6 +2,7 @@ use picoserve::extract::State;
 use picoserve::response::{Json, StatusCode};
 
 use crate::adapters::inbound::http::routes::CalibrationState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::calibration::{Calibration, CalibrationPatch};
 use crate::ports::inbound::{CalibrationControl, CalibrationError};
 
@@ -15,7 +16,7 @@ pub async fn current<C: CalibrationControl>(
 
 pub async fn patch<C: CalibrationControl>(
     State(CalibrationState(calibration)): State<CalibrationState<C>>,
-    Json(request): Json<CalibrationPatch>,
+    SignedJson(request): SignedJson<CalibrationPatch>,
 ) -> Result<Json<Calibration>, (StatusCode, &'static str)> {
     match calibration.apply(request) {
         Ok(updated) => {

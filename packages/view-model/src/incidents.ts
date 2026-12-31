@@ -20,6 +20,8 @@ const TRANSLATED_SUBJECTS = [
   "overtime",
   "leak",
   "unreadable",
+  "under_reservoir",
+  "under_sump",
 ] as const;
 
 function subjectLabel(subject: string, t: Translate): string {
@@ -176,6 +178,7 @@ const DIAGNOSTICS: Record<IncidentKind, DiagnosticsTarget> = {
   floats_power_suspect: "dashboard",
   floats_unavailable: "dashboard",
   float_sensor_mismatch: "dashboard",
+  flood_lockout: "dashboard",
   barrel_fault: "dashboard",
   co2_valve_fault: "dashboard",
   storage_fault: "dashboard",

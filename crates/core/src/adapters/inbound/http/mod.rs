@@ -1,10 +1,16 @@
 pub mod api;
 pub mod auth;
+pub mod clock;
+pub mod context;
 pub mod cors;
 pub mod handlers;
+pub mod nonces;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod routes;
+pub mod scratch;
+pub mod sealed;
+pub mod signed_json;
 pub mod sse;
 
 use std::sync::Arc;
@@ -17,6 +23,10 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tracing::{info, warn};
 
+use crate::adapters::inbound::http::auth::Authenticator;
+use crate::adapters::inbound::http::clock::DeviceClock;
+use crate::adapters::inbound::http::nonces::NonceCache;
+use crate::adapters::inbound::http::scratch::{run_with_scratch, ScratchPool};
 use crate::ports::inbound::{
     CalibrationControl, Co2Control, DebugControl, HeaterControl, LightingControl,
     ProbeVoltageQuery, PumpControl, ReservoirControl, SumpLightControl, TelemetryQuery,
@@ -26,6 +36,10 @@ const HTTP_BUFFER_BYTES: usize = 2048;
 
 pub struct HttpConfig {
     pub token: &'static str,
+    pub read_token: &'static str,
+    pub boot: [u8; request_signing::BOOT_LEN],
+    pub fill_random: fn(&mut [u8]),
+    pub scratch: fn(usize) -> Box<[u8]>,
     pub max_connections: usize,
     pub sse_keepalive: Duration,
     pub cors_origin: &'static str,
@@ -54,6 +68,7 @@ where
     S: SumpLightControl + 'static,
     G: Co2Control + 'static,
 {
+    let clock = DeviceClock::new(config.boot);
     let router = routes::router(
         routes::AppState {
             telemetry,
@@ -65,12 +80,13 @@ where
             sump_light,
             co2,
         },
-        config.token,
+        authenticator(&config, clock),
+        clock,
         config.sse_keepalive,
         config.cors_origin,
     );
 
-    serve(listener, router, config.max_connections).await
+    serve(listener, router, config.max_connections, config.scratch).await
 }
 
 pub async fn run_debug<Q, C, D>(
@@ -85,24 +101,37 @@ where
     C: CalibrationControl + 'static,
     D: DebugControl + 'static,
 {
+    let clock = DeviceClock::new(config.boot);
     let router = routes::debug_router(
         routes::DebugAppState {
             telemetry,
             calibration,
             debug,
         },
-        config.token,
+        authenticator(&config, clock),
+        clock,
         config.sse_keepalive,
         config.cors_origin,
     );
 
-    serve(listener, router, config.max_connections).await
+    serve(listener, router, config.max_connections, config.scratch).await
+}
+
+fn authenticator(config: &HttpConfig, clock: DeviceClock) -> Authenticator {
+    Authenticator::new(
+        config.token,
+        config.read_token,
+        clock,
+        NonceCache::new((config.scratch)(nonces::BYTES)),
+        config.fill_random,
+    )
 }
 
 async fn serve<R: PathRouter + 'static>(
     listener: TcpListener,
     router: Router<R>,
     max_connections: usize,
+    scratch: fn(usize) -> Box<[u8]>,
 ) -> ! {
     let router: &'static _ = Box::leak(Box::new(router));
 
@@ -117,6 +146,7 @@ async fn serve<R: PathRouter + 'static>(
     ));
 
     let slots = Arc::new(Semaphore::new(max_connections));
+    let pool = Arc::new(ScratchPool::new(max_connections, scratch));
 
     info!(slots = max_connections, "HTTP server listening");
 
@@ -138,15 +168,28 @@ async fn serve<R: PathRouter + 'static>(
             }
         };
 
+        let Some(scratch) = pool.take() else {
+            warn!(%peer, "connection rejected: no scratch buffer");
+            drop(stream);
+            continue;
+        };
+        let pool = Arc::clone(&pool);
+
         let accepted_at = std::time::Instant::now();
 
         tokio::task::spawn_local(async move {
             let mut buffer = vec![0_u8; HTTP_BUFFER_BYTES];
 
-            let result = Box::pin(
-                picoserve::Server::new_tokio(router, server_config, &mut buffer).serve(stream),
+            let (result, scratch) = run_with_scratch(
+                scratch,
+                Box::pin(
+                    picoserve::Server::new_tokio(router, server_config, &mut buffer).serve(stream),
+                ),
             )
             .await;
+            if let Some(scratch) = scratch {
+                pool.give_back(scratch);
+            }
 
             let total_ms = accepted_at.elapsed().as_millis();
 

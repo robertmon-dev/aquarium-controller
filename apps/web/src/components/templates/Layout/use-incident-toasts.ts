@@ -1,4 +1,4 @@
-import type { IncidentSeverity, IncidentsDto } from "@aquarium/api-client";
+import type { IncidentKind, IncidentSeverity, IncidentsDto } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { incidentTitle } from "@aquarium/view-model";
 import { useEffect, useRef } from "react";
@@ -9,6 +9,8 @@ const TONES: Record<IncidentSeverity, TypeOptions> = {
   warning: "warning",
   info: "info",
 };
+
+const STICKY_KINDS = new Set<IncidentKind>(["leak", "flood_lockout"]);
 
 export function useIncidentToasts(incidents: IncidentsDto | undefined) {
   const t = useT();
@@ -28,7 +30,7 @@ export function useIncidentToasts(incidents: IncidentsDto | undefined) {
         toast(title, {
           type: TONES[incident.severity],
           toastId: `incident-${incident.id}`,
-          ...(incident.kind === "leak" ? { autoClose: false as const } : {}),
+          ...(STICKY_KINDS.has(incident.kind) ? { autoClose: false as const } : {}),
         });
       } else if (wasEnded === false && ended) {
         toast.dismiss(`incident-${incident.id}`);

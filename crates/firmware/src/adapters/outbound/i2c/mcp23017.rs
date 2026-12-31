@@ -5,17 +5,17 @@ pub use hw::Mcp23017Registers;
 mod hw {
     use aquarium_core::protocol::mcp23017::{BusFault, ExpanderRegisters};
 
-    use super::super::shared::SharedI2c;
+    use super::super::shared::I2cChannel;
 
     const MAX_WRITE: usize = 2;
 
     pub struct Mcp23017Registers<'d> {
-        i2c: SharedI2c<'d>,
+        i2c: I2cChannel<'d>,
         address: u8,
     }
 
     impl<'d> Mcp23017Registers<'d> {
-        pub fn new(i2c: SharedI2c<'d>, address: u8) -> Self {
+        pub fn new(i2c: I2cChannel<'d>, address: u8) -> Self {
             Self { i2c, address }
         }
     }

@@ -3,6 +3,7 @@ use picoserve::response::{Json, StatusCode};
 use serde::Deserialize;
 
 use crate::adapters::inbound::http::routes::DebugState;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::debug::{DebugOutput, DebugStateDto, FULL_LEVEL};
 use crate::domain::heater::HeaterId;
 use crate::domain::lighting::RgbwChannel;
@@ -94,7 +95,7 @@ pub async fn state<D: DebugControl>(
 pub async fn set_pump<D: DebugControl>(
     id: PumpId,
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugSwitchRequest>,
+    SignedJson(request): SignedJson<DebugSwitchRequest>,
 ) -> Reply {
     switch(
         &*debug,
@@ -107,7 +108,7 @@ pub async fn set_pump<D: DebugControl>(
 pub async fn set_reservoir<D: DebugControl>(
     channel: ReservoirChannel,
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugSwitchRequest>,
+    SignedJson(request): SignedJson<DebugSwitchRequest>,
 ) -> Reply {
     switch(
         &*debug,
@@ -120,7 +121,7 @@ pub async fn set_reservoir<D: DebugControl>(
 pub async fn set_heater<D: DebugControl>(
     id: HeaterId,
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugSwitchRequest>,
+    SignedJson(request): SignedJson<DebugSwitchRequest>,
 ) -> Reply {
     switch(
         &*debug,
@@ -133,7 +134,7 @@ pub async fn set_heater<D: DebugControl>(
 pub async fn set_rgbw<D: DebugControl>(
     channel: RgbwChannel,
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugDutyRequest>,
+    SignedJson(request): SignedJson<DebugDutyRequest>,
 ) -> Reply {
     reply(
         debug.set(
@@ -147,7 +148,7 @@ pub async fn set_rgbw<D: DebugControl>(
 
 pub async fn set_sump_light<D: DebugControl>(
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugSwitchRequest>,
+    SignedJson(request): SignedJson<DebugSwitchRequest>,
 ) -> Reply {
     switch(
         &*debug,
@@ -159,7 +160,7 @@ pub async fn set_sump_light<D: DebugControl>(
 
 pub async fn set_co2<D: DebugControl>(
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugSwitchRequest>,
+    SignedJson(request): SignedJson<DebugSwitchRequest>,
 ) -> Reply {
     switch(&*debug, DebugOutput::Co2, request, "PUT /api/debug/co2")
 }
@@ -170,7 +171,7 @@ pub async fn all_off<D: DebugControl>(State(DebugState(debug)): State<DebugState
 
 pub async fn set_interlocks<D: DebugControl>(
     State(DebugState(debug)): State<DebugState<D>>,
-    Json(request): Json<DebugInterlocksRequest>,
+    SignedJson(request): SignedJson<DebugInterlocksRequest>,
 ) -> Json<DebugStateDto> {
     tracing::warn!(enabled = request.enabled, "PUT /api/debug/interlocks");
 

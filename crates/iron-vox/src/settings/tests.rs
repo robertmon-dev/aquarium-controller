@@ -169,9 +169,22 @@ fn rejects_a_vapid_private_key_that_is_not_base64() {
 fn debug_output_hides_secrets() {
     let mut pairs = OBSERVER.to_vec();
     pairs.push(("INFLUX_READ_TOKEN", "very-secret"));
-    pairs.push(("API_TOKEN", "also-secret"));
+    pairs.push(("IRON_VOX_TOKEN", "also-secret"));
     let printed = format!("{:?}", ObserverSettings::from_vars(vars(&pairs)).unwrap());
     assert!(!printed.contains("secret"));
+}
+
+#[test]
+fn debug_output_hides_the_device_read_token() {
+    let settings = ObserverSettings::from_vars(vars(&[
+        ("REDIS_URL", "redis://redis:6379"),
+        ("DEVICE_URL", "http://192.168.1.50"),
+        ("DEVICE_READ_TOKEN", "read-key-secret"),
+    ]))
+    .unwrap();
+    let printed = format!("{settings:?}");
+    assert!(printed.contains("192.168.1.50"));
+    assert!(!printed.contains("read-key-secret"));
 }
 
 #[test]
@@ -179,7 +192,7 @@ fn a_device_url_replaces_influx_and_polls_faster() {
     let settings = ObserverSettings::from_vars(vars(&[
         ("REDIS_URL", "redis://redis:6379"),
         ("DEVICE_URL", "http://192.168.1.50"),
-        ("API_TOKEN", "device-token"),
+        ("DEVICE_READ_TOKEN", "device-token"),
         ("SNAPSHOT_KEEP_DAYS", "7"),
         ("TEMP_MAX_C", "28.5"),
     ]))
@@ -207,7 +220,7 @@ fn a_device_source_needs_its_token_and_a_sensible_temperature_range() {
     ]))
     .unwrap_err()
     .to_string();
-    for expected in ["DEVICE_URL", "API_TOKEN", "TEMP_MAX_C"] {
+    for expected in ["DEVICE_URL", "DEVICE_READ_TOKEN", "TEMP_MAX_C"] {
         assert!(error.contains(expected), "{expected} missing in {error}");
     }
     assert!(!error.contains("INFLUX"));
@@ -235,4 +248,15 @@ fn debug_reminders_come_every_two_hours_by_default_and_can_be_switched_off() {
         error.contains("DEBUG_REMIND_AFTER_H must be a number of at least 0"),
         "{error}"
     );
+}
+
+#[test]
+fn writes_are_keyed_by_iron_vox_token_and_never_by_the_device_token() {
+    let mut pairs = OBSERVER.to_vec();
+    pairs.push(("API_TOKEN", "device-write-token"));
+    let unset = ObserverSettings::from_vars(vars(&pairs)).unwrap();
+    assert_eq!(unset.api.token.expose(), "");
+    pairs.push(("IRON_VOX_TOKEN", "own-key"));
+    let set = ObserverSettings::from_vars(vars(&pairs)).unwrap();
+    assert_eq!(set.api.token.expose(), "own-key");
 }

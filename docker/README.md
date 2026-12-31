@@ -4,6 +4,8 @@ InfluxDB stores telemetry history. Caddy serves the web app and proxies its
 read-only queries. Iron Vox observes telemetry and queues alerts in Redis with
 BullMQ. One worker process delivers them by email, SMS and push.
 
+The same stack for Kubernetes lives in [`deploy/`](../deploy/README.md).
+
 ## Make targets
 
 From the repo root, these wrap everything below:
@@ -11,15 +13,17 @@ From the repo root, these wrap everything below:
 | target | what |
 | --- | --- |
 | `make stack-env` | write `docker/.env` from the example, with generated password and admin token |
-| `make stack-up` | build the web client and Iron Vox, then start the stack |
+| `make stack-up` | build the web client and the images, then start the stack |
 | `make stack-down` | stop the stack, keeping the data volumes |
 | `make stack-ps` | what the stack is doing |
 | `make stack-logs` | follow the logs |
 | `make stack-tokens` | list the tokens and their permissions, values masked |
 | `make stack-reset CONFIRM=yes` | destroy the containers **and** the Influx data |
 
-`make stack-up` always rebuilds `apps/web/dist` first, because Caddy serves that
-directory — otherwise it would quietly serve a stale build.
+`make stack-up` always rebuilds `apps/web/dist` first, because the Caddy image
+(`caddy/Dockerfile`) copies that directory — otherwise it would quietly ship a
+stale build. Compose builds it from the same Dockerfile as the
+`aquarium-web` image a release publishes.
 
 Creating the two scoped tokens is still manual, in step 5 below: it needs the
 bucket id, which only exists after the first start.
@@ -62,9 +66,17 @@ Iron Vox watches one of two sources:
   every `POLL_INTERVAL_S` (30 s) and reports only missing and restored
   telemetry.
 - With `DEVICE_URL=http://<controller>` it calls `GET /api/telemetry` every
-  `POLL_INTERVAL_S` (10 s) with `API_TOKEN`, stores snapshots and also raises
+  `POLL_INTERVAL_S` (10 s), signed with `DEVICE_READ_TOKEN` (the controller's
+  `API_READ_TOKEN`; Compose maps it from the root `.env`) and decrypting the
+  answer, stores snapshots and also raises
   the alarms below. Give the controller a fixed address, for example with a DHCP
   reservation. InfluxDB history is unaffected.
+
+`make stack-up` refuses to start without `IRON_VOX_TOKEN`, and without
+`API_READ_TOKEN` when `DEVICE_URL` is set; both come from the repo-root `.env`
+or `docker/.env` (`make env-tokens` fills the root `.env`). The Iron Vox image is built
+from the repository root, because it shares the `request-signing` crate with the
+controller.
 
 It raises "telemetry missing" when, for `OUTAGE_AFTER_S` (300 s), the source has
 failed, InfluxDB has held no sample, or every answer has carried the same
@@ -199,13 +211,23 @@ incident whose condition ended while Iron Vox was not running.
 `GET /iron-vox/incidents?limit=50` returns `unread`, `active` (every open
 incident) and `history` (closed, not archived; `limit` defaults to 100, at most
 200). `PATCH /iron-vox/incidents/<id>` with `{"status":"read"}` and
-`POST /iron-vox/incidents/read-all` require the device bearer token.
+`POST /iron-vox/incidents/read-all` need an `AQ1` signature, see below.
 
 Caddy forwards those routes, `GET` and `PATCH /iron-vox/settings/notifications`,
-`GET /iron-vox/push/key` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
-Writes require the device bearer token: `make stack-up` reads `API_TOKEN` from
-the repo-root `.env`, and when starting Compose directly, pass the same token in
-the environment. A change looks like:
+`GET /iron-vox/push/key`, `GET /iron-vox/auth/clock` and `PUT`/`DELETE /iron-vox/push/subscriptions`.
+Reads are open. Writes (`PATCH`, `POST`, `PUT`, `DELETE`) need an `AQ1`
+signature made with `IRON_VOX_TOKEN`, checked against the clock at
+`GET /iron-vox/auth/clock`: the same scheme as the controller's (signature
+headers, `Content-Digest`, a 30 s window and single-use nonces; see
+[Authentication](../README.md#authentication) in the root README), except that
+the responses are not encrypted. With `IRON_VOX_TOKEN` empty, writes answer
+`503`; Iron Vox no longer reads `API_TOKEN` at all. The web and mobile apps take
+the token in the device settings, as "Iron Vox token", and without it their
+write buttons say it is missing. `make stack-up` reads `IRON_VOX_TOKEN` from
+the repo-root `.env`, and when starting Compose directly, pass it in the
+environment. `make stack-up` also rebuilds the Caddy image, which carries the
+Caddyfile, so that changes to it, such as the clock route, take effect. A change
+looks like:
 
 ```json
 {"kind":"telemetry_missing","channel":"email","enabled":false}
@@ -213,6 +235,10 @@ the environment. A change looks like:
 
 ## Upgrading
 
+- Iron Vox no longer reads `API_TOKEN`. Set `API_READ_TOKEN` (the controller's
+  read key, reaching Iron Vox as `DEVICE_READ_TOKEN`) and a new
+  `IRON_VOX_TOKEN` in the repo-root `.env`, reflash the controller, and enter
+  the Iron Vox token in each app's device settings. Old clients get `401`.
 - Add a `POSTGRES_PASSWORD` to `docker/.env` if it has none
   (`openssl rand -hex 32`).
 - Replace `COMPOSE_PROFILES` with `WORKERS`, listing the same channels, for
@@ -256,10 +282,15 @@ existence of buckets you may not read.
 
 ## Querying
 
-The web app takes the org and bucket of its history queries from `INFLUX_ORG`
-and `INFLUX_BUCKET` in `docker/.env` when it is built (`make web-build`, which
-`make stack-up` runs), falling back to `home` and `aquarium`. Rebuild after
-changing them.
+The web app takes the org and bucket of its history queries from
+`/runtime-config.js`, which Caddy answers itself from `INFLUX_ORG` and
+`INFLUX_BUCKET` in its environment (`Cache-Control: no-store`). A change in
+`docker/.env` needs `docker compose up -d --force-recreate caddy`, not a
+rebuild. The Vite dev server serves an empty default, and the client falls
+back to `home` and `aquarium`.
+
+Caddy proxies `/influx` to `INFLUX_UPSTREAM`, `influxdb:8086` unless set; the
+Kubernetes base points it at the data namespace.
 
 The browser talks to `/influx/api/v2/query` on the same origin, so it sends no
 credentials. Ask for annotations explicitly, with a JSON body rather than

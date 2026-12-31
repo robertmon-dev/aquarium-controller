@@ -6,6 +6,8 @@ use picoserve::routing::{delete, get, parse_path_segment, post, put, PathRouter}
 use picoserve::Router;
 
 use crate::adapters::inbound::http::api::{ApiLayer, BoxLayer};
+use crate::adapters::inbound::http::auth::{Authenticator, CLOCK_PATH};
+use crate::adapters::inbound::http::clock::DeviceClock;
 use crate::adapters::inbound::http::handlers;
 use crate::domain::heater::HeaterId;
 use crate::domain::lighting::RgbwChannel;
@@ -115,13 +117,17 @@ impl<Q, C, D> FromRef<DebugAppState<Q, C, D>> for DebugState<D> {
     }
 }
 
-fn read_routes<St, Q>(sse_keepalive: Duration) -> Router<impl PathRouter<St>, St>
+fn read_routes<St, Q>(
+    sse_keepalive: Duration,
+    clock: DeviceClock,
+) -> Router<impl PathRouter<St>, St>
 where
     St: 'static,
     Q: TelemetryQuery + ProbeVoltageQuery + 'static,
     Arc<Q>: FromRef<St>,
 {
     Router::new()
+        .route(CLOCK_PATH, get(move || handlers::auth::clock(clock)))
         .route("/api/telemetry", get(handlers::telemetry::snapshot::<Q>))
         .route(
             "/api/events",
@@ -135,7 +141,8 @@ where
 
 pub fn router<Q, L, C, H, P, R, S, G>(
     state: AppState<Q, L, C, H, P, R, S, G>,
-    token: &'static str,
+    auth: Authenticator,
+    clock: DeviceClock,
     sse_keepalive: Duration,
     cors_origin: &'static str,
 ) -> Router<impl PathRouter>
@@ -236,7 +243,7 @@ where
         .route("/ph-latch", delete(handlers::co2::clear_ph_latch::<G>))
         .layer(BoxLayer);
 
-    read_routes::<AppState<Q, L, C, H, P, R, S, G>, Q>(sse_keepalive)
+    read_routes::<AppState<Q, L, C, H, P, R, S, G>, Q>(sse_keepalive, clock)
         .route(
             "/api/calibration",
             get(handlers::calibration::current::<C>).patch(handlers::calibration::patch::<C>),
@@ -289,13 +296,14 @@ where
         .nest("/api/pumps", pumps)
         .nest("/api/reservoir", reservoir)
         .nest("/api/co2", co2)
-        .layer(ApiLayer::new(token, cors_origin))
+        .layer(ApiLayer::new(auth, cors_origin))
         .with_state(state)
 }
 
 pub fn debug_router<Q, C, D>(
     state: DebugAppState<Q, C, D>,
-    token: &'static str,
+    auth: Authenticator,
+    clock: DeviceClock,
     sse_keepalive: Duration,
     cors_origin: &'static str,
 ) -> Router<impl PathRouter>
@@ -327,10 +335,10 @@ where
         .route("/interlocks", put(handlers::debug::set_interlocks::<D>))
         .layer(BoxLayer);
 
-    read_routes::<DebugAppState<Q, C, D>, Q>(sse_keepalive)
+    read_routes::<DebugAppState<Q, C, D>, Q>(sse_keepalive, clock)
         .route("/api/calibration", get(handlers::calibration::current::<C>))
         .route("/api/debug", get(handlers::debug::state::<D>))
         .nest("/api/debug", debug)
-        .layer(ApiLayer::new(token, cors_origin))
+        .layer(ApiLayer::new(auth, cors_origin))
         .with_state(state)
 }

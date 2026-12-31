@@ -1,4 +1,4 @@
-import type { DeviceConfig } from "@aquarium/api-client";
+import type { Transport } from "@aquarium/api-client";
 import { useT } from "@aquarium/i18n/use-locale";
 import { Settings } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
@@ -10,14 +10,14 @@ import "./ApiDocs.scss";
 
 const loadSwagger = () => import("./SwaggerView");
 
-export function ApiDocs({ device }: { device: DeviceConfig | null }) {
+export function ApiDocs({ transport }: { transport: Transport | null }) {
   const t = useT();
   const navigate = useNavigate();
   const [SwaggerView, setSwaggerView] = useState(() => lazy(loadSwagger));
 
   return (
     <div className="api-docs">
-      {device ? null : (
+      {transport ? null : (
         <Alert
           variant="info"
           action={
@@ -48,7 +48,7 @@ export function ApiDocs({ device }: { device: DeviceConfig | null }) {
           }
         >
           <div className="api-docs__swagger">
-            <SwaggerView device={device} />
+            <SwaggerView transport={transport} />
           </div>
         </Suspense>
       </LoadBoundary>

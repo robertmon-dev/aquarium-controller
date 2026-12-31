@@ -6,6 +6,7 @@ export interface DeviceConfig {
   host: string;
   port: number;
   token: string;
+  ironVoxToken?: string;
 }
 
 export type ApiPath =
@@ -60,6 +61,5 @@ export function endpointUrl(device: DeviceConfig, path: ApiPath): string {
 }
 
 export function eventsUrl(device: DeviceConfig): string {
-  const token = encodeURIComponent(device.token);
-  return `${baseUrl(device)}${EVENTS_PATH}?token=${token}`;
+  return `${baseUrl(device)}${EVENTS_PATH}`;
 }

@@ -6,7 +6,7 @@ import type { Metric } from "./semantics";
 import { isWaterLevelRole, SENSOR_NAMES } from "./water-level";
 
 const FLOAT_ROLES = ["sump_min", "sump_max", "reservoir_min", "reservoir_max"] as const;
-type FloatRole = (typeof FLOAT_ROLES)[number];
+export type FloatRole = (typeof FLOAT_ROLES)[number];
 
 export const FLOAT_NAMES: Record<FloatRole, TranslationKey> = {
   sump_min: "cards.floats.sumpMin",

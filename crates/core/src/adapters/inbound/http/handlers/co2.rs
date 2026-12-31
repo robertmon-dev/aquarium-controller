@@ -2,6 +2,7 @@ use picoserve::extract::State;
 use picoserve::response::{Json, NoContent, StatusCode};
 
 use crate::adapters::inbound::http::routes::Co2State;
+use crate::adapters::inbound::http::signed_json::SignedJson;
 use crate::domain::co2::{
     Co2Settings, Co2SettingsPatch, Co2StatusDto, SetCo2LockRequest, SetCo2OverrideRequest,
 };
@@ -25,7 +26,7 @@ pub async fn settings<G: Co2Control>(
 
 pub async fn patch_settings<G: Co2Control>(
     State(Co2State(co2)): State<Co2State<G>>,
-    Json(patch): Json<Co2SettingsPatch>,
+    SignedJson(patch): SignedJson<Co2SettingsPatch>,
 ) -> Result<Json<Co2Settings>, Rejection> {
     match co2.apply_settings(patch) {
         Ok(updated) => {
@@ -45,7 +46,7 @@ pub async fn patch_settings<G: Co2Control>(
 
 pub async fn set_override<G: Co2Control>(
     State(Co2State(co2)): State<Co2State<G>>,
-    Json(request): Json<SetCo2OverrideRequest>,
+    SignedJson(request): SignedJson<SetCo2OverrideRequest>,
 ) -> Result<Json<Co2StatusDto>, Rejection> {
     match co2.set_override(request.state, request.duration_s) {
         Ok(status) => {
@@ -73,7 +74,7 @@ pub async fn clear_override<G: Co2Control>(
 
 pub async fn set_lock<G: Co2Control>(
     State(Co2State(co2)): State<Co2State<G>>,
-    Json(request): Json<SetCo2LockRequest>,
+    SignedJson(request): SignedJson<SetCo2LockRequest>,
 ) -> Result<Json<Co2StatusDto>, Rejection> {
     match co2.set_lock(request.locked) {
         Ok(status) => {

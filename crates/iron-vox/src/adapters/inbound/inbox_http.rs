@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 
-use super::settings_http::authorize;
 use crate::dto::inbox::{IncidentDto, IncidentsDto, ReadAllDto, StatusChangeDto};
 use crate::ports::Inbox;
 
@@ -15,7 +14,6 @@ const MAX_LIMIT: i64 = 200;
 
 struct Api<I> {
     inbox: I,
-    token: String,
 }
 
 #[derive(Deserialize)]
@@ -23,12 +21,12 @@ struct Page {
     limit: Option<i64>,
 }
 
-pub fn router<I: Inbox + Send + Sync + 'static>(inbox: I, token: String) -> Router {
+pub fn router<I: Inbox + Send + Sync + 'static>(inbox: I) -> Router {
     Router::new()
         .route("/iron-vox/incidents", get(list::<I>))
         .route("/iron-vox/incidents/read-all", post(read_all::<I>))
         .route("/iron-vox/incidents/{id}", patch(mark::<I>))
-        .with_state(Arc::new(Api { inbox, token }))
+        .with_state(Arc::new(Api { inbox }))
 }
 
 async fn list<I: Inbox>(
@@ -42,10 +40,8 @@ async fn list<I: Inbox>(
 async fn mark<I: Inbox>(
     State(api): State<Arc<Api<I>>>,
     Path(id): Path<i64>,
-    headers: HeaderMap,
     Json(change): Json<StatusChangeDto>,
 ) -> Result<Json<IncidentDto>, StatusCode> {
-    authorize(&api.token, &headers)?;
     let marked = api.inbox.mark(id, change.status).await;
     marked
         .map_err(storage_error)?
@@ -55,9 +51,7 @@ async fn mark<I: Inbox>(
 
 async fn read_all<I: Inbox>(
     State(api): State<Arc<Api<I>>>,
-    headers: HeaderMap,
 ) -> Result<Json<ReadAllDto>, StatusCode> {
-    authorize(&api.token, &headers)?;
     let updated = api.inbox.read_all().await.map_err(storage_error)?;
     Ok(Json(ReadAllDto { updated }))
 }

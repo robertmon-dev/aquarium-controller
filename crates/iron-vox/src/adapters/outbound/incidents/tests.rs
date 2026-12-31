@@ -335,6 +335,43 @@ async fn occurrences_open_close_and_attach_incidents() -> anyhow::Result<()> {
 
 #[tokio::test]
 #[ignore = "requires a dedicated PostgreSQL database at IRON_VOX_TEST_DATABASE_URL"]
+async fn a_dry_probe_closes_only_its_own_leak() -> anyhow::Result<()> {
+    let history = PostgresPreferences::connect(isolated("incidents_leaks").await?).await?;
+    for (offset, subject) in [
+        (0, Some("under_reservoir")),
+        (10, Some("under_sump")),
+        (20, None),
+    ] {
+        history
+            .record(raised(Notice::LeakDetected, subject, None), at(offset))
+            .await?;
+    }
+    history
+        .record(
+            raised(Notice::LeakCleared, Some("under_reservoir"), None),
+            at(30),
+        )
+        .await?;
+    let mut open: Vec<Option<Subject>> = history
+        .open_incidents()
+        .await?
+        .into_iter()
+        .map(|incident| incident.key.subject)
+        .collect();
+    open.sort_by_key(|subject| subject.map(|subject| subject.as_str().to_owned()));
+    assert_eq!(open, [None, Subject::new("under_sump")]);
+    let linked: (Option<String>,) = sqlx::query_as(
+        "SELECT i.subject FROM notifications n JOIN incidents i ON i.id = n.incident_id
+         WHERE n.kind = 'leak_cleared'",
+    )
+    .fetch_one(&history.0)
+    .await?;
+    assert_eq!(linked.0.as_deref(), Some("under_reservoir"));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires a dedicated PostgreSQL database at IRON_VOX_TEST_DATABASE_URL"]
 async fn recorded_occurrences_wait_in_the_outbox_in_order() -> anyhow::Result<()> {
     let history = PostgresPreferences::connect(isolated("incidents_outbox").await?).await?;
     history

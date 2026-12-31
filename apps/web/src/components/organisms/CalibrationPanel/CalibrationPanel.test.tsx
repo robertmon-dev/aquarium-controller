@@ -1,4 +1,5 @@
-import type { Transport } from "@aquarium/api-client";
+import { baseUrl, clocks, type Transport } from "@aquarium/api-client";
+import { sealingDevice } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,12 +28,12 @@ function json(body: unknown): Response {
   });
 }
 
-function transportWith(
+function routes(
   probeVolts: number | null,
   tdsReferencePpm?: number,
   calibrationUnread = false,
-) {
-  const fetchImpl = vi.fn<Transport["fetchImpl"]>((url) => {
+): Transport["fetchImpl"] {
+  return (url) => {
     if (url.endsWith("/api/probe")) {
       return Promise.resolve(
         json({
@@ -75,12 +76,30 @@ function transportWith(
             : { ppm: null, ec_us_cm: null },
       }),
     );
-  });
+  };
+}
 
-  return { transport: { device, fetchImpl }, fetchImpl };
+function transportWith(
+  probeVolts: number | null,
+  tdsReferencePpm?: number,
+  calibrationUnread = false,
+) {
+  clocks.forget(baseUrl(device));
+  const fetchImpl = vi.fn<Transport["fetchImpl"]>(
+    routes(probeVolts, tdsReferencePpm, calibrationUnread),
+  );
+
+  return {
+    transport: {
+      device,
+      fetchImpl: sealingDevice(fetchImpl, device.token),
+    },
+    fetchImpl,
+  };
 }
 
 function liveDevice() {
+  clocks.forget(baseUrl(device));
   let frozenAt: number | null = null;
 
   const fetchImpl = vi.fn((url: string) => {
@@ -91,11 +110,14 @@ function liveDevice() {
       );
     }
 
-    return transportWith(1.52).transport.fetchImpl(url);
+    return routes(1.52)(url);
   });
 
   return {
-    transport: { device, fetchImpl },
+    transport: {
+      device,
+      fetchImpl: sealingDevice(fetchImpl, device.token),
+    },
     freeze: (offsetSeconds = 0) => {
       frozenAt = Math.floor(Date.now() / 1000) + offsetSeconds;
     },

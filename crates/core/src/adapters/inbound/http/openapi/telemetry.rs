@@ -15,8 +15,7 @@ pub(super) fn get_telemetry() {}
     path = "/api/events",
     tag = "telemetry",
     summary = "Telemetry stream (SSE)",
-    description = "Server-sent events: one `telemetry` event with the snapshot right after connecting, another on every change, and keepalive comments in between. `EventSource` cannot set headers, so this route also accepts the token as `?token=`; every other route rejects that fallback.",
-    security(("bearer" = []), ("token" = [])),
+    description = "Server-sent events: one `telemetry` event with the snapshot right after connecting, another on every change, and keepalive comments in between.",
     responses((
         status = 200,
         description = "`event: telemetry` frames, each carrying a snapshot",

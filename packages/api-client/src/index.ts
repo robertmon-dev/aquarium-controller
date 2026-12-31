@@ -1,6 +1,24 @@
 export type { ApiPath, DeviceConfig, RgbwId } from "./config";
-export { ApiError } from "./transport";
-export type { ApiErrorKind, FetchImpl, Transport } from "./transport";
+export {
+  ApiError,
+  deviceResponseKey,
+  signedFetch,
+  signedHeaders,
+} from "./transport";
+export type {
+  ApiErrorKind,
+  FetchImpl,
+  SignedHeaders,
+  SignedResponse,
+  Transport,
+} from "./transport";
+export { CLOCK_PATH, clocks, Clocks, type DeviceTime } from "./clock";
+export {
+  openResponse,
+  responseKey,
+  setRandomSource,
+  type RandomBytes,
+} from "./signing";
 export type { DeviceClient, OverridablePump } from "./client";
 export type { DebugClient, DebugSwitchTarget } from "./debug-client";
 export { createDebugClient, switchPath } from "./debug-client";
@@ -12,7 +30,7 @@ export {
   useSetDebugInterlocks,
   useSetDebugSwitch,
 } from "./debug-queries";
-export type { SseEvent } from "./events";
+export type { SseEvent, StreamOptions } from "./events";
 export type {
   DeviceFormMessages,
   DeviceFormValues,
@@ -66,13 +84,18 @@ export type {
   ParsedCalibrationForm,
 } from "./calibration-form";
 export {
+  notificationFailure,
   NotificationSaveError,
   readNotificationPreferences,
   setNotificationPreference,
+  type NotificationFailure,
   type NotificationPreferenceDto,
   type NotificationPreferenceRow,
 } from "./notification-preferences";
-export { updatePushSubscription, type PushRegistration } from "./push-subscriptions";
+export {
+  updatePushSubscription,
+  type PushRegistration,
+} from "./push-subscriptions";
 export {
   readAllIncidents,
   readIncidents,
@@ -84,3 +107,8 @@ export {
   type IncidentsDto,
 } from "./incidents";
 export { useIncidentActions, useIncidents } from "./incident-queries";
+export {
+  MissingIronVoxTokenError,
+  signedStackWrite,
+  STACK_CLOCK_PATH,
+} from "./stack-writes";

@@ -109,10 +109,7 @@ async fn the_event_stream_carries_the_allowed_origin() {
 
             let mut stream = TcpStream::connect(addr).await.expect("connect");
             stream
-                .write_all(
-                    format!("GET /api/events?token={TOKEN} HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                        .as_bytes(),
-                )
+                .write_all(get("/api/events", Some(TOKEN)).as_bytes())
                 .await
                 .expect("write");
 

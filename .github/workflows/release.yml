@@ -1,0 +1,149 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - deploy/base/kustomization.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  REGISTRY: ghcr.io/robertmon-dev
+
+jobs:
+  version:
+    name: Pinned version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the pin
+        id: version
+        run: |
+          tags=$(for image in iron-vox iron-guard aquarium-web; do
+            yq ".images[] | select(.name == \"$REGISTRY/$image\") | .newTag" deploy/base/kustomization.yaml
+          done | sort -u)
+          if [ "$(printf '%s\n' "$tags" | wc -l)" != 1 ] || ! printf '%s' "$tags" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "deploy/base must pin all three images to one vX.Y.Z, found: $tags" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "tag=dry-run" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$tags" = v0.0.0 ] || git rev-parse -q --verify "refs/tags/$tags" >/dev/null; then
+            echo "$tags is not a new release"
+          else
+            echo "tag=$tags" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  images:
+    name: Build and publish images
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      PUBLISH: ${{ needs.version.outputs.publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable, for contract generation only)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install
+        run: yarn install --immutable
+
+      - name: Build the web client
+        run: make web-build GEN_CARGO="cargo +stable"
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build iron-vox
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/iron-vox/Dockerfile
+          load: true
+          tags: ${{ env.REGISTRY }}/iron-vox:${{ env.TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.TAG }}
+
+      - name: Build iron-guard
+        uses: docker/build-push-action@v6
+        with:
+          context: crates/iron-guard
+          load: true
+          tags: ${{ env.REGISTRY }}/iron-guard:${{ env.TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.TAG }}
+
+      - name: Build aquarium-web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/caddy/Dockerfile
+          load: true
+          tags: ${{ env.REGISTRY }}/aquarium-web:${{ env.TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.TAG }}
+
+      - name: Smoke-run the images
+        run: |
+          docker run --rm "$REGISTRY/iron-vox:$TAG" --version
+          docker run --rm "$REGISTRY/iron-guard:$TAG" --version
+          docker run --rm -e INFLUX_READ_TOKEN=x -e INFLUX_ORG=home -e INFLUX_BUCKET=aquarium \
+            "$REGISTRY/aquarium-web:$TAG" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        run: |
+          for image in iron-vox iron-guard aquarium-web; do
+            docker push "$REGISTRY/$image:$TAG"
+          done
+
+      - name: Tag the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

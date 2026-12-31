@@ -151,6 +151,7 @@ async fn raise_in(
         Effect::Open(key) => Some(open(tx, key, alert, last, at).await?),
         Effect::Momentary(key) => Some(momentary(tx, key, alert, at).await?),
         Effect::Close(kinds) => close(tx, kinds, at).await?,
+        Effect::End(key) => close_one(tx, key, at).await?,
         Effect::Attach(kind) => attached(tx, kind).await?,
         Effect::None => None,
     };
@@ -234,6 +235,23 @@ async fn close(tx: &mut PgConnection, kinds: &[IncidentKind], at: f64) -> Result
          SELECT id FROM closed ORDER BY started_at, id LIMIT 1",
     )
     .bind(&kinds)
+    .bind(at)
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(closed.map(|(id,)| id))
+}
+
+async fn close_one(tx: &mut PgConnection, key: IncidentKey, at: f64) -> Result<Option<i64>> {
+    let closed: Option<(i64,)> = sqlx::query_as(
+        "WITH closed AS (
+             UPDATE incidents SET ended_at = to_timestamp($3)
+             WHERE kind = $1 AND subject IS NOT DISTINCT FROM $2 AND ended_at IS NULL
+             RETURNING id, started_at
+         )
+         SELECT id FROM closed ORDER BY started_at, id LIMIT 1",
+    )
+    .bind(key.kind.as_str())
+    .bind(key.subject.as_ref().map(Subject::as_str))
     .bind(at)
     .fetch_optional(&mut *tx)
     .await?;

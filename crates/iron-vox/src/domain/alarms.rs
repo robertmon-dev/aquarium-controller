@@ -4,10 +4,12 @@ use super::{Alert, Fault, IncidentKey, IncidentKind, Notice, Occurrence, OpenInc
 
 mod debug;
 mod faults;
+mod floor;
 mod temperature;
 
 use debug::DebugWatch;
 use faults::Faults;
+use floor::Floor;
 use temperature::Temperature;
 
 #[derive(Clone, Copy, Debug)]
@@ -23,8 +25,8 @@ pub struct AlarmLimits {
 #[derive(Clone, Default)]
 pub struct Alarms {
     sample: Option<(u64, Instant)>,
-    leak: bool,
-    dry_since: Option<Instant>,
+    floor: Floor,
+    lockout: bool,
     temperature: Temperature,
     ph_latched: bool,
     faults: Faults,
@@ -36,7 +38,8 @@ impl Alarms {
         for incident in open {
             let kind = incident.key.kind;
             match kind {
-                IncidentKind::Leak => self.leak = true,
+                IncidentKind::Leak => self.floor.resume(incident.key.subject),
+                IncidentKind::FloodLockout => self.lockout = true,
                 IncidentKind::TemperatureHigh | IncidentKind::TemperatureLow => {
                     self.temperature.resume(kind, incident.peak);
                 }
@@ -87,7 +90,7 @@ impl Alarms {
             }
             lapsed = now.duration_since(at) > limits.stall_after;
             if lapsed {
-                self.dry_since = None;
+                self.floor.lapse();
             }
         }
         self.sample = Some((sample, now));
@@ -95,9 +98,20 @@ impl Alarms {
         let mode = self.debug.observe(vitals.debug, now, limits.remind_every);
         let mut occurrences: Vec<Occurrence> = Vec::new();
         occurrences.extend(
-            self.water_on_floor(vitals.leak, now, limits)
-                .map(|notice| Occurrence::from(Alert::from(notice))),
+            self.floor
+                .observe(vitals.flood, now, limits)
+                .into_iter()
+                .map(Occurrence::from),
         );
+        if !vitals.debug {
+            if vitals.flood.latched && !self.lockout {
+                occurrences.push(Alert::from(Notice::FloodLockout).into());
+            }
+            if !vitals.flood.latched && self.lockout {
+                occurrences.push(Alert::from(Notice::FloodLockoutReleased).into());
+            }
+            self.lockout = vitals.flood.latched;
+        }
         occurrences.extend(self.temperature.observe(vitals, now, limits));
         if vitals.ph_latched && !self.ph_latched {
             occurrences.push(Alert::from(Notice::PhLatched).into());
@@ -128,26 +142,5 @@ impl Alarms {
                 .chain(occurrences)
                 .collect(),
         )
-    }
-
-    fn water_on_floor(&mut self, wet: bool, now: Instant, limits: AlarmLimits) -> Option<Notice> {
-        if wet {
-            self.dry_since = None;
-            if self.leak {
-                return None;
-            }
-            self.leak = true;
-            return Some(Notice::LeakDetected);
-        }
-        if !self.leak {
-            return None;
-        }
-        let since = *self.dry_since.get_or_insert(now);
-        if now.duration_since(since) < limits.recovery_after {
-            return None;
-        }
-        self.leak = false;
-        self.dry_since = None;
-        Some(Notice::LeakCleared)
     }
 }

@@ -1,0 +1,1 @@
+window.__AQUARIUM__ = {};

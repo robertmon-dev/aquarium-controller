@@ -136,7 +136,7 @@ impl ObserverSettings {
         let vapid_public_key = vars.optional("VAPID_PUBLIC_KEY").unwrap_or_default();
         let available = availability(&workers, !vapid_public_key.is_empty());
         let redis_url = Secret::new(vars.required("REDIS_URL"));
-        let api_token = Secret::new(vars.optional("API_TOKEN").unwrap_or_default());
+        let api_token = Secret::new(vars.optional("IRON_VOX_TOKEN").unwrap_or_default());
         let device = vars.optional("DEVICE_URL").is_some();
         let source = if device {
             vars.device_source()
@@ -331,7 +331,7 @@ impl<F: Fn(&str) -> Option<String>> Vars<F> {
 
     fn device_source(&mut self) -> Option<SourceSettings> {
         let endpoint = self.endpoint("DEVICE_URL", "/api/telemetry");
-        let token = Secret::new(self.required("API_TOKEN"));
+        let token = Secret::new(self.required("DEVICE_READ_TOKEN"));
         let snapshot_every = self.seconds("SNAPSHOT_EVERY_S", DEFAULT_SNAPSHOT_EVERY_S, 1);
         let keep_days = self.number("SNAPSHOT_KEEP_DAYS", DEFAULT_SNAPSHOT_KEEP_DAYS, 1);
         Some(SourceSettings::Device(DeviceSettings {

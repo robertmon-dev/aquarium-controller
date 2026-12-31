@@ -1,3 +1,7 @@
+import {
+  notificationFailure,
+  type NotificationFailure,
+} from "@aquarium/api-client";
 import { spacing } from "@aquarium/theme";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
@@ -11,10 +15,20 @@ import {
   unregisterPhone,
 } from "./registration";
 
-export const MobilePush = ({ bearer }: { bearer: string }): ReactNode => {
+const subscriptionFailure = {
+  missingToken: "notifications.ironVoxTokenMissing",
+  rejected: "notifications.tokenRejected",
+  failed: "notifications.subscriptionFailed",
+} as const;
+
+export const MobilePush = ({
+  ironVoxToken,
+}: {
+  ironVoxToken: string | undefined;
+}): ReactNode => {
   const t = useT();
   const [state, setState] = useState<
-    "idle" | "pending" | "enabled" | "disabled" | "failed"
+    "idle" | "pending" | "enabled" | "disabled" | NotificationFailure
   >("idle");
   const [registered, setRegistered] = useState(false);
 
@@ -22,24 +36,26 @@ export const MobilePush = ({ bearer }: { bearer: string }): ReactNode => {
     if (Platform.OS === "web") return;
     readRegistration().then(
       (token) => setRegistered(token !== null),
-      () => setState("failed"),
+      (error: unknown) => setState(notificationFailure(error)),
     );
   }, []);
 
   const change = async (enable: boolean) => {
     setState("pending");
     try {
-      await (enable ? registerPhone(bearer) : unregisterPhone(bearer));
+      await (enable
+        ? registerPhone(ironVoxToken)
+        : unregisterPhone(ironVoxToken));
       setRegistered(enable);
       setState(enable ? "enabled" : "disabled");
-    } catch {
-      setState("failed");
+    } catch (error) {
+      setState(notificationFailure(error));
     }
   };
 
   if (Platform.OS === "web") return null;
 
-  const busy = !stack || !bearer || state === "pending";
+  const busy = !stack || !ironVoxToken || state === "pending";
 
   return (
     <Card variant="outlined" padding="md" width="full">
@@ -62,10 +78,17 @@ export const MobilePush = ({ bearer }: { bearer: string }): ReactNode => {
         {state === "enabled" || state === "disabled" ? (
           <Alert variant="success">{t(`notifications.${state}`)}</Alert>
         ) : null}
-        {state === "failed" ? (
-          <Alert variant="danger">{t("notifications.subscriptionFailed")}</Alert>
+        {state === "missingToken" ||
+        state === "rejected" ||
+        state === "failed" ? (
+          <Alert variant="danger">{t(subscriptionFailure[state])}</Alert>
         ) : null}
-        {stack ? <MobilePushPreferences base={stack} bearer={bearer} /> : null}
+        {stack && !ironVoxToken ? (
+          <Alert variant="info">{t("notifications.ironVoxTokenMissing")}</Alert>
+        ) : null}
+        {stack ? (
+          <MobilePushPreferences base={stack} ironVoxToken={ironVoxToken} />
+        ) : null}
       </View>
     </Card>
   );

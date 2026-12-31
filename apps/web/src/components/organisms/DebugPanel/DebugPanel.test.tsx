@@ -1,10 +1,18 @@
-import type { DebugStateDto, Transport } from "@aquarium/api-client";
+import {
+  baseUrl,
+  clocks,
+  type DebugStateDto,
+  type Transport,
+} from "@aquarium/api-client";
+import { sealingDevice } from "@aquarium/api-client/testing";
 import { memoryAdapter } from "@aquarium/i18n/adapter";
 import { LocaleProvider } from "@aquarium/i18n/use-locale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DebugPanel } from "./DebugPanel";
+
+const device = { host: "10.0.0.2", port: 80, token: "tok" };
 
 const state: DebugStateDto = {
   interlocks: {
@@ -33,9 +41,10 @@ function renderPanel(body: DebugStateDto = state, reply?: Reply) {
   const fetchImpl = vi.fn<Transport["fetchImpl"]>(
     (url, init) => reply?.(url, init) ?? Promise.resolve(json(body)),
   );
+  clocks.forget(baseUrl(device));
   const transport: Transport = {
-    device: { host: "10.0.0.2", port: 80, token: "tok" },
-    fetchImpl,
+    device,
+    fetchImpl: sealingDevice(fetchImpl, device.token),
   };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },

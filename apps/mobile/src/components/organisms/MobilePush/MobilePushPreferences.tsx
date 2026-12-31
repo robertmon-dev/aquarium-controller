@@ -1,4 +1,5 @@
 import {
+  notificationFailure,
   readNotificationPreferences,
   setNotificationPreference,
   type NotificationPreferenceDto,
@@ -11,12 +12,18 @@ import { Switch, View } from "react-native";
 import { Alert, Button, TextDisplay } from "@/components/atoms";
 import { useT } from "@/i18n/use-locale";
 
+const saveFailure = {
+  missingToken: "notifications.ironVoxTokenMissing",
+  rejected: "notifications.tokenRejected",
+  failed: "notifications.saveFailed",
+} as const;
+
 export const MobilePushPreferences = ({
   base,
-  bearer,
+  ironVoxToken,
 }: {
   base: string;
-  bearer: string;
+  ironVoxToken: string | undefined;
 }): ReactNode => {
   const t = useT();
   const client = useQueryClient();
@@ -28,7 +35,7 @@ export const MobilePushPreferences = ({
   });
   const save = useMutation({
     mutationFn: (change: NotificationPreferenceDto) =>
-      setNotificationPreference(base, change, bearer),
+      setNotificationPreference(base, change, ironVoxToken),
     onMutate: () => client.cancelQueries({ queryKey }),
     onSuccess: (saved) => {
       client.setQueryData<NotificationPreferenceRow[]>(queryKey, (previous) =>
@@ -80,13 +87,13 @@ export const MobilePushPreferences = ({
           <Switch
             accessibilityLabel={t(`notifications.${row.kind}`)}
             value={row.enabled}
-            disabled={!row.available || !bearer || save.isPending}
+            disabled={!row.available || !ironVoxToken || save.isPending}
             onValueChange={(enabled) => save.mutate({ ...row, enabled })}
           />
         </View>
       ))}
       {save.isError ? (
-        <Alert variant="danger">{t("notifications.saveFailed")}</Alert>
+        <Alert variant="danger">{t(saveFailure[notificationFailure(save.error)])}</Alert>
       ) : null}
     </View>
   );

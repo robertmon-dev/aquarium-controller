@@ -1,4 +1,8 @@
-import { NotificationSaveError, useIncidentActions, useIncidents } from "@aquarium/api-client";
+import {
+  notificationFailure,
+  useIncidentActions,
+  useIncidents,
+} from "@aquarium/api-client";
 import { colors, screenStyles, spacing } from "@aquarium/theme";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
@@ -8,13 +12,24 @@ import { useT } from "@/i18n/use-locale";
 import { IncidentsActive } from "./IncidentsActive";
 import { IncidentsHistory } from "./IncidentsHistory";
 
-export const NotificationInbox = ({ base, bearer }: { base: string; bearer: string }): ReactNode => {
+const actionFailure = {
+  missingToken: "notifications.ironVoxTokenMissing",
+  rejected: "notifications.tokenRejected",
+  failed: "notifications.incidents.actionFailed",
+} as const;
+
+export const NotificationInbox = ({
+  base,
+  ironVoxToken,
+}: {
+  base: string;
+  ironVoxToken: string | undefined;
+}): ReactNode => {
   const t = useT();
   const incidents = useIncidents(base);
-  const { mark, readAll } = useIncidentActions(base, bearer);
-  const busy = !bearer || mark.isPending || readAll.isPending;
+  const { mark, readAll } = useIncidentActions(base, ironVoxToken);
+  const busy = !ironVoxToken || mark.isPending || readAll.isPending;
   const failure = mark.error ?? readAll.error;
-  const rejected = failure instanceof NotificationSaveError && failure.status === 401;
 
   const resetActions = (): void => {
     mark.reset();
@@ -43,10 +58,11 @@ export const NotificationInbox = ({ base, bearer }: { base: string; bearer: stri
         {incidents.isError && (
           <Alert variant="warning">{t("notifications.incidents.loadFailed")}</Alert>
         )}
+        {!ironVoxToken ? (
+          <Alert variant="info">{t("notifications.ironVoxTokenMissing")}</Alert>
+        ) : null}
         {failure ? (
-          <Alert variant="danger">
-            {rejected ? t("notifications.tokenRejected") : t("notifications.incidents.actionFailed")}
-          </Alert>
+          <Alert variant="danger">{t(actionFailure[notificationFailure(failure)])}</Alert>
         ) : null}
         {incidents.isPending ? (
           <Text style={screenStyles.mutedText}>{t("notifications.incidents.loading")}</Text>

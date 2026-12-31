@@ -23,6 +23,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@aquarium/api-client@workspace:packages/api-client"
   dependencies:
+    "@noble/ciphers": "npm:2.5.0"
+    "@noble/hashes": "npm:2.5.1"
     "@tanstack/react-query": "npm:5.106.1"
     eslint: "npm:9.39.5"
     typescript: "npm:~6.0.3"
@@ -1877,6 +1879,20 @@ __metadata:
     "@jridgewell/resolve-uri": "npm:^3.1.0"
     "@jridgewell/sourcemap-codec": "npm:^1.4.14"
   checksum: 10c0/4b30ec8cd56c5fd9a661f088230af01e0c1a3888d11ffb6b47639700f71225be21d1f7e168048d6d4f9449207b978a235c07c8f15c07705685d16dc06280e9d9
+  languageName: node
+  linkType: hard
+
+"@noble/ciphers@npm:2.5.0":
+  version: 2.5.0
+  resolution: "@noble/ciphers@npm:2.5.0"
+  checksum: 10c0/8c35b67c70275ec2ce9fdf74c6c3272d85a1ccd99cb28f2e0298762666864f881aa60c183b1d4fa8a5e8cbf7d63a4daa25cbf6f5ba0d04a666ae42879242265f
+  languageName: node
+  linkType: hard
+
+"@noble/hashes@npm:2.5.1":
+  version: 2.5.1
+  resolution: "@noble/hashes@npm:2.5.1"
+  checksum: 10c0/bfaff549b81b7e8f3c16fc8c4fd38d6c98f5e126d4f3c790c1f991a6f112a45185c5fcb625520a5fb318720941aa10ca596f7dead2f2ff13b8bc8e466fa91d5f
   languageName: node
   linkType: hard
 
@@ -5937,6 +5953,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"expo-crypto@npm:~58.0.9":
+  version: 58.0.9
+  resolution: "expo-crypto@npm:58.0.9"
+  peerDependencies:
+    expo: "*"
+  checksum: 10c0/0bd3ee3578e7ac8c546032d4aca0934aa4da5fe8529e0b1ce9b5707e7050bd40ae0984ac9b58d1cf7f749df36728ba37b1e96a13930c3acf5bff2551116a66bc
+  languageName: node
+  linkType: hard
+
 "expo-device@npm:~58.0.5":
   version: 58.0.5
   resolution: "expo-device@npm:58.0.5"
@@ -8545,6 +8570,7 @@ __metadata:
     eslint-config-expo: "npm:~58.0.4"
     expo: "npm:~58.0.23"
     expo-constants: "npm:~58.0.15"
+    expo-crypto: "npm:~58.0.9"
     expo-device: "npm:~58.0.5"
     expo-font: "npm:~58.0.11"
     expo-glass-effect: "npm:~58.0.5"
@@ -10758,7 +10784,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"swagger-client@npm:^3.39.0":
+"swagger-client@npm:3.39.0, swagger-client@npm:^3.39.0":
   version: 3.39.0
   resolution: "swagger-client@npm:3.39.0"
   dependencies:
@@ -11697,6 +11723,7 @@ __metadata:
     react-router-dom: "npm:^7.18.5"
     react-toastify: "npm:^10.0.6"
     sass: "npm:^1.108.1"
+    swagger-client: "npm:3.39.0"
     swagger-ui-react: "npm:5.35.0"
     typescript: "npm:~6.0.3"
     typescript-eslint: "npm:8.72.1"

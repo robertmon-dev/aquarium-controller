@@ -1,14 +1,24 @@
-use anyhow::{ensure, Context, Result};
-use reqwest::{Client, StatusCode, Url};
+use anyhow::{Context, Result};
+use reqwest::{Client, Url};
 use serde::Deserialize;
 
-use crate::domain::{Boot, Fault, Notice, Reading, Subject, Telemetry, Vitals};
+use crate::domain::{Boot, Fault, Flood, Notice, Reading, Subject, Telemetry, Vitals};
 use crate::ports::{DeviceFeed, Snapshot};
 
+mod transport;
+
+use transport::Transport;
+
 pub struct Device {
-    pub client: Client,
-    pub endpoint: Url,
-    pub token: String,
+    transport: Transport,
+}
+
+impl Device {
+    pub fn new(client: Client, endpoint: Url, token: String) -> Self {
+        Self {
+            transport: Transport::new(client, endpoint, token),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -127,23 +137,20 @@ struct Co2Dto {
 #[derive(Deserialize)]
 struct FloodDto {
     latched: bool,
+    #[serde(default)]
+    probes: Option<ProbesDto>,
+}
+
+#[derive(Deserialize)]
+struct ProbesDto {
+    reservoir: bool,
+    sump: bool,
 }
 
 impl DeviceFeed for Device {
     async fn fetch(&self) -> Result<Snapshot> {
-        let response = self
-            .client
-            .get(self.endpoint.clone())
-            .bearer_auth(&self.token)
-            .send()
-            .await
-            .context("reaching the controller")?;
-        ensure!(
-            response.status() == StatusCode::OK,
-            "controller returned HTTP {}",
-            response.status()
-        );
-        parse_snapshot(response.text().await?)
+        let body = self.transport.get().await?;
+        parse_snapshot(String::from_utf8(body).context("controller telemetry is not UTF-8")?)
     }
 }
 
@@ -157,7 +164,7 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
             uptime_s: dto.system_health.uptime_seconds,
         },
         vitals: (dto.system_health.uptime_seconds > 0).then(|| Vitals {
-            leak: dto.leak_detected || dto.flood.is_some_and(|flood| flood.latched),
+            flood: flood(&dto),
             tank_c: dto.temperature.tank_celsius,
             sump_c: dto.temperature.sump_celsius,
             ph_latched: dto.co2.ph_latched,
@@ -175,6 +182,16 @@ fn parse_snapshot(payload: String) -> Result<Snapshot> {
         }),
     };
     Ok(Snapshot { reading, payload })
+}
+
+fn flood(dto: &TelemetryDto) -> Flood {
+    let probes = dto.flood.as_ref().and_then(|flood| flood.probes.as_ref());
+    Flood {
+        under_reservoir: probes.is_some_and(|probes| probes.reservoir),
+        under_sump: probes.is_some_and(|probes| probes.sump),
+        unlocated: dto.leak_detected && probes.is_none(),
+        latched: dto.flood.as_ref().is_some_and(|flood| flood.latched),
+    }
 }
 
 fn faults(dto: &TelemetryDto) -> Vec<Fault> {
@@ -268,5 +285,7 @@ fn faults(dto: &TelemetryDto) -> Vec<Fault> {
     found
 }
 
+#[cfg(test)]
+mod signed_fetch;
 #[cfg(test)]
 mod tests;

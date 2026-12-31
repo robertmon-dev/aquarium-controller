@@ -1,5 +1,9 @@
-declare const __INFLUX_ORG__: string | undefined;
-declare const __INFLUX_BUCKET__: string | undefined;
+interface RuntimeConfig {
+  influxOrg?: string;
+  influxBucket?: string;
+}
 
-export const ORG = typeof __INFLUX_ORG__ === "string" ? __INFLUX_ORG__ : "home";
-export const BUCKET = typeof __INFLUX_BUCKET__ === "string" ? __INFLUX_BUCKET__ : "aquarium";
+const runtime = (globalThis as { __AQUARIUM__?: RuntimeConfig }).__AQUARIUM__;
+
+export const ORG = runtime?.influxOrg || "home";
+export const BUCKET = runtime?.influxBucket || "aquarium";

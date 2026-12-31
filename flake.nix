@@ -35,6 +35,12 @@
             pkgs.curl
             pkgs.unzip
             pkgs.xz
+            pkgs.jq
+            pkgs.kubectl
+            pkgs.kustomize
+            pkgs.kubeconform
+            pkgs.k3d
+            pkgs.gh
 
             pkgs.nodejs_22
             pkgs.corepack

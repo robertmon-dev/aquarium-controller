@@ -1,5 +1,10 @@
-import type { DeviceConfig, Transport } from "@aquarium/api-client";
+import {
+  setRandomSource,
+  type DeviceConfig,
+  type Transport,
+} from "@aquarium/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Crypto from "expo-crypto";
 import {
   createContext,
   useContext,
@@ -15,6 +20,8 @@ import { loadDevice, saveDevice } from "@/device/store";
 import { LocaleProvider } from "@/i18n/use-locale";
 
 const queryClient = new QueryClient();
+
+setRandomSource((length) => Crypto.getRandomBytes(length));
 
 watchAppFocus();
 

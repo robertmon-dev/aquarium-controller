@@ -1,0 +1,47 @@
+{
+  "key": "aq1-vector-key",
+  "method": "PUT",
+  "target": "/api/lighting/override",
+  "boot": "0001020304050607",
+  "ts": 42,
+  "nonce": "000102030405060708090a0b0c0d0e0f",
+  "body": "{\"target\":{\"profile\":\"moonlight\"},\"duration_s\":600}",
+  "digest": "6982f571ff8936a476827b3c3fbe92b68598093fef5d148b615bdcd27d012b6d",
+  "canonical": "AQ1\nPUT\n/api/lighting/override\n0001020304050607\n42\n000102030405060708090a0b0c0d0e0f\n6982f571ff8936a476827b3c3fbe92b68598093fef5d148b615bdcd27d012b6d",
+  "sig": "05bb8244275714c140762ad9db41c343800684f906294ca46ecf51b37fadd3e9",
+  "authorization": "AQ1 boot=0001020304050607, ts=42, nonce=000102030405060708090a0b0c0d0e0f, sig=05bb8244275714c140762ad9db41c343800684f906294ca46ecf51b37fadd3e9",
+  "content_digest": "sha-256=6982f571ff8936a476827b3c3fbe92b68598093fef5d148b615bdcd27d012b6d",
+  "response_key": "630bd0da66c55798589254f43e9bc14027f4864ebb1961210e0f4dc61d98266e",
+  "response": {
+    "seal_nonce": "101112131415161718191a1b",
+    "status": 200,
+    "body": "{\"ok\":true}",
+    "sealed": "101112131415161718191a1b0abfc7e197f59ab4aa2ae20923111c94597d9d915c0004c680bed1a5e6"
+  },
+  "event": {
+    "seal_nonce": "202122232425262728292a2b",
+    "seq": 3,
+    "data": "{\"t\":1}",
+    "sealed": "202122232425262728292a2ba14fde855f0e181790ed535789151c738887b8661ef65c",
+    "sealed_base64": "ICEiIyQlJicoKSoroU/ehV8OGBeQ7VNXiRUcc4iHuGYe9lw="
+  },
+  "get": {
+    "method": "GET",
+    "target": "/api/telemetry?since=0&x=%7E",
+    "boot": "0001020304050607",
+    "ts": 4294967295,
+    "nonce": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "body": "",
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "canonical": "AQ1\nGET\n/api/telemetry?since=0&x=%7E\n0001020304050607\n4294967295\nf0f1f2f3f4f5f6f7f8f9fafbfcfdfeff\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sig": "0afadddde007e3c51d2cb06a61b50ba1eb9a0f4a3783745a0de4998e25825eb4",
+    "authorization": "AQ1 boot=0001020304050607, ts=4294967295, nonce=f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff, sig=0afadddde007e3c51d2cb06a61b50ba1eb9a0f4a3783745a0de4998e25825eb4",
+    "content_digest": "sha-256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "response": {
+      "seal_nonce": "303132333435363738393a3b",
+      "status": 204,
+      "body": "",
+      "sealed": "303132333435363738393a3b3efa714993527aaa0269b37ac2d5469c7a9d"
+    }
+  }
+}

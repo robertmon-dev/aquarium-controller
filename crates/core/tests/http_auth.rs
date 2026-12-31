@@ -33,7 +33,7 @@ async fn telemetry_with_a_wrong_token_is_rejected() {
 }
 
 #[tokio::test]
-async fn query_token_is_rejected_outside_the_events_route() {
+async fn a_query_token_is_rejected() {
     LocalSet::new()
         .run_until(async {
             let addr = start(Arc::new(InMemoryTelemetryStore::new())).await;
@@ -47,8 +47,23 @@ async fn query_token_is_rejected_outside_the_events_route() {
 
             assert!(
                 response.starts_with("HTTP/1.1 401"),
-                "the query-token fallback must apply ONLY to /api/events, got: {response}"
+                "a query token must never authorize, got: {response}"
             );
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_query_token_does_not_open_the_event_stream() {
+    LocalSet::new()
+        .run_until(async {
+            let addr = start(Arc::new(InMemoryTelemetryStore::new())).await;
+            let response = raw(
+                addr,
+                &format!("GET /api/events?token={TOKEN} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"),
+            )
+            .await;
+            assert!(response.starts_with("HTTP/1.1 401"), "got: {response}");
         })
         .await;
 }

@@ -8,9 +8,14 @@ it("falls back to the stack example values", async () => {
   expect([ORG, BUCKET]).toEqual(["home", "aquarium"]);
 });
 
-it("uses the values the build was given", async () => {
-  vi.stubGlobal("__INFLUX_ORG__", "lab");
-  vi.stubGlobal("__INFLUX_BUCKET__", "reef");
+it("uses the values the server rendered", async () => {
+  vi.stubGlobal("__AQUARIUM__", { influxOrg: "lab", influxBucket: "reef" });
   const { BUCKET, ORG } = await import("./target");
   expect([ORG, BUCKET]).toEqual(["lab", "reef"]);
+});
+
+it("falls back per value when one is missing or empty", async () => {
+  vi.stubGlobal("__AQUARIUM__", { influxOrg: "", influxBucket: "reef" });
+  const { BUCKET, ORG } = await import("./target");
+  expect([ORG, BUCKET]).toEqual(["home", "reef"]);
 });

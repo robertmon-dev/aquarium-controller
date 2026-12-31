@@ -27,6 +27,10 @@ fn openers_open_an_incident_keyed_by_their_subject() {
         Notice::DebugEntered.effect(None),
         Effect::Open(IncidentKey::plain(IncidentKind::Debug))
     );
+    assert_eq!(
+        Notice::FloodLockout.effect(None),
+        Effect::Open(IncidentKey::plain(IncidentKind::FloodLockout))
+    );
 }
 
 #[test]
@@ -40,12 +44,20 @@ fn clearing_notices_close_and_reminders_attach() {
         Effect::Close(&[IncidentKind::TelemetryMissing])
     );
     assert_eq!(
+        Notice::LeakCleared.effect(Subject::new("under_reservoir")),
+        Effect::End(key(IncidentKind::Leak, "under_reservoir"))
+    );
+    assert_eq!(
         Notice::LeakCleared.effect(None),
-        Effect::Close(&[IncidentKind::Leak])
+        Effect::End(IncidentKey::plain(IncidentKind::Leak))
     );
     assert_eq!(
         Notice::DebugLeft.effect(None),
         Effect::Close(&[IncidentKind::Debug])
+    );
+    assert_eq!(
+        Notice::FloodLockoutReleased.effect(None),
+        Effect::Close(&[IncidentKind::FloodLockout])
     );
     assert_eq!(
         Notice::DebugReminder.effect(Subject::new("120")),
@@ -60,6 +72,7 @@ fn clearing_notices_close_and_reminders_attach() {
 #[test]
 fn severity_follows_the_toast_tones() {
     assert_eq!(IncidentKind::Leak.severity(), Severity::Critical);
+    assert_eq!(IncidentKind::FloodLockout.severity(), Severity::Critical);
     assert_eq!(IncidentKind::FloatTripped.severity(), Severity::Critical);
     assert_eq!(IncidentKind::TelemetryMissing.severity(), Severity::Warning);
     assert_eq!(IncidentKind::StorageFault.severity(), Severity::Warning);
@@ -102,6 +115,7 @@ fn faults_map_back_to_their_notice() {
     assert_eq!(key.kind, IncidentKind::BarrelFault);
     assert_eq!(key.kind.fault_notice(), Some(Notice::BarrelFault));
     assert_eq!(IncidentKind::Leak.fault_notice(), None);
+    assert_eq!(IncidentKind::FloodLockout.fault_notice(), None);
 }
 
 #[test]
@@ -147,7 +161,7 @@ const LIMITS: AlarmLimits = AlarmLimits {
 };
 
 const CALM: Vitals = Vitals {
-    leak: false,
+    flood: DRY,
     tank_c: Some(26.5),
     sump_c: Some(26.4),
     ph_latched: false,
@@ -368,16 +382,83 @@ fn open(key: IncidentKey) -> OpenIncident {
     }
 }
 
+fn raised_named(seen: &[(u64, Occurrence)]) -> Vec<(u64, Notice, Option<Subject>)> {
+    seen.iter()
+        .filter_map(|(at, o)| o.raised().map(|a| (*at, a.notice, a.subject)))
+        .collect()
+}
+
 #[test]
 fn a_resumed_leak_is_not_told_again_and_clears_when_dry() {
     let alarms = resumed(&[open(IncidentKey::plain(IncidentKind::Leak))], LIMITS);
-    let wet = Vitals { leak: true, ..CALM };
+    let wet = Vitals {
+        flood: Flood {
+            unlocated: true,
+            ..DRY
+        },
+        ..CALM
+    };
     let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
-    let raised: Vec<(u64, Notice)> = seen
-        .iter()
-        .filter_map(|(at, o)| o.raised().map(|a| (*at, a.notice)))
-        .collect();
-    assert_eq!(raised, [(150, Notice::LeakCleared)]);
+    assert_eq!(raised_named(&seen), [(150, Notice::LeakCleared, None)]);
+}
+
+#[test]
+fn a_resumed_sump_leak_stays_quiet_while_wet_and_clears_after_staying_dry() {
+    let sump = key(IncidentKind::Leak, "under_sump");
+    let alarms = resumed(&[open(sump)], LIMITS);
+    let wet = Vitals {
+        flood: Flood {
+            under_sump: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
+    assert_eq!(
+        raised_named(&seen),
+        [(150, Notice::LeakCleared, Subject::new("under_sump"))]
+    );
+}
+
+#[test]
+fn a_resumed_leak_without_a_probe_clears_once_the_probes_read_dry() {
+    let alarms = resumed(&[open(IncidentKey::plain(IncidentKind::Leak))], LIMITS);
+    let seen = run(alarms, &[(0, CALM), (200, CALM)]);
+    assert_eq!(raised_named(&seen), [(120, Notice::LeakCleared, None)]);
+}
+
+#[test]
+fn a_resumed_leak_with_an_unknown_subject_is_unlocated() {
+    let alarms = resumed(&[open(key(IncidentKind::Leak, "something"))], LIMITS);
+    let wet = Vitals {
+        flood: Flood {
+            unlocated: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, wet), (30, CALM), (200, CALM)]);
+    assert_eq!(raised_named(&seen), [(150, Notice::LeakCleared, None)]);
+}
+
+#[test]
+fn a_resumed_lockout_stays_quiet_while_latched_and_is_released_once() {
+    let alarms = resumed(
+        &[open(IncidentKey::plain(IncidentKind::FloodLockout))],
+        LIMITS,
+    );
+    let latched = Vitals {
+        flood: Flood {
+            latched: true,
+            ..DRY
+        },
+        ..CALM
+    };
+    let seen = run(alarms, &[(0, latched), (100, CALM), (200, CALM)]);
+    assert_eq!(
+        raised_named(&seen),
+        [(100, Notice::FloodLockoutReleased, None)]
+    );
 }
 
 #[test]
@@ -535,6 +616,7 @@ fn incident_kind_names_match_their_serialised_form() {
     let kinds = [
         IncidentKind::TelemetryMissing,
         IncidentKind::Leak,
+        IncidentKind::FloodLockout,
         IncidentKind::TemperatureHigh,
         IncidentKind::TemperatureLow,
         IncidentKind::PhLatched,
@@ -557,7 +639,7 @@ fn incident_kind_names_match_their_serialised_form() {
         IncidentKind::Debug,
         IncidentKind::ControllerRestarted,
     ];
-    assert_eq!(kinds.len(), 23);
+    assert_eq!(kinds.len(), 24);
     for kind in kinds {
         assert_eq!(serde_json::to_value(kind).unwrap(), kind.as_str());
     }

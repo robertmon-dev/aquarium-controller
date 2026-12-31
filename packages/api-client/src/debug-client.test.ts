@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clocks } from "./clock";
+import { baseUrl } from "./config";
 import { createDebugClient } from "./debug-client";
+import { sealingDevice } from "./testing";
 import { ApiError } from "./transport";
 
 const device = { host: "10.0.0.2", port: 80, token: "tok" };
+
+beforeEach(() => clocks.forget(baseUrl(device)));
 
 const state = {
   interlocks: { enabled: true, blocked: [] },
@@ -18,7 +23,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function clientWith(response: Response) {
   const fetchImpl = vi.fn().mockResolvedValue(response);
-  return { client: createDebugClient({ device, fetchImpl }), fetchImpl };
+  const client = createDebugClient({
+    device,
+    fetchImpl: sealingDevice(fetchImpl, device.token),
+  });
+  return { client, fetchImpl };
 }
 
 describe("createDebugClient", () => {

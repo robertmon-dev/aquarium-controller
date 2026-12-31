@@ -18,6 +18,8 @@ ELF_DEBUG     := target/$(TARGET)/debug/$(BIN)
 
 ENV_FILE ?= .env
 
+DEVICE_REQUEST := node --import ./scripts/register-ts-resolver.mjs scripts/device-request.mts
+
 DOCKER_DIR    := docker
 DOCKER_ENV    := $(DOCKER_DIR)/.env
 COMPOSE       := docker compose -f $(DOCKER_DIR)/compose.yml --project-directory $(DOCKER_DIR)
@@ -59,7 +61,7 @@ help: ## Display this help message
 # Scan only this Makefile, not MAKEFILE_LIST: "-include .env" appends .env to
 # that list, and with more than one input file grep prefixes every match with
 # the filename, which awk then reports as the target name.
-	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(CYAN)%-24s$(RESET) %s\n", $$1, $$2}'
 
 # ==============================================================================
 # Environment
@@ -68,30 +70,56 @@ help: ## Display this help message
 .PHONY: check-env
 check-env: ## Verify build-time secrets are present
 	@$(LOAD_ENV) \
-	for name in WIFI_SSID WIFI_PASS API_TOKEN; do \
+	for name in WIFI_SSID WIFI_PASS API_TOKEN API_READ_TOKEN; do \
 		eval "val=\$$$$name"; \
 		[ -n "$$val" ] || { $(ERR) "$$name is missing - see make env-example"; exit 1; }; \
 	done; \
 	$(SUB) "secrets present"
+	@$(LOAD_ENV) case "$${WIFI_AUTH:-wpa3}" in wpa3|wpa2wpa3|wpa2) ;; \
+		*) $(ERR) "WIFI_AUTH must be wpa3, wpa2wpa3 or wpa2"; exit 1;; esac
 	@$(LOAD_ENV) \
 	printf '  ->  byte lengths: '; \
-	for name in WIFI_SSID WIFI_PASS API_TOKEN; do \
+	for name in WIFI_SSID WIFI_PASS API_TOKEN API_READ_TOKEN; do \
 		eval "val=\$$$$name"; \
 		printf '%s=%s ' "$$name" "$$(printf '%s' "$$val" | wc -c)"; \
 	done; echo
 
 .PHONY: env-example
-env-example: ## Write a .env skeleton with a fresh API token
+env-example: ## Write a .env skeleton with fresh API keys
 	@test ! -f .env || { $(ERR) ".env already exists - refusing to overwrite"; exit 1; }
 	@$(MSG) "Creating .env"
-	@printf 'WIFI_SSID=\nWIFI_PASS=\nAPI_TOKEN=%s\n' "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" > .env
+	@printf 'WIFI_SSID=\nWIFI_PASS=\n# wpa3 (default), wpa2wpa3 for routers in transition mode, wpa2 for routers without WPA3\nWIFI_AUTH=wpa3\nAPI_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\nIRON_GUARD_TOKEN=%s\n' \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" > .env
 	@printf '\n# Optional: telemetry export to InfluxDB 2.x.\n# All four must be set, or export stays off and the firmware builds as before.\nINFLUX_URL=\nINFLUX_ORG=\nINFLUX_BUCKET=\nINFLUX_TOKEN=\n' >> .env
 	@$(SUB) "fill in WIFI_SSID and WIFI_PASS; INFLUX_* are optional"
 	@grep -qxF '.env' .gitignore 2>/dev/null && $(SUB) ".env is gitignored" || $(WARN) "add .env to .gitignore"
 
 .PHONY: token
-token: ## Print a fresh URL-safe API token
-	@head -c 24 /dev/urandom | base64 | tr -d '/+='
+token: ## Print a fresh set of API keys
+	@printf 'API_TOKEN=%s\nAPI_READ_TOKEN=%s\nIRON_VOX_TOKEN=%s\nIRON_GUARD_TOKEN=%s\n' \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" \
+	  "$$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
+
+.PHONY: env-tokens
+env-tokens: ## Generate API keys that are missing or empty in .env, keep the rest
+	@test -f $(ENV_FILE) || { $(ERR) "$(ENV_FILE) is missing - see make env-example"; exit 1; }
+	@$(MSG) "Filling API keys in $(ENV_FILE)"
+	@[ -z "$$(tail -c 1 $(ENV_FILE))" ] || echo >> $(ENV_FILE)
+	@for name in API_TOKEN API_READ_TOKEN IRON_VOX_TOKEN IRON_GUARD_TOKEN; do \
+		if grep -qE "^$$name=.+" $(ENV_FILE); then $(SUB) "$$name kept"; continue; fi; \
+		value=$$(head -c 24 /dev/urandom | base64 | tr -d '/+='); \
+		if grep -qE "^$$name=" $(ENV_FILE); then \
+			sed -i "s|^$$name=.*|$$name=$$value|" $(ENV_FILE); \
+		else \
+			printf '%s=%s\n' "$$name" "$$value" >> $(ENV_FILE); \
+		fi; \
+		$(SUB) "$$name generated"; \
+	done
 
 # ==============================================================================
 # Build
@@ -170,9 +198,9 @@ erase-nvs: check-port ## Erase only the NVS partition (settings, calibration, pu
 # ==============================================================================
 
 .PHONY: test
-test: ## Run host tests for aquarium-core, Iron Vox and Iron Guard
-	@$(MSG) "Host tests ($(CORE_CRATE), iron-vox, iron-guard)"
-	@cargo test -p $(CORE_CRATE) -p iron-vox -p iron-guard
+test: ## Run host tests for aquarium-core, request-signing, Iron Vox and Iron Guard
+	@$(MSG) "Host tests ($(CORE_CRATE), request-signing, iron-vox, iron-guard)"
+	@cargo test -p $(CORE_CRATE) -p request-signing -p iron-vox -p iron-guard
 
 .PHONY: test-e2e
 test-e2e: ## Run the simulated-aquarium end-to-end pump tests
@@ -208,9 +236,9 @@ lint: lint-core lint-firmware ## Run clippy on core and firmware
 	@$(OK) "Lint complete"
 
 .PHONY: lint-core
-lint-core: ## Run clippy on aquarium-core (host target)
-	@$(MSG) "Clippy: $(CORE_CRATE)"
-	@cargo clippy -p $(CORE_CRATE) --all-targets -- -D warnings
+lint-core: ## Run clippy on aquarium-core and request-signing (host target)
+	@$(MSG) "Clippy: $(CORE_CRATE), request-signing"
+	@cargo clippy -p $(CORE_CRATE) -p request-signing --all-targets -- -D warnings
 	@cargo clippy -p $(CORE_CRATE) --all-targets --features openapi -- -D warnings
 
 .PHONY: lint-firmware
@@ -219,7 +247,7 @@ lint-firmware: check-env ## Run clippy on the firmware crate
 	@$(LOAD_ENV) $(ESP_ENV) cd $(FW_DIR) && cargo clippy --release -- -D warnings
 
 .PHONY: ci
-ci: fmt-check lint test openapi-check types-check js-lint js-test ## Everything CI should gate on
+ci: fmt-check lint test openapi-check types-check js-lint js-test k8s-check ## Everything CI should gate on
 	@$(OK) "CI passed"
 
 # ==============================================================================
@@ -332,13 +360,9 @@ js-test: ## Run JavaScript unit tests
 # ==============================================================================
 
 .PHONY: web-build
-web-build: types ## Build the browser app into apps/web/dist (what Caddy serves)
+web-build: types ## Build the browser app into apps/web/dist (what the Caddy image copies)
 	@$(MSG) "Building the web client"
-	@for name in INFLUX_ORG INFLUX_BUCKET; do \
-		value=$$(sed -n "s/^$$name=//p" $(DOCKER_ENV) 2>/dev/null \
-			| sed -E "s/^\"([^\"]*)\".*/\1/;t;s/^'([^']*)'.*/\1/;t;s/[[:space:]]+#.*//;s/[[:space:]]+$$//"); \
-		if [ -n "$$value" ]; then export "$$name=$$value"; fi; \
-	done; yarn workspace web run build
+	@yarn workspace web run build
 	@$(OK) "Built apps/web/dist"
 
 .PHONY: web-start
@@ -347,7 +371,7 @@ web-start: types ## Start the Vite dev server
 	@yarn workspace web run dev
 
 .PHONY: check-stack-env
-check-stack-env: ## Verify docker/.env carries the Influx settings
+check-stack-env: ## Verify the stack env carries the Influx settings and iron-vox keys
 	@test -f $(DOCKER_ENV) || { $(ERR) "$(DOCKER_ENV) is missing - see make stack-env"; exit 1; }
 	@for name in INFLUX_USERNAME INFLUX_PASSWORD INFLUX_ORG INFLUX_BUCKET INFLUX_ADMIN_TOKEN POSTGRES_PASSWORD; do \
 		grep -qE "^$$name=.+" $(DOCKER_ENV) || { $(ERR) "$$name is empty in $(DOCKER_ENV)"; exit 1; }; \
@@ -355,6 +379,12 @@ check-stack-env: ## Verify docker/.env carries the Influx settings
 	@grep -qE '^INFLUX_READ_TOKEN=.+' $(DOCKER_ENV) \
 		&& $(SUB) "read token present - the proxy can query" \
 		|| $(WARN) "INFLUX_READ_TOKEN is empty - /influx stays closed until you create it (docker/README.md)"
+	@grep -qsE '^IRON_VOX_TOKEN=.+' $(ENV_FILE) $(DOCKER_ENV) \
+		|| { $(ERR) "IRON_VOX_TOKEN is empty in $(ENV_FILE) and $(DOCKER_ENV) - make env-tokens writes one"; exit 1; }
+	@if grep -qsE '^DEVICE_URL=.+' $(ENV_FILE) $(DOCKER_ENV); then \
+		grep -qsE '^API_READ_TOKEN=.+' $(ENV_FILE) $(DOCKER_ENV) \
+			|| { $(ERR) "DEVICE_URL is set but API_READ_TOKEN is empty in $(ENV_FILE) and $(DOCKER_ENV)"; exit 1; }; \
+	fi
 	@$(SUB) "stack env ok"
 
 .PHONY: stack-up
@@ -427,6 +457,37 @@ stack-reset: ## Destroy the stack AND the Influx data (make stack-reset CONFIRM=
 	@$(OK) "Stack and data removed - the next stack-up re-bootstraps Influx"
 
 # ==============================================================================
+# Kubernetes
+# ==============================================================================
+
+K8S_VERSION   := 1.33.6
+K8S_DIRS      := deploy/base $(patsubst %/,%,$(wildcard deploy/overlays/*/))
+
+.PHONY: k8s-check
+k8s-check: ## Render the Kubernetes base and overlays and validate them
+	@$(MSG) "Validating Kubernetes manifests"
+	@for dir in $(K8S_DIRS); do \
+		$(SUB) "$$dir"; \
+		out=$$(kustomize build $$dir) || exit 1; \
+		printf '%s\n' "$$out" | kubeconform -strict -summary -kubernetes-version $(K8S_VERSION) - || exit 1; \
+	done
+	@$(OK) "Manifests valid"
+
+.PHONY: k8s-influx-tokens
+k8s-influx-tokens: ## Print the influx-scoped-tokens Secret for the cluster in the current kube context
+	@scripts/k8s-influx-tokens.sh
+
+.PHONY: k8s-test
+k8s-test: ## Run the stack on a throwaway k3d cluster and probe it (heavy: three image builds)
+	@$(MSG) "Kubernetes smoke test"
+	@GEN_CARGO="$(GEN_CARGO)" scripts/k8s-smoke.sh
+	@$(OK) "Smoke test passed"
+
+.PHONY: release
+release: ## Open the PR that pins deploy/base to a release; merging it publishes (make release VERSION=1.2.3)
+	@scripts/release.sh "$(VERSION)"
+
+# ==============================================================================
 # Device smoke test
 # ==============================================================================
 
@@ -434,53 +495,46 @@ stack-reset: ## Destroy the stack AND the Influx data (make stack-reset CONFIRM=
 smoke: ## Probe a flashed device over HTTP (make smoke IP=192.168.1.50)
 	@test -n "$(IP)" || { $(ERR) "pass an address: make smoke IP=192.168.1.50"; exit 1; }
 	@$(MSG) "Smoke test against $(IP)"
-	@$(SUB) "no token -> expecting 401"
+	@$(SUB) "unsigned -> expecting 401"
 	@code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://$(IP)/api/telemetry); \
 	[ "$$code" = "401" ] || { $(ERR) "got $$code instead of 401"; exit 1; }
-	@$(SUB) "wrong token -> expecting 401"
-	@code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Authorization: Bearer wrong' http://$(IP)/api/telemetry); \
+	@$(SUB) "wrong key -> expecting 401"
+	@$(LOAD_ENV) code=$$(IP=$(IP) DEVICE_KEY=wrong $(DEVICE_REQUEST) --status GET /api/telemetry); \
 	[ "$$code" = "401" ] || { $(ERR) "got $$code instead of 401"; exit 1; }
-	@$(SUB) "query token outside /api/events -> expecting 401"
-	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$(IP)/api/telemetry?token=$$API_TOKEN"); \
-	[ "$$code" = "401" ] || { $(ERR) "the query-token fallback leaks beyond /api/events: $$code"; exit 1; }
-	@$(SUB) "valid token -> expecting 200 and a snapshot"
-	@$(LOAD_ENV) curl -s --max-time 5 -H "Authorization: Bearer $$API_TOKEN" http://$(IP)/api/telemetry | python3 -m json.tool
-	@$(SUB) "SSE -> expecting event:telemetry"
-	@$(LOAD_ENV) curl -sN --max-time 5 "http://$(IP)/api/events?token=$$API_TOKEN" | head -c 400; echo
-	@$(SUB) "override: no token -> expecting 401"
+	@$(SUB) "query token -> expecting 401"
+	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$(IP)/api/events?token=$$API_TOKEN"); \
+	[ "$$code" = "401" ] || { $(ERR) "a query token still authorizes: $$code"; exit 1; }
+	@$(SUB) "signed -> expecting 200 and a snapshot"
+	@$(LOAD_ENV) IP=$(IP) $(DEVICE_REQUEST) GET /api/telemetry | python3 -m json.tool
+	@$(SUB) "read key cannot write -> expecting 403"
+	@$(LOAD_ENV) code=$$(IP=$(IP) DEVICE_KEY=$$API_READ_TOKEN $(DEVICE_REQUEST) --status PUT /api/sump-light '{"on":false}'); \
+	[ "$$code" = "403" ] || { $(ERR) "the read key wrote: $$code"; exit 1; }
+	@$(SUB) "SSE -> expecting decrypted telemetry"
+	@$(LOAD_ENV) IP=$(IP) timeout 5 $(DEVICE_REQUEST) GET /api/events | head -c 400; echo
+	@$(SUB) "override: unsigned -> expecting 401"
 	@code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X PUT \
 	  -H 'Content-Type: application/json' -d '{"target":{"profile":"off"}}' \
 	  http://$(IP)/api/lighting/override); \
 	[ "$$code" = "401" ] || { $(ERR) "got $$code instead of 401"; exit 1; }
 	@$(SUB) "override: level above 100 -> expecting 400"
-	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X PUT \
-	  -H "Authorization: Bearer $$API_TOKEN" -H 'Content-Type: application/json' \
-	  -d '{"target":{"channels":{"red_pct":150,"green_pct":0,"blue_pct":0,"white_pct":0}}}' \
-	  http://$(IP)/api/lighting/override); \
+	@$(LOAD_ENV) code=$$(IP=$(IP) $(DEVICE_REQUEST) --status PUT /api/lighting/override \
+	  '{"target":{"channels":{"red_pct":150,"green_pct":0,"blue_pct":0,"white_pct":0}}}'); \
 	[ "$$code" = "400" ] || { $(ERR) "channel validation is broken: $$code"; exit 1; }
 	@$(SUB) "override: set moonlight -> expecting 200"
-	@$(LOAD_ENV) curl -s --max-time 5 -X PUT \
-	  -H "Authorization: Bearer $$API_TOKEN" -H 'Content-Type: application/json' \
-	  -d '{"target":{"profile":"moonlight"},"duration_s":60}' \
-	  http://$(IP)/api/lighting/override | python3 -m json.tool
+	@$(LOAD_ENV) IP=$(IP) $(DEVICE_REQUEST) PUT /api/lighting/override \
+	  '{"target":{"profile":"moonlight"},"duration_s":60}' | python3 -m json.tool
 	@$(SUB) "override: telemetry reports override_active -> expecting true"
-	@$(LOAD_ENV) curl -s --max-time 5 -H "Authorization: Bearer $$API_TOKEN" \
-	  http://$(IP)/api/telemetry \
+	@$(LOAD_ENV) IP=$(IP) $(DEVICE_REQUEST) GET /api/telemetry \
 	  | python3 -c 'import json,sys; d=json.load(sys.stdin)["lighting"]; sys.exit(0 if d["override_active"] else 1)' \
 	  || { $(ERR) "the override never reached telemetry"; exit 1; }
 	@$(SUB) "override: delete -> expecting 204"
-	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X DELETE \
-	  -H "Authorization: Bearer $$API_TOKEN" http://$(IP)/api/lighting/override); \
+	@$(LOAD_ENV) code=$$(IP=$(IP) $(DEVICE_REQUEST) --status DELETE /api/lighting/override); \
 	[ "$$code" = "204" ] || { $(ERR) "got $$code instead of 204"; exit 1; }
 	@$(SUB) "sump light on for 60 s -> expecting 200"
-	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X PUT \
-	  -H "Authorization: Bearer $$API_TOKEN" -H 'Content-Type: application/json' \
-	  -d '{"on":true,"duration_s":60}' http://$(IP)/api/sump-light); \
+	@$(LOAD_ENV) code=$$(IP=$(IP) $(DEVICE_REQUEST) --status PUT /api/sump-light '{"on":true,"duration_s":60}'); \
 	[ "$$code" = "200" ] || { $(ERR) "got $$code instead of 200"; exit 1; }
 	@$(SUB) "sump light off -> expecting 200"
-	@$(LOAD_ENV) code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X PUT \
-	  -H "Authorization: Bearer $$API_TOKEN" -H 'Content-Type: application/json' \
-	  -d '{"on":false}' http://$(IP)/api/sump-light); \
+	@$(LOAD_ENV) code=$$(IP=$(IP) $(DEVICE_REQUEST) --status PUT /api/sump-light '{"on":false}'); \
 	[ "$$code" = "200" ] || { $(ERR) "got $$code instead of 200"; exit 1; }
 	@$(OK) "Smoke test passed"
 	@$(WARN) "still manual: secrets in log, slot limit, sensor hot-unplug, 15-min heap drift"
@@ -488,13 +542,13 @@ smoke: ## Probe a flashed device over HTTP (make smoke IP=192.168.1.50)
 .PHONY: telemetry
 telemetry: ## Pretty-print one telemetry snapshot (make telemetry IP=...)
 	@test -n "$(IP)" || { $(ERR) "pass an address: make telemetry IP=192.168.1.50"; exit 1; }
-	@$(LOAD_ENV) curl -s --max-time 5 -H "Authorization: Bearer $$API_TOKEN" http://$(IP)/api/telemetry | python3 -m json.tool
+	@$(LOAD_ENV) IP=$(IP) $(DEVICE_REQUEST) GET /api/telemetry | python3 -m json.tool
 
 .PHONY: events
 events: ## Follow the SSE stream (make events IP=...)
 	@test -n "$(IP)" || { $(ERR) "pass an address: make events IP=192.168.1.50"; exit 1; }
 	@$(MSG) "SSE stream from $(IP) (Ctrl-C to quit)"
-	@$(LOAD_ENV) curl -sN "http://$(IP)/api/events?token=$$API_TOKEN"
+	@$(LOAD_ENV) IP=$(IP) $(DEVICE_REQUEST) GET /api/events
 
 # ==============================================================================
 # Clean

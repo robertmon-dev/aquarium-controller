@@ -21,14 +21,36 @@ describe("deviceFormSchema", () => {
       host: "192.168.1.50",
       port: "8080",
       token: "abc",
+      ironVoxToken: "",
     });
 
-    expect(parsed).toEqual({ host: "192.168.1.50", port: 8080, token: "abc" });
+    expect(parsed).toEqual({
+      host: "192.168.1.50",
+      port: 8080,
+      token: "abc",
+      ironVoxToken: "",
+    });
+  });
+
+  it("accepts and trims an Iron Vox token", () => {
+    const parsed = schema.parse({
+      host: "a",
+      port: "80",
+      token: "abc",
+      ironVoxToken: "  ivt  ",
+    });
+
+    expect(parsed.ironVoxToken).toBe("ivt");
   });
 
   it("defaults an empty port to 80", () => {
     expect(
-      schema.parse({ host: "aquarium.local", port: "", token: "abc" }).port,
+      schema.parse({
+        host: "aquarium.local",
+        port: "",
+        token: "abc",
+        ironVoxToken: "",
+      }).port,
     ).toBe(80);
   });
 
@@ -37,9 +59,15 @@ describe("deviceFormSchema", () => {
       host: "  aquarium.local  ",
       port: " 80 ",
       token: "  abc  ",
+      ironVoxToken: " ",
     });
 
-    expect(parsed).toEqual({ host: "aquarium.local", port: 80, token: "abc" });
+    expect(parsed).toEqual({
+      host: "aquarium.local",
+      port: 80,
+      token: "abc",
+      ironVoxToken: "",
+    });
   });
 
   it("refuses a host carrying a scheme, with the supplied message", () => {
@@ -47,6 +75,7 @@ describe("deviceFormSchema", () => {
       host: "http://192.168.1.50",
       port: "80",
       token: "abc",
+      ironVoxToken: "",
     });
 
     expect(result.success).toBe(false);
@@ -78,9 +107,30 @@ describe("deviceFormSchema", () => {
 });
 
 describe("toDeviceConfig", () => {
-  it("produces a DeviceConfig", () => {
+  it("produces a DeviceConfig without an empty Iron Vox token", () => {
     expect(
-      toDeviceConfig({ host: "aquarium.local", port: 80, token: "abc" }),
+      toDeviceConfig({
+        host: "aquarium.local",
+        port: 80,
+        token: "abc",
+        ironVoxToken: "",
+      }),
     ).toEqual({ host: "aquarium.local", port: 80, token: "abc" });
+  });
+
+  it("keeps a set Iron Vox token", () => {
+    expect(
+      toDeviceConfig({
+        host: "aquarium.local",
+        port: 80,
+        token: "abc",
+        ironVoxToken: " ivt ",
+      }),
+    ).toEqual({
+      host: "aquarium.local",
+      port: 80,
+      token: "abc",
+      ironVoxToken: "ivt",
+    });
   });
 });

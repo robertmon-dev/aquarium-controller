@@ -13,6 +13,8 @@ pub enum Notice {
     TelemetryRestored,
     LeakDetected,
     LeakCleared,
+    FloodLockout,
+    FloodLockoutReleased,
     TemperatureHigh,
     TemperatureLow,
     TemperatureNormal,
@@ -93,7 +95,10 @@ impl Notice {
         match self {
             Self::TelemetryMissing => Topic::TelemetryMissing,
             Self::TelemetryRestored => Topic::TelemetryRestored,
-            Self::LeakDetected | Self::LeakCleared => Topic::Leak,
+            Self::LeakDetected
+            | Self::LeakCleared
+            | Self::FloodLockout
+            | Self::FloodLockoutReleased => Topic::Leak,
             Self::TemperatureHigh
             | Self::TemperatureLow
             | Self::TemperatureNormal
@@ -146,6 +151,8 @@ impl Notice {
             Self::TelemetryRestored => "telemetry restored",
             Self::LeakDetected => "leak detected",
             Self::LeakCleared => "leak cleared",
+            Self::FloodLockout => "pumps locked out",
+            Self::FloodLockoutReleased => "pump lockout released",
             Self::TemperatureHigh => "water too warm",
             Self::TemperatureLow => "water too cold",
             Self::TemperatureNormal => "temperature back in range",
@@ -184,8 +191,20 @@ impl Notice {
         let fixed = match self {
             Self::TelemetryMissing => "No recent aquarium telemetry",
             Self::TelemetryRestored => "Aquarium telemetry is arriving again",
-            Self::LeakDetected => "Leak detected at the aquarium",
-            Self::LeakCleared => "The aquarium leak alarm has cleared",
+            Self::LeakDetected => match name {
+                "under_reservoir" => "Flood under the barrel at the aquarium",
+                "under_sump" => "Flood under the sump at the aquarium",
+                _ => "Leak detected at the aquarium",
+            },
+            Self::LeakCleared => match name {
+                "under_reservoir" => "The floor under the barrel is dry again",
+                "under_sump" => "The floor under the sump is dry again",
+                _ => "The aquarium leak alarm has cleared",
+            },
+            Self::FloodLockout => {
+                "Pumps locked out after a flood: check the floor, then release the lockout on the dashboard"
+            }
+            Self::FloodLockoutReleased => "The pump lockout after the flood has been released",
             Self::TemperatureHigh => "Aquarium water is too warm",
             Self::TemperatureLow => "Aquarium water is too cold",
             Self::TemperatureNormal => "Aquarium water temperature is back in range",

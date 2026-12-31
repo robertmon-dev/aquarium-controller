@@ -38,6 +38,7 @@
   &__day { display: grid; gap: 0.4rem; }
   &__day-label { font-size: 0.78rem; color: $text-muted; font-weight: 500; }
   &__empty { font-size: 0.85rem; color: $text-muted; }
+  &__note { font-size: 0.75rem; color: $text-muted; }
 
   &__list {
     display: grid;

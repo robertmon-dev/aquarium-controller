@@ -26,9 +26,17 @@ pub struct Fault {
     pub subject: Option<Subject>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flood {
+    pub under_reservoir: bool,
+    pub under_sump: bool,
+    pub unlocated: bool,
+    pub latched: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Vitals {
-    pub leak: bool,
+    pub flood: Flood,
     pub tank_c: Option<f32>,
     pub sump_c: Option<f32>,
     pub ph_latched: bool,
