@@ -8,7 +8,7 @@
 
 Bench prototype from testing: one ESP32-S3 runs heaters, pumps, valves and sensors through SSRs, relay and MOSFET modules, with mains and low voltage in separate trays. It is currently used to test an SN74HCT module driving the lighting. Layout will change in the production build; the carrier PCB is in [`packages/pcb`](packages/pcb).
 
-The flood sensors on this prototype are wired through 3V3 to an MCP23017 input, as an external pull-up, instead of simply shorting the input to ground. I compared both and the pull-up did the job.
+On this prototype the flood probes go to the ESP32 and the float switches to the MCP23017. Both simply short their input to ground; I also tried wiring them through 3V3 and the ground connection worked better.
 
 ## Screenshots
 
