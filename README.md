@@ -18,6 +18,12 @@ The web app, rendered against simulated telemetry and history.
 
 ![Settings](screens/settings.png)
 
+## The prototype
+
+![Prototype control panel on the test bench](assets/prototype-panel.jpg)
+
+Bench prototype from testing: one ESP32-S3 runs heaters, pumps, valves and sensors through SSRs, relay and MOSFET modules, with mains and low voltage in separate trays. It is currently used to test an SN74HCT module driving the lighting. Layout will change in the production build; the carrier PCB is in [`packages/pcb`](packages/pcb).
+
 ## Hardware
 
 ### DS18B20 temperature probes (shared 1-Wire bus)
