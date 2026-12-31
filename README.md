@@ -2,6 +2,14 @@
 
 **aquarium-controller** is ESP32-S3 firmware for a freshwater planted tank controller, written in Rust on top of ESP-IDF. It samples the tank (DS18B20 temperature probes, XKC-Y25 non-contact water-level sensors behind an MCP23017 I2C expander, analog pH and TDS probes behind an ADS1115), drives heaters, pumps, barrel relays, the CO2 solenoid and PWM lighting, publishes a single telemetry snapshot over HTTP and SSE, and optionally streams the same snapshots to InfluxDB. The code is split into a hardware-free `aquarium-core` crate — domain, protocols, ports and the HTTP layer, all testable on the host — and a thin firmware crate that wires real peripherals into those ports.
 
+## The prototype
+
+![Prototype control panel on the test bench](assets/prototype-panel.jpg)
+
+Bench prototype from testing: one ESP32-S3 runs heaters, pumps, valves and sensors through SSRs, relay and MOSFET modules, with mains and low voltage in separate trays. It is currently used to test an SN74HCT module driving the lighting. Layout will change in the production build; the carrier PCB is in [`packages/pcb`](packages/pcb).
+
+On this prototype the flood probes go to the ESP32 and the float switches to the MCP23017. Both simply short their input to ground; I also tried wiring them through 3V3 and the ground connection worked better.
+
 ## Screenshots
 
 The web app, rendered against simulated telemetry and history.
@@ -17,12 +25,6 @@ The web app, rendered against simulated telemetry and history.
 **Settings:** the device connection, device health, the CO2 schedule, and the Iron Vox notification channels.
 
 ![Settings](screens/settings.png)
-
-## The prototype
-
-![Prototype control panel on the test bench](assets/prototype-panel.jpg)
-
-Bench prototype from testing: one ESP32-S3 runs heaters, pumps, valves and sensors through SSRs, relay and MOSFET modules, with mains and low voltage in separate trays. It is currently used to test an SN74HCT module driving the lighting. Layout will change in the production build; the carrier PCB is in [`packages/pcb`](packages/pcb).
 
 ## Hardware
 
